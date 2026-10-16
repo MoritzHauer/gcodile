@@ -71,6 +71,8 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
 - Project: heart bowl, outside profile plus pocket, like `designs/schalen.svg`
 
 ### Phase 3 – Laser (vector)
+- Starting material: the standalone tools in `laser/`, imported from the Workshop folder (SVG checker, burn simulator,
+  web UI, layered shadow-box generators). They are not part of `gcodile` yet; reuse or port them into `gcodile/laser/`.
 - Laser operations: cut, score, fill engrave. Output: SVG with colour-coded layers for LightBurn.
 - Laser material library (`tools/laser-co2.toml`), seeded from a **material test grid** project (power × speed). That's the classic first laser job.
 - Laser checks: fits the work area, closed paths for cuts, minimum feature size vs. kerf. Preview of what gets cut and what gets engraved.

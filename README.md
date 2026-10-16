@@ -48,6 +48,8 @@ Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 | `tools/` | Tool and material libraries (feeds, speeds, later laser power/speed) |
 | `projects/<name>/` | One project = `job.py`; `out/` is generated and committed |
 | `designs/` | Source drawings and images |
+| `laser/` | Standalone laser tools imported from the Workshop folder: checker, burn simulator, web UI, generators; their output goes to the gitignored `laser/out/` ([laser/README.md](laser/README.md)) |
+| `.claude/skills/` | Claude skills `laser-svg-create` and `laser-svg-review` |
 | `docs/machines/` | Operating notes and troubleshooting per machine |
 | `docs/reference/` | Original third-party material (course slides, checklists) |
 
@@ -56,7 +58,7 @@ Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 | Kind | Status | Output |
 |---|---|---|
 | Mill (Grbl) | ✅ profile cuts with tabs, checks, simulation | G-code |
-| Laser (LightBurn / galvo) | 🛠 planned | SVG with layers, LightBurn files |
+| Laser (LightBurn / galvo) | 🛠 planned in `gcodile`; standalone tools in `laser/` | SVG with layers, LightBurn files |
 
 Current profiles: `gcodile machines`.
 
