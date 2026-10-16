@@ -6,3 +6,7 @@ build/
 dist/
 .DS_Store
 laser/out/
+
+# Generated build output stays local. Exception: the heart example.
+projects/*/out/*
+!projects/heart/out/*

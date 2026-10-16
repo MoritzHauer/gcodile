@@ -21,7 +21,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 ## Conventions
 - Units are mm. **X0 Y0 = front-left stock corner, Z0 = stock top.** Negative Z goes into the material.
 - A project is `projects/<name>/job.py` with `job() -> Job` that names its machine.
-  `out/` is generated and committed, so the owner can grab files from GitHub in the workshop. Never edit it by hand.
+  `out/` is generated locally by `gcodile build` and gitignored; only `projects/heart/out/` stays committed as an example. Never edit it by hand.
 - **Through cuts:** slightly too deep beats not cutting through. Default overcut is 0.8 mm (limit `max_spoilboard_cut`).
 - One `.nc` file per tool. Tool changes are manual, and Z gets zeroed again after each one.
 - G-code: ASCII only, G21/G90, the first move is a vertical `G0 Z<safe>`. Spindle commands only when the profile says `spindle_control = "gcode"`.
