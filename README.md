@@ -1,23 +1,26 @@
 # cnc-gcodile
 
-A code-first toolchain for DIY projects on CNC mills and lasers: from an idea, an image or
-an AI session to a machine-ready file, plus an independent safety check, a simulated preview
-and a setup sheet for the workshop.
+A code-first toolchain for DIY projects on CNC mills and lasers. It takes an idea, an image or an
+AI session and turns it into a machine-ready file. Before anything runs, it checks the file
+independently, simulates a preview and writes a setup sheet for the workshop.
 
 ```
-idea / image / AI session ──► design (geometry) ──► operations ──► G-code / SVG
+idea / image / AI session ──► design (geometry) ──► operations ──► G-code / laser files
                                                                       │
                      setup sheet ◄── preview ◄── simulation ◄── check ┘
 ```
 
-Everything is plain text or Python, so an AI assistant can write, change and verify each step,
-and git keeps every version. See [ROADMAP.md](ROADMAP.md) for where this is going.
+The toolchain is machine-agnostic. Each concrete machine is a small profile in `machines/`, so the same
+design can go to any mill or laser that has a profile. Everything is plain text or Python, so an AI
+assistant can write, change and verify each step, and git keeps every version.
+See [ROADMAP.md](ROADMAP.md) for where this is going.
 
 ## Quick start
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/gcodile build projects/heart
+.venv/bin/gcodile machines                 # list machine profiles
+.venv/bin/gcodile build projects/heart     # build a project
 .venv/bin/python -m pytest -q
 ```
 
@@ -26,33 +29,36 @@ Output in `projects/heart/out/`:
 | File | Purpose |
 |---|---|
 | `heart.nc` | G-code for the machine |
-| `SETUP.md` | Setup sheet: stock, tool, zero point, check results |
+| `SETUP.md` | Setup sheet: machine, stock, tool, zero point, check results |
 | `heart.png` | Preview: toolpath and simulated result |
 | `heart.svg` | Part outline as SVG (Estlcam, Inkscape, LightBurn) |
 
-Check any `.nc` file, e.g. one made in Estlcam:
+Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 
 ```bash
-.venv/bin/gcodile check my.nc --stock 100x95x6 --tool flat-4mm-2f --preview preview.png
+.venv/bin/gcodile check my.nc --machine shapeoko-3-xxl --stock 100x95x6 --tool flat-4mm-2f --preview preview.png
 ```
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `gcodile/` | The toolchain (geometry, operations, post-processor, G-code reader, checks, simulation) |
-| `machines/` | One TOML file per machine (`kind = "mill"` or `"laser"`) |
-| `tools/` | Tool libraries with feeds and speeds per material |
+| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports |
+| `machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
+| `tools/` | Tool and material libraries (feeds, speeds, later laser power/speed) |
 | `projects/<name>/` | One project = `job.py`; `out/` is generated and committed |
-| `designs/` | Source drawings (SVG, DXF, images) |
-| `docs/machines/` | How to operate each machine, troubleshooting |
+| `designs/` | Source drawings and images |
+| `docs/machines/` | Operating notes and troubleshooting per machine |
 | `docs/reference/` | Original third-party material (course slides, checklists) |
 
-## Machines
+## Supported machine kinds
 
-| Id | Machine | Status |
+| Kind | Status | Output |
 |---|---|---|
-| `shapeoko-flka` | Shapeoko 3 XXL at the FLKA makerspace, Grbl + CNCjs | milling works, first real run pending |
+| Mill (Grbl) | ✅ profile cuts with tabs, checks, simulation | G-code |
+| Laser (LightBurn / galvo) | 🛠 planned | SVG with layers, LightBurn files |
+
+Current profiles: `gcodile machines`.
 
 ## Projects
 

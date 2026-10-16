@@ -1,4 +1,9 @@
-"""Load machine and tool data from machines/*.toml and tools/*.toml."""
+"""Machine profiles (machines/*.toml) and tool libraries (tools/*.toml).
+
+A machine file has a general part (title, kind, controller, work area) and one
+section per kind: [mill] or [laser]. The toolchain code stays machine-agnostic;
+everything machine-specific lives in these files.
+"""
 from __future__ import annotations
 
 import tomllib
@@ -8,24 +13,42 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MACHINES_DIR = ROOT / "machines"
 TOOLS_DIR = ROOT / "tools"
-DEFAULT_MACHINE = "shapeoko-flka"
+
+
+@dataclass(frozen=True)
+class MillSpec:
+    tools: str                      # tool library name in tools/
+    clamp_area: tuple[float, ...]
+    spindle: str
+    spindle_rpm: tuple[int, int]
+    spindle_control: str            # "manual" | "gcode"
+    collets: tuple[float, ...]
+    max_feed: float
+    rapid_feed: float
+    max_spoilboard_cut: float
+    safe_z: float
+
+
+@dataclass(frozen=True)
+class LaserSpec:
+    source: str                     # "co2" | "fiber" | "diode"
+    power_w: float
+    motion: str                     # "gantry" | "galvo"
+    autofocus: bool
+    handoff: str                    # how jobs reach the machine, e.g. "lightburn"
 
 
 @dataclass(frozen=True)
 class Machine:
     id: str
     title: str
-    kind: str  # "mill" | "laser"
+    kind: str                       # "mill" | "laser"
     controller: str
-    tools: str  # name of the tool library in tools/
-    travel_x: float
-    travel_y: float
-    gantry_clearance: float
-    spindle_max_rpm: int
-    max_feed: float
-    rapid_feed: float
-    max_spoilboard_cut: float
-    safe_z: float
+    software: str
+    work_area: tuple[float, ...]    # mm; empty if unknown
+    docs: str = ""
+    mill: MillSpec | None = None
+    laser: LaserSpec | None = None
 
 
 @dataclass(frozen=True)
@@ -68,15 +91,27 @@ class Tool:
             ) from None
 
 
-def load_machine(name: str = DEFAULT_MACHINE) -> Machine:
+def machine_ids() -> list[str]:
+    return sorted(p.stem for p in MACHINES_DIR.glob("*.toml"))
+
+
+def load_machine(name: str) -> Machine:
     path = MACHINES_DIR / f"{name}.toml"
     if not path.exists():
-        known = ", ".join(sorted(p.stem for p in MACHINES_DIR.glob("*.toml")))
-        raise KeyError(f"unknown machine '{name}' (known: {known})")
-    return Machine(id=name, **tomllib.loads(path.read_text(encoding="utf-8")))
+        raise KeyError(f"unknown machine '{name}' (known: {', '.join(machine_ids())})")
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    mill, laser = data.pop("mill", None), data.pop("laser", None)
+    if mill:
+        mill = MillSpec(**{k: tuple(v) if isinstance(v, list) else v for k, v in mill.items()})
+    if laser:
+        laser = LaserSpec(**laser)
+    if (data["kind"] == "mill") != (mill is not None):
+        raise ValueError(f"{path.name}: kind '{data['kind']}' needs a matching [{data['kind']}] section")
+    data["work_area"] = tuple(data.get("work_area", ()))
+    return Machine(id=name, mill=mill, laser=laser, **data)
 
 
-def load_tools(library: str = "mill") -> dict[str, Tool]:
+def load_tools(library: str) -> dict[str, Tool]:
     data = tomllib.loads((TOOLS_DIR / f"{library}.toml").read_text(encoding="utf-8"))
     tools = {}
     for tool_id, t in data.items():

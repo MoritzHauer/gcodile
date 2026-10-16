@@ -4,11 +4,11 @@ _Generated - do not edit by hand. Change `job.py` and rebuild._
 
 **Status:** all checks passed
 
-**Machine:** Shapeoko 3 XXL (FLKA) (`shapeoko-flka`)
+**Machine:** Shapeoko 3 XXL (`shapeoko-3-xxl`)
 
 ## Stock
 - wood, **99 x 91 mm**, thickness **8 mm** (measure it!)
-- Clamp outside the contour; screws max. 18 mm into the spoilboard
+- Clamp outside the toolpath (see the preview)
 
 ## Zero point
 - **X0 Y0 = front-left corner** of the stock
@@ -16,7 +16,7 @@ _Generated - do not edit by hand. Change `job.py` and rebuild._
 
 ## File 1: `heart.nc`
 - Tool: **flat-4mm-2f** (D 4 mm, 2 flutes, flat)
-- Spindle (by hand): **24000 rpm**
+- Spindle: **24000 rpm** (**set by hand**)
 - Estimated run time: **1.4 min** (ignores acceleration, expect longer)
 - Preview: `heart.png`
 
@@ -27,12 +27,12 @@ Checks:
 - [INFO] Estimated run time 1.4 min (ignores acceleration)
 
 ## Notes
-- First run: feed 800 mm/min and 2.2 mm stepdown (FLKA table: 1000 / 4 mm). If it runs smoothly, raise the feed override during the run.
+- First run: feed 800 mm/min and 2.2 mm stepdown (preset: 1000 / 4 mm). If it runs smoothly, raise the feed override during the run.
 - Cuts 0.8 mm into the spoilboard so the heart is surely through. If the board is thicker than 8.8 mm, change THICKNESS!
 - Cut the holding tabs with a knife or saw afterwards and sand them flush.
 - The top notch gets a 2 mm radius (tool radius) - that is expected.
 
 ## At the machine
-See `docs/machines/shapeoko-flka.md` for the full procedure.
+Procedure and troubleshooting: `docs/machines/shapeoko-3-xxl.md`.
 
 **First run of a new file:** set Z zero 10 mm above the stock and run it as an air cut, then zero Z again.

@@ -1,8 +1,8 @@
 """CLI.
 
   gcodile build projects/heart                              # build a project
-  gcodile check file.nc --stock 100x95x6 --tool flat-4mm-2f \\
-          [--material wood] [--machine shapeoko-flka] [--preview p.png]   # check any .nc
+  gcodile check file.nc --machine shapeoko-3-xxl --stock 100x95x6 --tool flat-4mm-2f \\
+          [--material wood] [--preview p.png]                     # check any .nc
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import gcode, sim
 from .check import check
-from .config import DEFAULT_MACHINE, Stock, load_machine, load_tools
+from .config import Stock, load_machine, load_tools, machine_ids
 from .job import build
 
 
@@ -29,15 +29,22 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="build a project: G-code, checks, preview, setup sheet")
     b.add_argument("project", type=Path)
+    sub.add_parser("machines", help="list machine profiles")
     c = sub.add_parser("check", help="check and simulate any .nc file (e.g. from Estlcam)")
     c.add_argument("nc", type=Path)
     c.add_argument("--stock", required=True, help="WxDxT in mm, e.g. 100x95x6")
     c.add_argument("--tool", required=True)
     c.add_argument("--material", default="wood")
-    c.add_argument("--machine", default=DEFAULT_MACHINE)
+    c.add_argument("--machine", required=True, choices=machine_ids())
     c.add_argument("--preview", type=Path)
     a = ap.parse_args(argv)
 
+    if a.cmd == "machines":
+        for mid in machine_ids():
+            mm = load_machine(mid)
+            area = " x ".join(f"{v:g}" for v in mm.work_area) or "?"
+            print(f"{mid:20} {mm.kind:6} {area:>16} mm  {mm.title}")
+        return 0
     if a.cmd == "build":
         outputs = build(_load_job(a.project), a.project / "out")
         findings = [f for o in outputs for f in o.findings]
@@ -50,7 +57,7 @@ def main(argv=None) -> int:
         sx, sy, sz = (float(v) for v in a.stock.lower().split("x"))
         stock = Stock(sx, sy, sz, a.material)
         machine = load_machine(a.machine)
-        tool = load_tools(machine.tools)[a.tool]
+        tool = load_tools(machine.mill.tools)[a.tool]
         prog = gcode.parse(a.nc.read_text(encoding="utf-8", errors="replace"))
         findings = check(prog, machine, stock, tool, tool.presets.get(a.material))
         for f in findings:

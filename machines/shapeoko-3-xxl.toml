@@ -1,0 +1,22 @@
+# Shapeoko 3 XXL gantry mill. For wood, plastics and (carefully) aluminium.
+# Sources: owner's machine data; FLKA course slides (docs/reference/flka-shapeoko).
+# Values marked ESTIMATE are not measured; they only feed checks and run-time estimates.
+
+title = "Shapeoko 3 XXL"
+kind = "mill"
+controller = "grbl"
+software = "CNCjs"
+work_area = [820, 820, 70]     # mm X Y Z
+docs = "docs/machines/shapeoko-3-xxl.md"
+
+[mill]
+tools = "mill"                 # tool library: tools/mill.toml
+clamp_area = [880, 880, 70]    # mm X Y Z, largest stock that fits
+spindle = "Mafell FM 1000 PV, ER16"
+spindle_rpm = [4000, 25000]
+spindle_control = "manual"     # "manual" (switch + dial) | "gcode" (M3/M5 S...)
+collets = [1, 2, 3, 4, 5, 6, 8, 10]  # mm, ER16
+max_feed = 2000.0              # mm/min, ESTIMATE: any feed above this is an error
+rapid_feed = 5000.0            # mm/min, ESTIMATE: only used for run-time estimates
+max_spoilboard_cut = 1.0       # mm, deepest allowed cut into the spoilboard
+safe_z = 5.0                   # mm above stock top for rapid moves

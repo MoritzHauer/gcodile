@@ -1,6 +1,7 @@
-# Mill tool library. Presets per material come from the FLKA checklist
-# ("Vorschlaege Parameter fuer Fraeswerkzeuge"). flute_length is NOT from the
-# checklist: typical value, measure the real cutter.
+# Mill tool library, shared by all mill profiles that name it (`[mill] tools = "mill"`).
+# Presets are starting values per material from the FLKA Shapeoko checklist
+# (docs/reference/flka-shapeoko). flute_length is NOT from the checklist:
+# typical value, measure the real cutter.
 #
 # Fields: type = "flat" | "ball" | "vbit"; diameter, flute_length in mm;
 # preset: rpm, feed (mm/min), plunge (mm/min), stepdown (mm).

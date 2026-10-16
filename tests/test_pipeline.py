@@ -10,7 +10,7 @@ from gcodile.config import load_machine, load_tools
 from gcodile.shapes import heart
 
 ROOT = Path(__file__).resolve().parent.parent
-MACHINE = load_machine()
+MACHINE = load_machine("shapeoko-3-xxl")
 TOOLS = load_tools("mill")
 STOCK = Stock(100, 100, 6)
 HEADER = "G21 G90\nG0 Z5\n"
@@ -91,8 +91,35 @@ def test_arc_parsing():
     assert np.hypot(pts[1:, 0], pts[1:, 1]) == pytest.approx(10, abs=1e-6)
 
 
-def test_machine_selection():
-    from gcodile.config import load_machine
-    assert load_machine("shapeoko-flka").kind == "mill"
-    with pytest.raises(KeyError, match="known: shapeoko-flka"):
+def test_machine_profiles_load():
+    from gcodile.config import load_machine, machine_ids
+    ids = machine_ids()
+    assert {"shapeoko-3-xxl", "omtech-max1060", "cloudray-mp60"} <= set(ids)
+    for mid in ids:
+        m = load_machine(mid)
+        assert (m.mill is not None) == (m.kind == "mill")
+        assert (m.laser is not None) == (m.kind == "laser")
+    with pytest.raises(KeyError, match="known: "):
         load_machine("nope")
+
+
+def test_laser_job_is_not_built_by_the_mill_pipeline(tmp_path):
+    from gcodile import Job
+    with pytest.raises(NotImplementedError):
+        build(Job("x", "omtech-max1060", STOCK), tmp_path)
+
+
+def test_gcode_spindle_control(tmp_path):
+    import dataclasses
+    job = heart_job()
+    job.machine = dataclasses.replace(
+        job.machine, mill=dataclasses.replace(job.machine.mill, spindle_control="gcode"))
+    [out] = build(job, tmp_path)
+    text = out.nc.read_text()
+    assert "M3 S24000" in text and "M5" in text
+    assert not [f for f in out.findings if f.level == "ERROR"]
+
+
+def test_rpm_outside_spindle_range():
+    code = HEADER + "M3 S30000\nG1 X10 F500\n"
+    assert any("outside" in e for e in levels(code)["ERROR"])

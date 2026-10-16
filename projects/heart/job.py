@@ -1,6 +1,6 @@
 """First test: 2.5D heart, ~75 mm wide, cut out of 8 mm plywood with a 4 mm two-flute end mill.
 
-Deliberately cautious: lower feed and stepdown than the FLKA tool table.
+Deliberately cautious: lower feed and stepdown than the tool library preset.
 """
 from shapely import affinity
 
@@ -21,7 +21,7 @@ def job() -> Job:
 
     return Job(
         name="heart",
-        machine="shapeoko-flka",
+        machine="shapeoko-3-xxl",
         stock=stock,
         parts=[shape],
         operations=[
@@ -35,7 +35,7 @@ def job() -> Job:
             )
         ],
         notes=[
-            "First run: feed 800 mm/min and 2.2 mm stepdown (FLKA table: 1000 / 4 mm). "
+            "First run: feed 800 mm/min and 2.2 mm stepdown (preset: 1000 / 4 mm). "
             "If it runs smoothly, raise the feed override during the run.",
             f"Cuts {OVERCUT:g} mm into the spoilboard so the heart is surely through. "
             f"If the board is thicker than {THICKNESS + OVERCUT:g} mm, change THICKNESS!",

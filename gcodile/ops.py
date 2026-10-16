@@ -73,7 +73,7 @@ class Profile:
         levels = [self.depth * (i + 1) / n_passes for i in range(n_passes)]
         n = len(pts)
         idx = 0  # index of the point where the current pass starts
-        moves = [Move(*pts[0], job.machine.safe_z), Move(*pts[0], RETRACT), Move(*pts[0], 0.0, plunge)]
+        moves = [Move(*pts[0], job.machine.mill.safe_z), Move(*pts[0], RETRACT), Move(*pts[0], 0.0, plunge)]
         z_prev = 0.0
         for level in levels:
             z_pass = -float(level)
@@ -94,7 +94,7 @@ class Profile:
                 if (x, y, zz) != (last.x, last.y, last.z):
                     moves.append(Move(x, y, zz, plunge if zz < last.z - 1e-6 else feed))
             idx, z_prev = int(order[k - 1]), z_pass
-        moves.append(Move(moves[-1].x, moves[-1].y, job.machine.safe_z))
+        moves.append(Move(moves[-1].x, moves[-1].y, job.machine.mill.safe_z))
         return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)
 
     def _ring(self, r: float) -> np.ndarray:

@@ -44,7 +44,7 @@ def setup_sheet(job: Job, outputs: list[Output]) -> str:
         "",
         "## Stock",
         f"- {st.material}, **{st.size_x:g} x {st.size_y:g} mm**, thickness **{st.thickness:g} mm** (measure it!)",
-        "- Clamp outside the contour; screws max. 18 mm into the spoilboard",
+        "- Clamp outside the toolpath (see the preview)",
         "",
         "## Zero point",
         "- **X0 Y0 = front-left corner** of the stock",
@@ -55,7 +55,8 @@ def setup_sheet(job: Job, outputs: list[Output]) -> str:
         lines += [
             f"## File {n}: `{o.nc.name}`",
             f"- Tool: **{o.tool.id}** (D {o.tool.diameter:g} mm, {o.tool.flutes} flutes, {o.tool.type})",
-            f"- Spindle (by hand): **{o.rpm} rpm**",
+            f"- Spindle: **{o.rpm} rpm** "
+            + ("(set by the G-code)" if m.mill.spindle_control == "gcode" else "(**set by hand**)"),
             f"- Estimated run time: **{o.minutes:.1f} min** (ignores acceleration, expect longer)",
             f"- Preview: `{o.preview.name}`",
             "",
@@ -70,7 +71,7 @@ def setup_sheet(job: Job, outputs: list[Output]) -> str:
         lines += ["## Notes", *[f"- {t}" for t in job.notes], ""]
     lines += [
         "## At the machine",
-        f"See `docs/machines/{m.id}.md` for the full procedure.",
+        f"Procedure and troubleshooting: `{m.docs}`." if m.docs else "No machine notes yet.",
         "",
         "**First run of a new file:** set Z zero 10 mm above the stock and run it as an air cut, "
         "then zero Z again.",

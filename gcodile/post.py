@@ -19,18 +19,21 @@ def to_gcode(job: Job, toolpaths: list[Toolpath]) -> str:
     if len(tool_ids) != 1:
         raise ValueError("one G-code file per tool (tool changes are manual)")
     tool = job.tool(toolpaths[0].tool_id)
-    st = job.stock
+    st, mill, rpm = job.stock, job.machine.mill, toolpaths[0].rpm
+    by_gcode = mill.spindle_control == "gcode"
     lines = [
         f"(Job: {job.name})",
         f"(Material: {st.material}, {_num(st.size_x)} x {_num(st.size_y)} x {_num(st.thickness)} mm)",
         f"(Tool: {tool.id}, D={_num(tool.diameter)} mm)",
-        f"(Switch spindle on BY HAND: {toolpaths[0].rpm} rpm)",
+        f"(Spindle: {rpm} rpm, set by G-code)" if by_gcode else f"(Switch spindle on BY HAND: {rpm} rpm)",
         "(Zero: X0 Y0 = front-left stock corner, Z0 = stock top)",
         "G21 G90 G17 G94",
         # the tool may still sit on Z0 after zeroing: lift straight up before any XY move
-        f"G0 Z{_num(job.machine.safe_z)}",
+        f"G0 Z{_num(mill.safe_z)}",
     ]
-    state: dict[str, float | None] = {"X": None, "Y": None, "Z": job.machine.safe_z, "F": None}
+    if by_gcode:
+        lines += [f"M3 S{rpm}", "G4 P3"]  # spin up before the first cut
+    state: dict[str, float | None] = {"X": None, "Y": None, "Z": mill.safe_z, "F": None}
     for tp in toolpaths:
         lines.append(f"({tp.label})")
         for m in tp.moves:
@@ -46,5 +49,5 @@ def to_gcode(job: Job, toolpaths: list[Toolpath]) -> str:
                 words.append(f"F{_num(m.feed)}")
                 state["F"] = m.feed
             lines.append(f"G{g} " + " ".join(words))
-    lines += ["G0 X0 Y0", "M2", ""]
+    lines += ["G0 X0 Y0", *(["M5"] if by_gcode else []), "M2", ""]
     return "\n".join(lines)

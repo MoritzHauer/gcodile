@@ -1,15 +1,16 @@
-# Shapeoko 3 XXL at FLKA
+# Shapeoko 3 XXL
 
-Machine file: `machines/shapeoko-flka.toml`. This is condensed from the FLKA course slides and checklist
-(originals in `docs/reference/flka-shapeoko/`, German). The checklist does not replace the machine
-introduction.
+Machine profile: `machines/shapeoko-3-xxl.toml`. The procedure below is the one at the FLKA
+makerspace, condensed from its course slides and checklist (originals in
+`docs/reference/flka-shapeoko/`, German). The checklist does not replace the machine introduction.
 
 ## Facts
-- 3-axis gantry mill: large work area, little height, little rigidity
-- Work area 838 × 838 mm, clamping area ~900 × 900 mm
-- Gantry height 80 mm above the spoilboard. Long cutters reduce it further.
-- Spindle: max 24 000 rpm, switched on and set **by hand** (switch + speed dial)
-- Controller: Grbl (`/dev/ttyACM0`, 115200 baud), operated through CNCjs, also reachable remotely via x.flka.space
+- 3-axis gantry mill for soft materials: wood, plastics, aluminium only with care
+- Work area ~820 × 820 × 70 mm, clamping area 880 × 880 × 70 mm
+- Little rigidity: start with conservative feeds
+- Spindle: **Mafell FM 1000 PV**, 4 000–25 000 rpm, switched on and set **by hand** (no M3)
+- Collet chuck **ER16**, collets 1, 2, 3, 4, 5, 6, 8, 10 mm. For odd shanks use the next size up (e.g. 4 mm for 3.175 mm).
+- Controller: Grbl (`/dev/ttyACM0`, 115200 baud), operated through CNCjs (FLKA: also reachable via x.flka.space)
 - Homing goes to the **back right top** corner
 
 ## Procedure
@@ -49,7 +50,7 @@ introduction.
 
 Console test (safe right after homing, since the spindle is at the top): `$J=G91 G21 Y-10 F1000` moves 10 mm towards the front.
 
-## Lab tool table (from the checklist)
+## FLKA tool table (from the checklist, = presets in `tools/mill.toml`)
 | Material | Cutter | Flutes | rpm | Feed mm/min | Stepdown mm |
 |---|---|---|---|---|---|
 | Wood | 2 mm | 2 | 24 000 | 500 | 2 |
