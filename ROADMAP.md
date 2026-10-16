@@ -68,7 +68,7 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
 ### Phase 2 – Inputs and 2.5D
 - SVG/DXF import, text as paths, image vectorization
 - Mill operations: `Pocket` (with islands), inside `Profile`, `Drill`
-- Project: heart bowl, outside profile plus pocket, like `designs/schalen.svg`
+- Project: heart bowl, outside profile plus pocket
 
 ### Phase 3 – Laser (vector)
 - Starting material: the standalone tools in `laser/`, imported from the Workshop folder (SVG checker, burn simulator,

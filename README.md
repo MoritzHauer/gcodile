@@ -47,7 +47,6 @@ Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 | `machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
 | `tools/` | Tool and material libraries (feeds, speeds, later laser power/speed) |
 | `projects/<name>/` | One project = `job.py`; `out/` is generated locally and gitignored (only the heart example is committed) |
-| `designs/` | Source drawings and images |
 | `laser/` | Standalone laser tools imported from the Workshop folder: checker, burn simulator, web UI, generators; their output goes to the gitignored `laser/out/` ([laser/README.md](laser/README.md)) |
 | `.claude/skills/` | Claude skills `laser-svg-create` and `laser-svg-review` |
 | `docs/machines/` | Operating notes and troubleshooting per machine |
