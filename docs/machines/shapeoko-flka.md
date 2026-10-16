@@ -1,0 +1,62 @@
+# Shapeoko 3 XXL at FLKA
+
+Machine file: `machines/shapeoko-flka.toml`. This is condensed from the FLKA course slides and checklist
+(originals in `docs/reference/flka-shapeoko/`, German). The checklist does not replace the machine
+introduction.
+
+## Facts
+- 3-axis gantry mill: large work area, little height, little rigidity
+- Work area 838 × 838 mm, clamping area ~900 × 900 mm
+- Gantry height 80 mm above the spoilboard. Long cutters reduce it further.
+- Spindle: max 24 000 rpm, switched on and set **by hand** (switch + speed dial)
+- Controller: Grbl (`/dev/ttyACM0`, 115200 baud), operated through CNCjs, also reachable remotely via x.flka.space
+- Homing goes to the **back right top** corner
+
+## Procedure
+1. Switch on "CNC Shapeoko" in the **Labnet** (kitchen display or x.flka.space), then press the **green button** at the bottom right of the machine. Wait for the PC and the interface.
+2. Check that the spoilboard is flat. Sand it briefly if it isn't. Clamp the stock:
+   - **screws** (max 18 mm into the spoilboard, never in the toolpath), or
+   - **double-sided tape** (vacuum first, use plenty; not for metal)
+3. CNCjs: connect (Grbl, `/dev/ttyACM0`, 115200), then **Unlock**, then **Homing**. *From here on the machine moves.*
+4. Jog the spindle to the front. Insert the cutter:
+   - collets are in the top drawer of the Isel CNC, the wrenches are there too
+   - the collet must **click** into the nut
+   - clamp the cutter as short as possible
+   - check the speed dial, then mount the dust shoe
+5. Set the work zero: X/Y at the front-left stock corner, then Z on the stock top (paper between cutter and stock). Use **Zero out work offset** on each axis. Raise Z a bit.
+6. Load the G-code (USB stick, network share "Felicia", or upload via x.flka.space).
+7. Turn on the dust extraction (never for metal), switch the spindle on (switch up), close the enclosure, press **Play**.
+8. **Stay with the machine** (fire risk). If something goes wrong: **Pause** or the **E-stop**.
+9. Afterwards: spindle off, extraction off, jog out of the way, take out the stock and the cutter, vacuum the machine, switch off in the Labnet. The PC shuts down by itself.
+
+## CNCjs tips
+- **Before starting:** the G-code widget shows Min/Max/Dimension per axis after loading. *Z min* is the deepest cut and must match the setup sheet. The visualizer shows the path in 3D.
+- **While running:** the Axes widget shows work and machine position, and the Grbl widget shows the current feed rate.
+- **Feed override** (Grbl widget: −10 %, −1 %, 100 %, +1 %, +10 %) changes the feed live. Spindle overrides do nothing here, because the spindle isn't controlled by Grbl.
+- **Machine settings:** type `$$` in the console (`$110`–`$112` max rates, `$120`–`$122` acceleration, `$130`–`$132` travel, `$20` soft limits), `$G` for the modal state, `$#` for the stored work offsets. **Only read, never change** (`$110=…` changes the shared lab machine).
+- **Z warning:** Z jogs with the same step size as X/Y. With a 100 mm step, one click on Z− drives the cutter into the stock. Use big steps first, then small ones.
+
+## Troubleshooting
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Jog buttons do nothing after homing, `error:15` in the console | Jog target beyond travel: after homing the machine sits at X+/Y+/Z+ max, and Grbl rejects the whole move | Jog in the **minus** direction (Y− = towards the front) with a small step (10 mm) |
+| Jog buttons greyed out | A loaded program is paused or running | Press **Stop** next to "Upload G-Code" |
+| State shows *Alarm* | Grbl is locked | **Unlock** (`$X`) |
+| State shows *Hold* / *Door* | Paused, or the door switch reports open | Close the enclosure, then **Resume** (`~`) |
+| Keyboard jogging does nothing | Keypad jogging is off | Enable the keypad icon in the Axes widget, then click into the page |
+| Connection drops mid-job | Known FLKA issue | Pause and resume. If that fails: spindle off, red main switch off, wait 1 min, on again, connect, Unlock, Homing, restart the job. The work zero stays stored. |
+| Machine switched itself off / E-stop | – | **Reset** (top right), then Unlock and Homing again |
+
+Console test (safe right after homing, since the spindle is at the top): `$J=G91 G21 Y-10 F1000` moves 10 mm towards the front.
+
+## Lab tool table (from the checklist)
+| Material | Cutter | Flutes | rpm | Feed mm/min | Stepdown mm |
+|---|---|---|---|---|---|
+| Wood | 2 mm | 2 | 24 000 | 500 | 2 |
+| Wood | 4 mm | 2 | 24 000 | 1000 | 4 |
+| Wood | 6 mm | 2 | 24 000 | 1000 | 6 |
+| Wood | 8 mm | 2 | 20 000 | 700 | 6 |
+| Rigid foam | 5 mm | 3 | 24 000 | 2000 | 10 |
+| Aluminium | 3 mm | 1 | 24 000 | 500 | 0.2 |
+
+These are suggestions. The feed may be raised carefully during a run. Questions go to Slack `#cnc`.

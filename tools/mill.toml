@@ -1,0 +1,49 @@
+# Mill tool library. Presets per material come from the FLKA checklist
+# ("Vorschlaege Parameter fuer Fraeswerkzeuge"). flute_length is NOT from the
+# checklist: typical value, measure the real cutter.
+#
+# Fields: type = "flat" | "ball" | "vbit"; diameter, flute_length in mm;
+# preset: rpm, feed (mm/min), plunge (mm/min), stepdown (mm).
+# Material keys: wood, foam, aluminium.
+
+[flat-2mm-2f]
+type = "flat"
+diameter = 2.0
+flutes = 2
+flute_length = 8.0
+presets.wood = { rpm = 24000, feed = 500, plunge = 200, stepdown = 2.0 }
+
+[flat-4mm-2f]
+type = "flat"
+diameter = 4.0
+flutes = 2
+flute_length = 12.0
+presets.wood = { rpm = 24000, feed = 1000, plunge = 300, stepdown = 4.0 }
+
+[flat-6mm-2f]
+type = "flat"
+diameter = 6.0
+flutes = 2
+flute_length = 18.0
+presets.wood = { rpm = 24000, feed = 1000, plunge = 300, stepdown = 6.0 }
+
+[flat-8mm-2f]
+type = "flat"
+diameter = 8.0
+flutes = 2
+flute_length = 22.0
+presets.wood = { rpm = 20000, feed = 700, plunge = 250, stepdown = 6.0 }
+
+[flat-5mm-3f]
+type = "flat"
+diameter = 5.0
+flutes = 3
+flute_length = 15.0
+presets.foam = { rpm = 24000, feed = 2000, plunge = 600, stepdown = 10.0 }
+
+[flat-3mm-1f]
+type = "flat"
+diameter = 3.0
+flutes = 1
+flute_length = 10.0
+presets.aluminium = { rpm = 24000, feed = 500, plunge = 100, stepdown = 0.2 }

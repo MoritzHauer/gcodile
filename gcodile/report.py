@@ -1,0 +1,79 @@
+"""Human-facing outputs: SVG of the parts and the setup sheet (SETUP.md)."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from shapely.geometry.base import BaseGeometry
+
+from .config import Stock
+
+if TYPE_CHECKING:
+    from .job import Job, Output
+
+
+def write_svg(parts: list[BaseGeometry], stock: Stock, path: Path) -> None:
+    """Parts in stock coordinates, mm units, Y flipped for SVG. Importable in Estlcam, Inkscape, LightBurn."""
+    def ring_d(coords) -> str:
+        pts = [f"{x:.3f},{stock.size_y - y:.3f}" for x, y in coords]
+        return "M " + " L ".join(pts) + " Z"
+
+    paths = []
+    for g in parts:
+        for poly in getattr(g, "geoms", [g]):
+            d = " ".join(ring_d(r.coords) for r in [poly.exterior, *poly.interiors])
+            paths.append(f'  <path d="{d}" style="fill:none;stroke:#000;stroke-width:0.3"/>')
+    path.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{stock.size_x}mm" height="{stock.size_y}mm" '
+        f'viewBox="0 0 {stock.size_x} {stock.size_y}">\n'
+        + "\n".join(paths) + "\n</svg>\n", encoding="utf-8")
+
+
+def setup_sheet(job: Job, outputs: list[Output]) -> str:
+    st, m = job.stock, job.machine
+    errors = sum(f.level == "ERROR" for o in outputs for f in o.findings)
+    lines = [
+        f"# Setup sheet: {job.name}",
+        "",
+        "_Generated - do not edit by hand. Change `job.py` and rebuild._",
+        "",
+        f"**Status:** {'DO NOT RUN - see errors below' if errors else 'all checks passed'}",
+        "",
+        f"**Machine:** {m.title} (`{m.id}`)",
+        "",
+        "## Stock",
+        f"- {st.material}, **{st.size_x:g} x {st.size_y:g} mm**, thickness **{st.thickness:g} mm** (measure it!)",
+        "- Clamp outside the contour; screws max. 18 mm into the spoilboard",
+        "",
+        "## Zero point",
+        "- **X0 Y0 = front-left corner** of the stock",
+        "- **Z0 = top surface** of the stock (touch off with a sheet of paper)",
+        "",
+    ]
+    for n, o in enumerate(outputs, 1):
+        lines += [
+            f"## File {n}: `{o.nc.name}`",
+            f"- Tool: **{o.tool.id}** (D {o.tool.diameter:g} mm, {o.tool.flutes} flutes, {o.tool.type})",
+            f"- Spindle (by hand): **{o.rpm} rpm**",
+            f"- Estimated run time: **{o.minutes:.1f} min** (ignores acceleration, expect longer)",
+            f"- Preview: `{o.preview.name}`",
+            "",
+            "Checks:",
+            "",
+            *[f"- {f}" for f in o.findings],
+            "",
+        ]
+        if n > 1:
+            lines += ["> Tool change: insert the new tool, **set Z zero again**, keep X/Y.", ""]
+    if job.notes:
+        lines += ["## Notes", *[f"- {t}" for t in job.notes], ""]
+    lines += [
+        "## At the machine",
+        f"See `docs/machines/{m.id}.md` for the full procedure.",
+        "",
+        "**First run of a new file:** set Z zero 10 mm above the stock and run it as an air cut, "
+        "then zero Z again.",
+        "",
+    ]
+    return "\n".join(lines)
