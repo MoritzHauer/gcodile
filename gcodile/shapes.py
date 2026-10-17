@@ -6,6 +6,9 @@ shapes - or shapes imported from SVG/DXF later - plug in without changes elsewhe
 from __future__ import annotations
 
 import numpy as np
+from matplotlib.font_manager import FontProperties
+from matplotlib.path import Path as MplPath
+from matplotlib.textpath import TextPath
 from shapely import affinity
 from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
@@ -44,3 +47,55 @@ def heart(width: float = 75.0) -> Polygon:
     pts = np.vstack([cubic_bezier(*s)[:-1] for s in segments])
     pts[:, 1] *= -1  # SVG Y down -> machine Y up
     return fit(Polygon(pts), width=width)
+
+
+def soften(geom: BaseGeometry, r: float) -> BaseGeometry:
+    """Round every corner, inside and outside, to at least radius `r` (mm).
+
+    Also removes webs and slits thinner than 2 r. Use it for edges children touch and to keep
+    shapes within what a cutter of radius <= r can follow.
+    """
+    return geom.buffer(r, quad_segs=16).buffer(-2 * r, quad_segs=16).buffer(r, quad_segs=16)
+
+
+def text(s: str, height: float, font: str | None = None, step: float = 0.1) -> BaseGeometry:
+    """Text as polygons: capital letters `height` mm tall, baseline at Y0, starting at X0.
+
+    `font` is the path to a .ttf/.otf file; default is DejaVu Sans Bold, which ships with
+    matplotlib and is therefore always there. Counters (o, a, e) become holes.
+    """
+    prop = FontProperties(fname=font) if font else FontProperties(family="DejaVu Sans", weight="bold")
+    cap = TextPath((0, 0), "H", size=1, prop=prop).get_extents().height
+    path = TextPath((0, 0), s, size=height / cap, prop=prop)
+    geom = Polygon()
+    for ring in _flatten(path, step):
+        if len(ring) > 2:
+            geom = geom.symmetric_difference(Polygon(ring).buffer(0))  # even-odd fill
+    if geom.is_empty:
+        raise ValueError(f"text {s!r} has no outline")
+    return geom
+
+
+def _flatten(path: MplPath, step: float) -> list[np.ndarray]:
+    """Closed rings of a matplotlib path, Bezier curves sampled every ~`step` mm."""
+    rings, cur = [], []
+    for verts, code in path.iter_segments(curves=True, simplify=False):
+        pts = np.asarray(verts, dtype=float).reshape(-1, 2)
+        if code == MplPath.MOVETO:
+            if len(cur) > 2:
+                rings.append(np.array(cur))
+            cur = [pts[0]]
+        elif code == MplPath.LINETO:
+            cur.append(pts[0])
+        elif code == MplPath.CURVE3:  # quadratic -> cubic with the same shape
+            p0, c, p1 = cur[-1], pts[0], pts[1]
+            cur.extend(cubic_bezier(p0, p0 + 2 / 3 * (c - p0), p1 + 2 / 3 * (c - p1), p1, step)[1:])
+        elif code == MplPath.CURVE4:
+            cur.extend(cubic_bezier(cur[-1], pts[0], pts[1], pts[2], step)[1:])
+        elif code == MplPath.CLOSEPOLY:
+            if len(cur) > 2:
+                rings.append(np.array(cur))
+            cur = []
+    if len(cur) > 2:
+        rings.append(np.array(cur))
+    return rings

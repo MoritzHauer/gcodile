@@ -80,6 +80,15 @@ def test_checker_catches(code, expected):
     assert any(expected in t for t in levels(code, stock=stock)["ERROR"]), levels(code, stock=stock)
 
 
+def test_checker_measures_depth_per_pass():
+    too_deep = HEADER + "G0 X10 Y10\nG1 Z-6 F300\nG1 X50 F500\nG0 Z5\n"
+    assert any("deep in one pass" in w for w in levels(too_deep)["WARNING"])
+    two_passes = HEADER + "G0 X10 Y10\nG1 Z-2 F300\nG1 X50 F500\nG1 Z-4 F300\nG1 X10 F500\nG0 Z5\n"
+    found = levels(two_passes)
+    assert not any("deep in one pass" in w for w in found["WARNING"])
+    assert any("Deepest cut per pass 2.00 mm" in i for i in found["INFO"])
+
+
 def test_vertical_retract_is_ok():
     assert not levels(HEADER + "G0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n")["ERROR"]
 

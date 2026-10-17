@@ -47,8 +47,9 @@ Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 | `machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
 | `tools/` | Tool and material libraries (feeds, speeds, later laser power/speed) |
 | `projects/<name>/` | One project = `job.py`; `out/` is generated locally and gitignored (only the heart example is committed) |
+| `private/<name>/` | Personal projects (gifts, names, dates), built the same way; the whole folder is gitignored |
 | `laser/` | Standalone laser tools imported from the Workshop folder: checker, burn simulator, web UI, generators; their output goes to the gitignored `laser/out/` ([laser/README.md](laser/README.md)) |
-| `.claude/skills/` | Claude skills `laser-svg-create` and `laser-svg-review` |
+| `.claude/skills/` | Claude skills `mill-project-create` (idea to checked G-code), `laser-svg-create` and `laser-svg-review` |
 | `docs/machines/` | Operating notes and troubleshooting per machine |
 | `docs/reference/` | Original third-party material (course slides, checklists) |
 
@@ -56,10 +57,19 @@ Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 
 | Kind | Status | Output |
 |---|---|---|
-| Mill (Grbl) | ✅ profile cuts with tabs, checks, simulation | G-code |
+| Mill (Grbl) | ✅ profile cuts with tabs, pockets with islands, text, layered stacks with moving layers, checks, simulation | G-code |
 | Laser (LightBurn / galvo) | 🛠 planned in `gcodile`; standalone tools in `laser/` | SVG with layers, LightBurn files |
 
 Current profiles: `gcodile machines`.
+
+## Layered projects
+
+A project's `job()` can return a `Stack` instead of a `Job`: sheets listed back to front, each milled on its own.
+A layer can move (`Rotary`, `Linear`), and the stack derives what the motion needs: the swept area plus clearance
+is cut out of the layers beside it, an axle gets its glue and running holes. `gcodile build` then writes one folder
+per sheet (G-code per tool, previews, SVG, SETUP.md), `STACK.md` with the layer table and assembly, a preview with
+front views at several motion positions plus an exploded view, and the whole picture as a colour SVG.
+See `gcodile/stack.py` and the `mill-project-create` skill.
 
 ## Projects
 

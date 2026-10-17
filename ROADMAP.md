@@ -66,8 +66,12 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
 - **Done when:** a heart comes out clean and the run-time estimate is within ±30 %.
 
 ### Phase 2 – Inputs and 2.5D
-- SVG/DXF import, text as paths, image vectorization
-- Mill operations: `Pocket` (with islands), inside `Profile`, `Drill`
+- SVG/DXF import, image vectorization
+- Text as paths (`shapes.text`) ✅
+- Mill operations: `Pocket` (with islands) ✅, inside `Profile` ✅, `Drill`
+- Layered projects (`Stack`): one job per sheet, moving layers (`Rotary`, `Linear`) with derived clearances and axle holes,
+  stack preview with an exploded view ✅. Magnet layers (pockets for magnets, steel backing) are still open.
+- Checker measures the real depth per pass by simulation ✅
 - Project: heart bowl, outside profile plus pocket
 
 ### Phase 3 – Laser (vector)

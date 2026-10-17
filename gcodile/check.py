@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import sim
 from .config import Machine, Preset, Stock, Tool
 from .gcode import Program
 
@@ -115,6 +116,14 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
                    and s.end[2] < 0]
         if plunges and max(plunges) > preset.plunge * 1.001:
             warn(f"plunging at {max(plunges):.0f} mm/min (recommended {preset.plunge:.0f})")
+
+    # Depth per pass, measured by carving the stock: what each move really meets
+    if preset and tool and tool.type in ("flat", "ball") and cut:
+        doc, line = sim.max_depth_of_cut(prog, stock, tool)
+        if doc > preset.stepdown + 0.01:
+            warn(f"line {line}: cuts {doc:.2f} mm deep in one pass (recommended max {preset.stepdown:g} mm)")
+        else:
+            info(f"Deepest cut per pass {doc:.2f} mm (recommended max {preset.stepdown:g} mm)")
     lo_rpm, hi_rpm = m.spindle_rpm
     for s in set(prog.spindle):
         if not lo_rpm <= s <= hi_rpm:

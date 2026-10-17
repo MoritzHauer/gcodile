@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon
+from shapely.geometry.polygon import orient
 
 from .toolpath import Move, Toolpath
 
@@ -109,6 +110,114 @@ class Profile:
             coords = coords[::-1]
         # start on the left-most point: away from the heart's notch and point
         return np.roll(coords, -int(np.argmin(coords[:, 0])), axis=0)
+
+
+@dataclass
+class Pocket:
+    """Clear an area to a depth. Holes in the shape are islands and stay standing.
+
+    Offset strategy: rings parallel to the wall, innermost first, each ring `stepover` x tool
+    diameter further out, the wall last. Climb milling (M3 spindle): walls clockwise, islands
+    counter-clockwise. Every depth level is entered with a ramp along its first ring.
+    Corners sharper than the tool radius stay uncut; that is geometry, not an error.
+    """
+    shape: Polygon | MultiPolygon
+    tool: str
+    depth: float                 # mm below stock top (positive)
+    stepover: float = 0.4        # fraction of the tool diameter
+    stepdown: float | None = None
+    feed: float | None = None
+    plunge: float | None = None
+    rpm: int | None = None
+    ramp_length: float = 10.0
+    label: str = "pocket"
+
+    def generate(self, job: Job) -> Toolpath:
+        tool = job.tool(self.tool)
+        preset = tool.preset(job.stock.material)
+        stepdown = self.stepdown or preset.stepdown
+        feed = self.feed or preset.feed
+        plunge = self.plunge or preset.plunge
+        safe = job.machine.mill.safe_z
+        if not 0 < self.stepover <= 0.5:
+            raise ValueError(f"{self.label}: stepover {self.stepover} outside 0..0.5 of the tool diameter")
+
+        area = self.shape.buffer(-tool.radius, quad_segs=16)  # where the tool centre may go
+        if area.is_empty:
+            raise ValueError(f"{self.label}: no part of the pocket is wide enough for {tool.id}")
+        regions = [orient(p, sign=-1.0) for p in getattr(area, "geoms", [area])]
+        rings: list[list[tuple[int, np.ndarray]]] = [[] for _ in regions]  # per region: (offset no, points)
+        k = 0
+        while True:
+            g = self.shape.buffer(-(tool.radius + k * self.stepover * tool.diameter), quad_segs=16)
+            if g.is_empty:
+                break
+            for poly in getattr(g, "geoms", [g]):
+                poly = orient(poly, sign=-1.0)  # walls clockwise, islands counter-clockwise
+                home = next(i for i, r in enumerate(regions) if r.buffer(1e-3).covers(poly.representative_point()))
+                for ring in (poly.exterior, *poly.interiors):
+                    rings[home].append((k, _densify(np.array(ring.coords)[:-1], 0.5)))
+            k += 1
+
+        n_passes = int(np.ceil(self.depth / stepdown - 1e-9))
+        levels = [-self.depth * (i + 1) / n_passes for i in range(n_passes)]
+        moves = [Move(*regions[0].exterior.coords[0], safe)]
+        here = np.array([moves[0].x, moves[0].y])
+        todo = list(range(len(regions)))
+        while todo:  # one region at a time, all depths, nearest region next
+            ri = min(todo, key=lambda i: regions[i].exterior.distance(Point(here)))
+            todo.remove(ri)
+            reach = regions[ri].buffer(1e-3)
+            inside = False  # tool in the material (False = above the stock)
+            for z_top, z in zip([0.0] + levels[:-1], levels):
+                entered = False  # this depth level has been ramped into
+                for kk in sorted({k for k, _ in rings[ri]}, reverse=True):  # innermost first
+                    group = [p for k, p in rings[ri] if k == kk]
+                    while group:
+                        j = min(range(len(group)), key=lambda i: np.min(np.linalg.norm(group[i] - here, axis=1)))
+                        pts = group.pop(j)
+                        pts = np.roll(pts, -int(np.argmin(np.linalg.norm(pts - here, axis=1))), axis=0)
+                        link = LineString([here, pts[0]]) if np.any(here != pts[0]) else Point(here)
+                        if inside and not reach.covers(link):
+                            moves.append(Move(*here, safe))
+                            inside = False
+                        if not inside:
+                            moves += [Move(*pts[0], safe), Move(*pts[0], RETRACT), Move(*pts[0], z_top, plunge)]
+                            inside, entered = True, False
+                        else:
+                            moves.append(Move(*pts[0], moves[-1].z, feed))
+                        if entered:
+                            moves += _lap(pts, z, z, 0.0, feed, plunge)
+                        else:
+                            moves += _lap(pts, moves[-1].z, z, self.ramp_length, feed, plunge)
+                            entered = True
+                        here = np.array([moves[-1].x, moves[-1].y])
+            moves.append(Move(*here, safe))
+        return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)
+
+
+def _lap(pts: np.ndarray, z_from: float, z_to: float, ramp_length: float,
+         feed: float, plunge: float) -> list[Move]:
+    """One closed lap from pts[0], ramping from z_from to z_to over the first `ramp_length` mm.
+    After a ramp the ramp section is cut again at full depth, so the lap ends at the ramp end."""
+    closed = np.vstack([pts, pts[:1]])
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(closed, axis=0), axis=1))])
+    length = s[-1]
+    ramp = min(ramp_length, length / 2) if z_to < z_from - 1e-9 else 0.0
+    seq, s_seq = closed, s
+    if ramp > 0:
+        k = max(1, int(np.searchsorted(s, ramp, side="right")))
+        seq = np.vstack([closed, pts[1:k]])
+        s_seq = np.concatenate([s, length + s[1:k]])
+        z = np.where(s_seq < ramp, z_from + (z_to - z_from) * s_seq / ramp, z_to)
+    else:
+        z = np.full(len(seq), z_to)
+    moves, last_z = [], z_from
+    for (x, y), zz in zip(seq, z):
+        zz = float(zz)
+        moves.append(Move(float(x), float(y), zz, plunge if zz < last_z - 1e-6 else feed))
+        last_z = zz
+    return moves
 
 
 def _densify(pts: np.ndarray, max_step: float) -> np.ndarray:

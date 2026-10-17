@@ -17,8 +17,9 @@ from .config import Stock, Tool
 from .gcode import Program
 
 
-def _kernel(tool: Tool, res: float) -> np.ndarray:
-    """Height of the tool tip surface relative to its lowest point; inf outside the tool."""
+def _kernel(tool: Tool, res: float, shrink: float = 0.0) -> np.ndarray:
+    """Height of the tool tip surface relative to its lowest point; inf outside the tool
+    (outside the tool radius minus `shrink`)."""
     n = int(np.ceil(tool.radius / res))
     d = np.hypot(*np.meshgrid(np.arange(-n, n + 1) * res, np.arange(-n, n + 1) * res))
     if tool.type == "flat":
@@ -27,12 +28,27 @@ def _kernel(tool: Tool, res: float) -> np.ndarray:
         k = tool.radius - np.sqrt(np.clip(tool.radius ** 2 - d ** 2, 0, None))
     else:
         raise NotImplementedError(f"simulation for tool type {tool.type} not implemented yet")
-    k[d > tool.radius] = np.inf
+    k[d > tool.radius - shrink] = np.inf
     return k
 
 
 def simulate(prog: Program, stock: Stock, tool: Tool, res: float = 0.2):
     """Return (heights, extent). heights[iy, ix]: surface Z, 0 = stock top."""
+    h, extent, _ = _carve(prog, stock, tool, res)
+    return h, extent
+
+
+def max_depth_of_cut(prog: Program, stock: Stock, tool: Tool, res: float = 0.5) -> tuple[float, int]:
+    """Deepest material the tool cuts in one go (mm, from the tool tip up) and its G-code line.
+
+    That is the real stepdown: what a pass meets, not what the file intends. Below the stock
+    the spoilboard counts as material.
+    """
+    _, _, worst = _carve(prog, stock, tool, res, track=True)
+    return worst
+
+
+def _carve(prog: Program, stock: Stock, tool: Tool, res: float, track: bool = False):
     margin = tool.diameter + 2
     x0, y0 = -margin, -margin
     nx = int(np.ceil((stock.size_x + 2 * margin) / res))
@@ -44,6 +60,9 @@ def simulate(prog: Program, stock: Stock, tool: Tool, res: float = 0.2):
     h = np.where(inside, 0.0, -stock.thickness)
     k = _kernel(tool, res)
     n = k.shape[0] // 2
+    # engagement is measured without the outermost cell ring: grid rounding makes it noisy
+    k_in = _kernel(tool, res, shrink=res)
+    worst = (0.0, 0)
     for s in prog.segments:
         if min(s.start[2], s.end[2]) >= 0:
             continue
@@ -55,8 +74,12 @@ def simulate(prog: Program, stock: Stock, tool: Tool, res: float = 0.2):
             if ya < 0 or xa < 0 or yb > ny or xb > nx:
                 continue  # outside the simulated area, the checker reports this
             win = h[ya:yb, xa:xb]
+            if track:
+                doc = float(np.max(win - (p[2] + k_in)))
+                if doc > worst[0]:
+                    worst = (doc, s.line)
             np.minimum(win, p[2] + k, out=win)
-    return h, (x0, x0 + nx * res, y0, y0 + ny * res)
+    return h, (x0, x0 + nx * res, y0, y0 + ny * res), worst
 
 
 def render(prog: Program, stock: Stock, heights: np.ndarray, extent, path, title: str = "") -> None:

@@ -1,0 +1,109 @@
+---
+name: mill-project-create
+description: Take a mill project from idea to checked G-code with gcodile - goals, design choice, vector artwork, layer stack and moving parts, operations, build, preview review, setup sheets. Use when asked to design, plan or make anything to be milled, including layered pictures, gifts, signs and parts.
+---
+
+# From idea to G-code on the mill
+
+The road has eight stops. Do them in order; each one ends with something written down or looked at.
+Commands run from the repo root with `.venv/bin/...`.
+
+## 1. Where the project lives
+
+- Normal projects: `projects/<name>/job.py`. Their `out/` is generated and gitignored.
+- **Personal projects** (gifts, real names, dates, family photos): `private/<name>/`. The whole of `private/` is
+  gitignored. Nothing from it goes into commits, PRs, issues or chat summaries; describe it generically there.
+  If `private/` does not exist yet, create it with a `.gitignore` containing `*` before writing anything else.
+- Use a placeholder (`Name`) for text you were not given. Never invent names, dates or other personal details.
+
+## 2. Goals before shapes
+
+Write a `README.md` next to `job.py` first, with:
+- **What it should achieve:** who it is for, where it goes, what makes it delightful, how long it must last.
+- **Safety for the user:** children mean no magnets, no small or loose parts (anything that fits a 32 mm tube),
+  no protruding rods or knobs, rounded corners (`shapes.soften`), toy-safe finish (EN 71-3).
+- **What the machine can do:** read `machines/<id>.toml` (work area, clamping area, spindle) and
+  `tools/<library>.toml` (which cutters exist, feeds, stepdowns). Only 2.5D: profiles, pockets, holes, from the top.
+  Side holes, undercuts and back-face features need a different design.
+- If there are several candidate designs, compare them against these goals in a table and say why one wins.
+
+## 3. Geometry and artwork (shapely, picture coordinates)
+
+- mm, X right, Y up, origin at the bottom-left of the finished piece, seen from the front.
+- Build shapes in Python: `Point(x, y).buffer(r)`, `box(...)`, `shapes.cubic_bezier` for smooth lines,
+  `shapes.text(s, cap_height, font=path)` for lettering (counters become holes), unions and differences.
+- **Design for the cutter:** a pocket cannot reach corners tighter than the tool radius, and an inside cut leaves them
+  rounded. Run `shapes.soften(shape, r)` with r a little above the tool radius on small motifs (stars, crescents),
+  and keep webs and strokes at least 1.5 x the tool diameter.
+- Keep every artwork parameter (sizes, positions, text, sheet thicknesses) as a named constant at the top of `job.py`,
+  with `VERIFY` / `ESTIMATE` on anything that is not measured.
+
+## 4. Layers and moving parts (`gcodile.stack`)
+
+A layered piece is a `Stack` of planes, back to front. A plane is a `Layer` or a tuple of layers that sit side by side
+at the same depth (a disc and the spacer around it).
+
+```python
+from gcodile import Layer, Rotary, Linear, Stack
+from gcodile.ops import Pocket
+
+Stack("name", "shapeoko-3-xxl", [
+    Layer("back", 6, outline),
+    (Layer("disc", 4, disc, motion=Rotary(center, axle=6, seat="back")),
+     Layer("spacer", 5, outline)),                       # its opening is derived from the disc
+    Layer("front", 3, outline.difference(window),
+          pockets=[Pocket(text_shape, "flat-2mm-2f", 1.2, label="name")],
+          paint=[(text_shape, "#f7f4ec")]),
+], stepdown=2.5, feed=800, plunge=300, positions=(0, 0.25, 0.5))
+```
+
+- Every full-size layer should carry the frame band, so the stack glues solid all round and each sheet is one piece.
+- `Rotary(center, axle, seat, play, fit, clearance)` and `Linear(travel, clearance)`: the stack cuts the swept area plus
+  clearance out of the other layers in the plane, and makes the axle's glue hole (seat), running hole (moving layer)
+  and clearance holes in between. A push rod is drawn as part of the sliding layer; its sweep cuts the channel.
+- Layers beside a moving layer must be 0.5–1.5 mm thicker than it (axial play). The stack warns otherwise.
+- `pockets` are recesses in the front face (painted motifs, lettering). `paint` is colour for previews and templates.
+- Each layer is milled front face up, so no mirroring is needed.
+
+Single-sheet projects use a plain `Job` with `Profile` / `Pocket` operations instead (see `projects/heart/job.py`).
+
+## 5. Operations and values
+
+- The stack makes them: pockets first (2 mm tool), then holes and windows (inside profiles, tabs on loose waste),
+  the outline last (outside profile with tabs). One `.nc` file per tool.
+- Through cuts go `overcut` (0.8 mm) into the spoilboard; never more than the profile's `max_spoilboard_cut`.
+- **Never above the library:** feeds, plunge rates and stepdowns at or below `tools/mill.toml`. For first runs use the
+  cautious values the heart uses (2.5 mm stepdown, 800 mm/min, plunge 300 with the 4 mm cutter).
+  Only the owner may ask for more.
+
+## 6. Build and check
+
+```bash
+.venv/bin/gcodile build private/<name>        # or projects/<name>
+```
+
+- The build must show no `ERROR` and no `WARNING`. The checker re-reads every `.nc`: limits, rapids in the material,
+  feeds, spindle, and the real depth per pass measured by simulation.
+- Re-check any file on its own: `.venv/bin/gcodile check file.nc --machine <id> --stock WxDxT --tool <tool>`.
+- Code changes to gcodile itself need `.venv/bin/python -m pytest -q` green.
+
+## 7. Look at every preview
+
+Open each image with the Read tool. Do not call anything done before you have looked at all of them.
+
+- `out/<name>_stack.png`: front views at every motion position (does the motion show what it should, is anything
+  hidden that should show, or visible that should hide, like an axle or a window edge?) and the exploded view
+  (order, thicknesses, what goes where).
+- `out/NN-<layer>/*.png`: toolpath and simulated result per file. Shape and size right, tabs present, holes and
+  windows through, pockets complete (no missing letter parts), nothing outside the stock.
+- `out/<name>.svg` and `out/NN-<layer>/NN-<layer>.svg`: render them
+  (`inkscape f.svg --export-type=png --export-dpi=60 --export-background=white --export-filename=f.png`) and look.
+- Fix the design and rebuild until all of it looks right.
+
+## 8. Hand-off
+
+- `out/STACK.md` (layers, stock sizes, derived features, assembly) and one `SETUP.md` per sheet: check that each names
+  the right machine, sheet thickness and tool.
+- The project README lists the `VERIFY` items (sheet thicknesses, axle diameter, fits) and the open questions for the
+  owner, plus test cuts to make first (e.g. a scrap piece with the axle holes).
+- Every new file runs as an air cut first (see the setup sheet). The machine stays with the human.

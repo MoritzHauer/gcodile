@@ -24,6 +24,7 @@ Checks:
 
 - [INFO] Extents X 0.0..89.0  Y 0.0..80.9  Z -8.80..5.00 mm
 - [INFO] Feeds 300..800 mm/min
+- [INFO] Deepest cut per pass 2.20 mm (recommended max 4 mm)
 - [INFO] Estimated run time 1.4 min (ignores acceleration)
 
 ## Notes

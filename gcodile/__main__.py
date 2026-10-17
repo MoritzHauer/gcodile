@@ -1,6 +1,6 @@
 """CLI.
 
-  gcodile build projects/heart                              # build a project
+  gcodile build projects/heart                              # build a project (a Job or a Stack)
   gcodile check file.nc --machine shapeoko-3-xxl --stock 100x95x6 --tool flat-4mm-2f \\
           [--material wood] [--preview p.png]                     # check any .nc
 """
@@ -15,6 +15,7 @@ from . import gcode, sim
 from .check import check
 from .config import Stock, load_machine, load_tools, machine_ids
 from .job import build
+from .stack import Stack, build_stack
 
 
 def _load_job(project: Path):
@@ -46,13 +47,20 @@ def main(argv=None) -> int:
             print(f"{mid:20} {mm.kind:6} {area:>16} mm  {mm.title}")
         return 0
     if a.cmd == "build":
-        outputs = build(_load_job(a.project), a.project / "out")
-        findings = [f for o in outputs for f in o.findings]
+        project, out = _load_job(a.project), a.project / "out"
+        if isinstance(project, Stack):
+            outputs, derived = build_stack(project, out)
+            print("== stack")
+            for f in derived:
+                print(f"  {f}")
+        else:
+            outputs, derived = build(project, out), []
+        findings = derived + [f for o in outputs for f in o.findings]
         for o in outputs:
             print(f"== {o.nc}")
             for f in o.findings:
                 print(f"  {f}")
-        print(f"Setup sheet: {a.project / 'out' / 'SETUP.md'}")
+        print(f"Setup sheet: {out / ('STACK.md' if isinstance(project, Stack) else 'SETUP.md')}")
     else:
         sx, sy, sz = (float(v) for v in a.stock.lower().split("x"))
         stock = Stock(sx, sy, sz, a.material)
