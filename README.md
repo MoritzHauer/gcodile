@@ -41,6 +41,12 @@ Output in `projects/heart/out/`:
 | `PLAN.md` | Plan: material and sheets needed, sheet loads, tool changes, run time, what is not in stock |
 | `sheets/S1-multiplex-8mm/` | The part nested onto a standard sheet: one job per sheet load, G-code per tool, its own SETUP.md |
 
+A build uses all CPU cores: the layers of a stack, the sheet loads and the laser files are made side by side in
+worker processes, while the main process draws the previews. The files are the same as one after the other;
+`GCODILE_WORKERS=1` builds them that way (`GCODILE_WORKERS=4` sets the number of workers). A script that calls
+the build from Python needs the usual `if __name__ == "__main__":` guard to use the workers; without it, it builds
+one after the other.
+
 Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 
 ```bash
@@ -62,6 +68,12 @@ Every step shows what the tools suggest; you decide, change it, run it again and
    **redrawn**: download it as an SVG in mm (red = sheet, blue = top level, green = pocket, black = engrave), edit it
    in Inkscape and load it back. The drawing (`overrides/` next to `project.json`) then replaces the layer's shapes,
    until you go back to the shapes. A 3D view of the stack turns and explodes.
+   **Objects** are placed on a layer on top of its shapes: a motif from the shared library (`tools/motifs/`: cloud,
+   star, heart, moon, bird, sun, tree, flower, drop) or the private one (`private/motifs/`, never committed), text, or a
+   traced shape taken out of its level ("Make objects") to move it freely. Each one has a position, scale, rotation
+   and mirror. Each also has its own combination of effects: on the sheet it is added, cut out, or leaves the sheet as
+   it is; on the face it can also be a top level, a pocket, engraved, or an engraved outline. The checks say when an
+   object is too fine for the cutter.
 3. **Material** and thickness per layer, from `tools/materials.toml`, with what is in stock.
 4. **Process.** The machine per layer: the laser cuts and engraves (an SVG for LightBurn: red hairline = cut, black
    fill = engrave), the mill cuts with tabs, pockets and engraves (G-code per cutter). Mill and laser settings.

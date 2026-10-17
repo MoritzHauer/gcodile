@@ -149,3 +149,53 @@ def test_cli_moves_and_redraws_image_layers(tmp_path):
     assert wf.load(folder).layers[1].drawn and wf.load(folder).layers[1].offset == [0.0, 0.0]
     assert main(["workflow", "revert-layer", str(folder), "1"]) == 0 and not wf.load(folder).layers[1].drawn
     assert main(["workflow", "revert-layer", str(folder), "1"]) == 2
+
+
+def test_api_places_objects_and_adds_motifs(server, tmp_path, monkeypatch):
+    import shutil
+    from gcodile import motifs
+    home = tmp_path / "home"
+    shutil.copytree(motifs.library_dir("shared"), home / "tools" / "motifs")
+    monkeypatch.setattr(motifs, "HOME", home)
+    url, root = server
+    call(url, "/api/new", {"folder": "projects/pic", "width": 150})
+    status, r = call(url, "/api/image?project=projects/pic&name=p.png", raw=picture(tmp_path / "in.png").read_bytes())
+    assert {"shared/cloud", "shared/star"} <= {m["id"] for m in r["view"]["motifs"]} and r["view"]["motifs"][0]["d"]
+    run = lambda op, args: call(url, "/api/run", {"project": "projects/pic", "op": op, "args": args})
+    status, r = run("add_object", {"source": "shared/cloud", "layer": "back", "sheet": "", "face": ["engrave"]})
+    assert status == 200 and r["view"]["objects"][0]["id"] == "cloud" and r["view"]["objects"][0]["d"]
+    status, r = run("set_object", {"oid": "cloud", "x": 50, "y": 70, "face": ["engrave", "outline"]})
+    assert r["view"]["objects"][0]["face"] == ["engrave", "outline"] and r["view"]["state"]["history"][-1]["by"] == "app"
+    assert run("set_object", {"oid": "cloud", "sheet": "cut"})[1]["error"].endswith("choose add or none")
+    assert run("set_object", {"oid": "nope", "x": 1})[0] == 400
+    disc = max((s for s in r["view"]["shapes"] if s["level"] and s["area"] < 1000), key=lambda s: s["area"])
+    status, r = run("detach_shape", {"shape": disc["id"]})
+    assert status == 200 and r["view"]["objects"][1]["source"] == f"file:objects/shape-{disc['id']}.svg"
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/></svg>'
+    status, r = call(url, "/api/motif?project=projects/pic&library=private&name=dot", raw=svg)
+    assert status == 200 and r["result"]["id"] == "private/dot" and (home / "private/motifs/dot.svg").exists()
+    assert any(m["id"] == "private/dot" for m in r["view"]["motifs"])
+    for path, body in (("/api/motif?project=projects/pic&library=public&name=x", svg),
+                       ("/api/motif?project=projects/pic&library=private&name=../../x", svg),
+                       ("/api/motif?project=projects/pic&library=private&name=x", b"<svg/>"),
+                       ("/api/motif?project=projects/../pic&library=private&name=x", svg)):
+        assert call(url, path, raw=body)[0] == 400, path
+    assert not (home / "x.svg").exists() and not list(home.rglob("x.svg"))
+    status, r = run("remove_object", {"oid": "cloud"})
+    assert [o["id"] for o in r["view"]["objects"]] == [f"shape-{disc['id']}"]
+
+
+def test_cli_places_objects(tmp_path, capsys):
+    folder = tmp_path / "projects" / "pic"
+    assert main(["workflow", "new", str(folder), "--image", str(picture(tmp_path / "in.png")), "--width", "150"]) == 0
+    assert main(["workflow", "object-add", str(folder), "shared/star", "back", "--x", "30", "--y", "60", "--scale", "0.5",
+                 "--sheet", "none", "--face", "engrave+outline"]) == 0
+    o = wf.load(folder).objects[0]
+    assert (o.id, o.x, o.scale, o.sheet, o.face) == ("star", 30.0, 0.5, "", ["engrave", "outline"])
+    assert main(["workflow", "object", str(folder), "star", "--rotate", "15", "--mirror", "--layer", "1"]) == 0
+    o = wf.load(folder).objects[0]
+    assert (o.rotate, o.mirror, o.layer) == (15.0, True, wf.load(folder).layers[1].name)
+    assert main(["workflow", "object", str(folder), "star", "--sheet", "cut"]) == 2
+    assert "cut-out has no face" in capsys.readouterr().err
+    assert main(["workflow", "motifs"]) == 0 and "shared/cloud" in capsys.readouterr().out
+    assert main(["workflow", "object-remove", str(folder), "star"]) == 0 and wf.load(folder).objects == []

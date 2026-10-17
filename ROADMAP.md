@@ -124,8 +124,18 @@ workflow.py: image -> shapes -> layers -> material -> process -> simulate -> fil
 - Code projects in the app: settings declared in `job.py` (`param`) as fields, named objects (`named`) redrawn in
   Inkscape and loaded back, kept in `params.json` and `overrides/`. Every change re-derives the mechanics and re-runs
   the checks. The CLI (`gcodile code`) and Python share it ✅. Next: editing nodes in the browser
+- Image projects: layers moved within the frame and redrawn in Inkscape ✅; objects on the layers (motifs from a
+  shared and a private library, text, detached traced shapes) with position, scale, rotation, mirror and a
+  combination of effects ✅
+- Next, in the browser (faster than the round trip through Inkscape): drag, scale and turn objects and layers with
+  handles, snapping to the frame band, the centre and other objects; undo and redo from the history; a "fit to the
+  cutter" button per object (thicken thin parts, round tight corners, before and after)
 - A project template or Claude skill: one sentence in ("owl coaster, 90 mm, lime wood, CO2 laser"), a finished project out
 - CI renders previews for every project on every push
+
+## Vision
+- An Inkscape extension: draw and edit in Inkscape, and the project follows live (layers, objects, checks), instead
+  of exporting and loading SVGs by hand.
 
 ## Open questions
 - **CO2 laser (OMTech MAX1060):** controller (Ruida?), lens, existing material settings

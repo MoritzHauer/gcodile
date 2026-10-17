@@ -20,6 +20,10 @@ Shapes come from tracing the image into tone levels (gcodile.trace). Layers take
   pocket   mill: milled down to the layer's pocket depth
   engrave  laser: engraved (black fill); mill: milled down to the engrave depth
 Single shapes can be moved to another layer or role, or left out (`assign`). Layers are listed back to front.
+Objects are placed on a layer on top of its shapes (`add_object`): a motif from the shared or the private library
+(gcodile.motifs), text, or a traced shape taken out of its level to move it freely (`detach_shape`). Each has a
+position, scale, rotation and mirror, and its own combination of effects: on the sheet (added, cut out, or
+neither) and on the face (top level, pocket, engrave, engraved outline).
 A layer can be moved within the picture's frame (`offset`, see `shift`), and redrawn in Inkscape: export_layer()
 writes it as an SVG in mm (one colour per role), import_layer() reads the edited file back into overrides/, and
 from then on the drawing replaces the layer's shapes until revert_layer().
@@ -47,10 +51,9 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
-from . import drawing
+from . import drawing, motifs
 from .check import Finding
 from .config import ROOT, Machine, load_machine, load_materials, load_tools, machine_ids
-from .job import build_job
 from .nest import Part
 from .ops import Pocket
 from .plan import make_plan, minutes, plan_sheet
@@ -69,6 +72,9 @@ ROOTS = ("projects", "private")
 IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff")
 ROLE_COLORS = {"sheet": "#ff0000", "top": "#0000ff", "pocket": "#00a000", "engrave": "#000000"}  # in a layer's SVG
 OVERRIDES = "overrides"
+SHEET_EFFECTS = ("add", "cut", "")          # an object on the sheet: added, cut out, or the sheet as it is
+FACE_EFFECTS = ("top", "pocket", "engrave", "outline")  # and on the sheet's face
+OBJECTS = "objects"                         # the folder of placed copies of traced shapes and uploads
 
 
 class WorkflowError(ValueError):
@@ -105,6 +111,25 @@ class LayerSpec:
 
 
 @dataclass
+class ObjectSpec:
+    """Something placed on a layer, on top of its shapes."""
+    id: str
+    source: str                             # shared/<motif>, private/<motif>, text:<words>, file:objects/<id>.svg
+    layer: str
+    x: float = 0.0                          # mm, where its centre is in the picture
+    y: float = 0.0
+    scale: float = 1.0                      # of the motif's drawn size
+    rotate: float = 0.0                     # degrees, counter-clockwise
+    mirror: bool = False                    # left to right, before turning
+    sheet: str = "add"                      # add: material added; cut: cut out of the sheet; "": the sheet as it is
+    face: list[str] = field(default_factory=list)  # also on the face: top, pocket, engrave, outline
+    outline: float = 1.0                    # mm, width of an engraved outline
+    size: float = 10.0                      # text: cap height in mm
+    color: str = ""                         # in previews ("" = the layer's)
+    shape: int | None = None                # the traced shape it was taken from (detach_shape)
+
+
+@dataclass
 class MillSettings:
     cut_tool: str = "flat-4mm-2f"           # outlines and holes
     stepdown: float = 2.5                   # the heart's cautious first-run values, below the library
@@ -133,6 +158,7 @@ class Project:
     image: str | None = None                # file name in the folder
     trace: TraceSettings = field(default_factory=TraceSettings)
     layers: list[LayerSpec] = field(default_factory=list)     # back to front
+    objects: list[ObjectSpec] = field(default_factory=list)   # placed on the layers, in this order
     shapes: dict[str, dict] = field(default_factory=dict)     # shape id -> {"layer": name or None, "role": role, "why"}
     shapes_trace: str = ""                  # the trace the shape ids in `shapes` belong to
     mill: MillSettings = field(default_factory=MillSettings)
@@ -191,6 +217,7 @@ def load(folder: Path | str) -> Project:
         folder=folder, name=d.get("name") or folder.name, image=d.get("image"),
         trace=_make(TraceSettings, d.get("trace", {}), "trace"),
         layers=[_make(LayerSpec, l, f"layers[{i}]") for i, l in enumerate(d.get("layers", []))],
+        objects=[_make(ObjectSpec, o, f"objects[{i}]") for i, o in enumerate(d.get("objects", []))],
         shapes={str(k): v for k, v in d.get("shapes", {}).items()}, shapes_trace=d.get("shapes_trace", ""),
         mill=_make(MillSettings, d.get("mill", {}), "mill"), laser=_make(LaserSettings, d.get("laser", {}), "laser"),
         history=d.get("history", []))
@@ -279,6 +306,8 @@ class Resolved:
     geom: dict[str, BaseGeometry]
     place: object = None                    # moves a shape of the layer into place (shift with its offset)
     drawn: bool = False                     # the geometry comes from the layer's drawing, not from its shapes
+    base: dict = field(default_factory=dict)  # per role before the objects: shapes or drawing, moved
+    objects: list = field(default_factory=list)  # (ObjectSpec, geometry) placed on it
 
     @property
     def number(self) -> int:
@@ -323,7 +352,54 @@ def resolve(p: Project, trace: Trace | None = None) -> list[Resolved]:
             geom = {r: unary_union([geom_of[k] for k in ids[i][r]]) if ids[i][r] else Polygon() for r in ROLES}
         dx, dy = (l.offset + [0.0, 0.0])[:2]
         place = (lambda g, dx=dx, dy=dy: shift(g, dx, dy, frame)) if (dx or dy) and frame is not None else (lambda g: g)
-        out.append(Resolved(i, l, machine, ids[i], {r: place(g) for r, g in geom.items()}, place, drawn))
+        base = {r: place(g) for r, g in geom.items()}
+        placed = [(o, g) for o in p.objects if o.layer == l.name for g in [_object_geom(p, o, frame)] if g is not None]
+        out.append(Resolved(i, l, machine, ids[i], apply_objects(base, placed), place, drawn, base, placed))
+    return out
+
+
+def object_geom(p: Project, o: ObjectSpec) -> BaseGeometry:
+    """The object's shape where it is placed (picture coordinates), or WorkflowError."""
+    try:
+        if o.source.startswith("text:"):
+            g = motifs.text(o.source[5:], o.size)
+        elif o.source.startswith("file:"):
+            rel = o.source[5:]
+            path = (p.folder / rel).resolve()
+            if not rel.startswith(f"{OBJECTS}/") or p.folder.resolve() not in path.parents or not path.is_file():
+                raise WorkflowError(f"object {o.id}: {rel} is missing")
+            g = motifs.parse(path.read_text(encoding="utf-8", errors="replace"))
+        else:
+            g = motifs.motif(o.source)
+    except motifs.MotifError as e:
+        raise WorkflowError(f"object {o.id}: {e}") from None
+    if o.mirror:
+        g = affinity.scale(g, -1, 1, origin=(0, 0))
+    g = affinity.rotate(affinity.scale(g, o.scale, o.scale, origin=(0, 0)), o.rotate, origin=(0, 0))
+    return affinity.translate(g, o.x, o.y)
+
+
+def _object_geom(p: Project, o: ObjectSpec, frame) -> BaseGeometry | None:
+    try:
+        g = object_geom(p, o)
+    except WorkflowError:
+        return None  # check() reports it
+    return g.intersection(frame) if frame is not None else g
+
+
+def apply_objects(base: dict[str, BaseGeometry], placed) -> dict[str, BaseGeometry]:
+    """The layer's geometry per role with its objects: sheet = (shapes + added) - cut out; the face roles get
+    theirs, an outline is engraved as a band along the object's edge."""
+    if not placed:
+        return dict(base)
+    sheet = unary_union([base["sheet"], *[g for o, g in placed if o.sheet == "add"]])
+    cut = [g for o, g in placed if o.sheet == "cut"]
+    out = {"sheet": sheet.difference(unary_union(cut)) if cut else sheet}
+    for role in ("top", "pocket", "engrave"):
+        out[role] = unary_union([base[role], *[g for o, g in placed if role in o.face]])
+    lines = [g.boundary.buffer(o.outline / 2, quad_segs=8) for o, g in placed if "outline" in o.face and not g.is_empty]
+    if lines:
+        out["engrave"] = unary_union([out["engrave"], *lines])
     return out
 
 
@@ -430,7 +506,16 @@ def make(p: Project, r: Resolved, trace: Trace | None) -> Made:
             place = r.place or (lambda g: g)
             top_paint = [(place(shapes[sid].geom).intersection(sheet), trace.colors[shapes[sid].level])
                          for sid in r.ids["top"]]
+        top_paint += [(g.intersection(sheet), o.color or _shade(l.color)) for o, g in r.objects if "top" in o.face]
     return Made(sheet, pocket, engrave, top_paint, found)
+
+
+def _shade(color: str, f: float = 0.8) -> str:
+    try:
+        n = int(color.lstrip("#"), 16)
+    except ValueError:
+        return color
+    return "#" + "".join(f"{round(((n >> k) & 255) * f):02x}" for k in (16, 8, 0))
 
 
 def millable(g: BaseGeometry, r: float, tool: str = "the cutter") -> tuple[BaseGeometry, list[Finding]]:
@@ -698,6 +783,9 @@ def set_layer(p: Project, layer: int | str, by: str = "python", **changes) -> di
         for mv in p.shapes.values():
             if mv.get("layer") == old_name:
                 mv["layer"] = l.name
+        for o in p.objects:
+            if o.layer == old_name:
+                o.layer = l.name
     _log(p, "layer", f"{old_name}: " + ", ".join(f"{k} {v}" for k, v in changes.items()), by)
     p.save()
     return {"step": "layer", "message": f"layer {l.name} changed"}
@@ -797,9 +885,10 @@ def layer_svg(p: Project, layer: int | str) -> str:
     layers = resolve(p, trace)
     r = next(x for x in layers if x.spec is l)
     frame = picture_frame(trace)
-    items = [drawing.Drawn(role, f"{l.name}: {role}", r.geom[role], ROLE_COLORS[role])
-             for role in ROLES if not r.geom[role].is_empty]
+    items = [drawing.Drawn(role, f"{l.name}: {role}", r.base[role], ROLE_COLORS[role])
+             for role in ROLES if not r.base[role].is_empty]
     ref = [(o.geom["sheet"], f"layer {o.spec.name}", False, None) for o in layers if o is not r]
+    ref += [(g, f"object {o.id} (placed on top, not part of the drawing)", True, "#1f6feb") for o, g in r.objects]
     ref.append((frame.exterior, "the picture's frame", True, None))
     desc = (f"gcodile layer '{l.name}' of the image project '{p.name}'. Red = the sheet (cut out), blue = the top "
             f"level (stays at full height on a mill), green = pocket, black = engrave. Edit the paths of a colour, "
@@ -870,6 +959,145 @@ def revert_layer(p: Project, layer: int | str, by: str = "python") -> dict:
     return {"step": "revert", "message": f"{l.name} takes its shapes again"}
 
 
+def add_object(p: Project, source: str, layer: int | str, by: str = "python", **fields_) -> dict:
+    """Step 2: place a motif (`shared/<name>`, `private/<name>`) or text (`text:<words>`) on a layer. Without x, y
+    it goes to the middle of the picture; the other fields are those of ObjectSpec (sheet, face, scale, ...)."""
+    l = p.layer(layer)
+    trace = get_trace(p)
+    base = source.split(":", 1)[1] if ":" in source else source.split("/")[-1]
+    stem = slug(base)[:20] or "object"
+    taken = {o.id for o in p.objects}
+    oid, k = stem, 1
+    while oid in taken:
+        k += 1
+        oid = f"{stem}-{k}"
+    o = ObjectSpec(oid, source, l.name, x=trace.width / 2 if trace else 0.0, y=trace.height / 2 if trace else 0.0)
+    _set_object_fields(o, fields_)
+    object_geom(p, o)  # the source must exist
+    p.objects.append(o)
+    _log(p, "object", f"added {oid} ({source}) on {l.name}", by)
+    p.save()
+    return {"step": "object", "message": f"{oid} placed on {l.name}", "id": oid}
+
+
+def _object(p: Project, oid: str) -> ObjectSpec:
+    for o in p.objects:
+        if o.id == oid:
+            return o
+    raise WorkflowError(f"no object '{oid}' (objects: {', '.join(o.id for o in p.objects) or 'none'})")
+
+
+def _set_object_fields(o: ObjectSpec, changes: dict) -> None:
+    _known(ObjectSpec, changes, "object")
+    for k in ("id", "source", "shape"):
+        if k in changes:
+            raise WorkflowError(f"object: '{k}' cannot be changed (place a new object instead)")
+    for k, v in changes.items():
+        if k in ("x", "y", "scale", "rotate", "outline", "size"):
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise WorkflowError(f"object {o.id}: {k} must be a number, not {v!r}") from None
+        elif k == "mirror":
+            v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on")
+        elif k == "face":
+            v = [x for x in (re.split(r"[\s,+]+", v) if isinstance(v, str) else v) if x]
+            bad = [x for x in v if x not in FACE_EFFECTS]
+            if bad:
+                raise WorkflowError(f"object {o.id}: unknown face effects {bad} (face: {', '.join(FACE_EFFECTS)})")
+            v = [x for x in FACE_EFFECTS if x in v]
+        elif k == "sheet":
+            v = "" if v in (None, "none") else str(v)
+            if v not in SHEET_EFFECTS:
+                raise WorkflowError(f"object {o.id}: sheet is add, cut or none (not {v!r})")
+        setattr(o, k, v)
+    if o.scale <= 0 or o.size <= 0 or o.outline <= 0:
+        raise WorkflowError(f"object {o.id}: scale, size and outline must be above 0")
+    if o.sheet == "cut" and o.face:
+        raise WorkflowError(f"object {o.id}: a cut-out has no face to {' or '.join(o.face)}: choose add or none")
+    if "top" in o.face and "pocket" in o.face:
+        raise WorkflowError(f"object {o.id}: top level and pocket exclude each other")
+
+
+def set_object(p: Project, oid: str, by: str = "python", **changes) -> dict:
+    """Step 2: change a placed object: layer, x, y, scale, rotate, mirror, sheet (add, cut, none), face (top,
+    pocket, engrave, outline: any that fit together), outline width, size (text), color."""
+    o = _object(p, oid)
+    if "layer" in changes:
+        changes["layer"] = p.layer(changes["layer"]).name
+    old = ObjectSpec(**{f.name: getattr(o, f.name) for f in fields(ObjectSpec)})
+    try:
+        _set_object_fields(o, changes)
+    except WorkflowError:
+        for f in fields(ObjectSpec):
+            setattr(o, f.name, getattr(old, f.name))
+        raise
+    _log(p, "object", f"{oid}: " + ", ".join(f"{k} {v}" for k, v in changes.items()), by)
+    p.save()
+    return {"step": "object", "message": f"{oid} changed"}
+
+
+def remove_object(p: Project, oid: str, by: str = "python") -> dict:
+    """Step 2: take an object away. One taken from a traced shape gives the shape back to its level."""
+    o = _object(p, oid)
+    p.objects.remove(o)
+    if o.source.startswith(f"file:{OBJECTS}/"):
+        (p.folder / o.source[5:]).unlink(missing_ok=True)
+    if o.shape is not None and p.shapes.get(str(o.shape), {}).get("why", "").endswith(f"object {oid}"):
+        del p.shapes[str(o.shape)]
+    _log(p, "object", f"removed {oid}", by)
+    p.save()
+    return {"step": "object", "message": f"removed {oid}" + (f"; shape {o.shape} follows its level again"
+                                                              if o.shape is not None else "")}
+
+
+def detach_shape(p: Project, shape: int, by: str = "python") -> dict:
+    """Step 2: take a traced shape out of its level and make it an object (to move, turn or scale it): a copy
+    in objects/, placed where it was, on the layer and in the role it had."""
+    t = get_trace(p)
+    if t is None:
+        raise WorkflowError("no shapes yet: add an image first (step 1)")
+    s_ = next((s for s in t.shapes if s.id == int(shape)), None)
+    if s_ is None:
+        raise WorkflowError(f"no shape {shape} in the trace")
+    on = [(r, role) for r in resolve(p, t) for role, ids in r.ids.items() if s_.id in ids]
+    if not on:
+        raise WorkflowError(f"shape {shape} is on no layer: put it on one first")
+    r, role = on[-1]
+    x0, y0, x1, y1 = s_.geom.bounds
+    stem, taken, k = f"shape-{s_.id}", {o.id for o in p.objects}, 1
+    oid = stem
+    while oid in taken:
+        k += 1
+        oid = f"{stem}-{k}"
+    (p.folder / OBJECTS).mkdir(exist_ok=True)
+    rel = f"{OBJECTS}/{oid}.svg"
+    centred = affinity.translate(s_.geom, -(x0 + x1) / 2, -(y0 + y1) / 2)
+    (p.folder / rel).write_text(drawing.page(drawing.frame_of([centred]), oid, f"shape {s_.id} of {p.name}",
+                                             "a traced shape, placed as an object.",
+                                             [drawing.Drawn(oid, oid, centred, "#000000")], []), encoding="utf-8")
+    o = ObjectSpec(oid, f"file:{rel}", r.spec.name, x=(x0 + x1) / 2, y=(y0 + y1) / 2,
+                   sheet="add" if role == "sheet" else "", face=[] if role == "sheet" else [role],
+                   color=t.colors[s_.level] if role == "top" else "", shape=s_.id)
+    sig = trace_signature(p)
+    if p.shapes_trace != sig:
+        p.shapes, p.shapes_trace = {}, sig
+    p.shapes[str(s_.id)] = {"layer": None, "role": "sheet", "why": f"placed as object {oid}"}
+    p.objects.append(o)
+    _log(p, "object", f"shape {s_.id} -> object {oid} on {r.spec.name} ({role})", by)
+    p.save()
+    return {"step": "object", "message": f"shape {s_.id} is object {oid} now: move, turn or scale it", "id": oid}
+
+
+def add_motif(library: str, name: str, svg: str | bytes, by: str = "python") -> dict:
+    """Put an SVG into the shared (tools/motifs) or private (private/motifs) motif library."""
+    try:
+        mid = motifs.add(library, name, svg)
+    except motifs.MotifError as e:
+        raise WorkflowError(str(e)) from None
+    return {"step": "motif", "message": f"motif {mid} added", "id": mid}
+
+
 def set_settings(p: Project, mill: dict | None = None, laser: dict | None = None, by: str = "python") -> dict:
     """Step 4: project settings for the mill (cut tool, stepdown, feed, plunge, overcut, margin, round) and
     the laser (burn preview mode, beam, dpi, power, burn factor; min_gap; margin)."""
@@ -915,13 +1143,17 @@ def check(p: Project, trace: Trace | None = None, layers: list[Resolved] | None 
     elif not p.layers:
         general.append(Finding("ERROR", "no layers yet (step 2)"))
     if trace is not None:
-        used = {i for r in layers for ids in r.ids.values() for i in ids}
+        used = {i for r in layers for ids in r.ids.values() for i in ids} | {o.shape for o in p.objects}
         unused = [s.id for s in trace.shapes if s.id not in used]
         if unused:
             general.append(Finding("INFO", f"{len(unused)} shapes are on no layer: "
                                            + ", ".join(map(str, unused[:20])) + (" ..." if len(unused) > 20 else "")))
         if p.shapes and p.shapes_trace != trace_signature(p):
             general.append(Finding("WARNING", "the single shape moves belong to an older trace and are ignored"))
+    names = {l.name for l in p.layers}
+    for o in p.objects:
+        if o.layer not in names:
+            general.append(Finding("WARNING", f"object {o.id} is on layer '{o.layer}', which is gone: left out"))
     mats = load_materials()
     per = []
     for r, m in zip(layers, made):
@@ -936,6 +1168,7 @@ def check(p: Project, trace: Trace | None = None, layers: list[Resolved] | None 
             f.append(Finding("INFO", f"redrawn ({l.drawn}): the drawing replaces the layer's shapes"))
         if any(l.offset):
             f.append(Finding("INFO", f"moved {l.offset[0]:g} mm right and {l.offset[1]:g} mm up within the picture"))
+        f += _object_checks(p, r, trace)
         if l.material not in mats:
             f.append(Finding("WARNING", f"material '{l.material}' is not in tools/materials.toml"))
         elif not mats[l.material].in_stock(l.thickness):
@@ -957,6 +1190,35 @@ def check(p: Project, trace: Trace | None = None, layers: list[Resolved] | None 
             f += _mill_checks(p, r, m)
         per.append(f)
     return general, per
+
+
+def _object_checks(p: Project, r: Resolved, trace: Trace | None) -> list[Finding]:
+    """The layer's objects: can they be found, do they fit the frame, can the cutter make them."""
+    f = []
+    frame = picture_frame(trace)
+    radius = None
+    if r.kind == "mill":
+        tools = load_tools(r.machine.mill.tools)
+        radius = tools[p.mill.cut_tool].radius if p.mill.cut_tool in tools else None
+    for o in (o for o in p.objects if o.layer == r.spec.name):
+        try:
+            g = object_geom(p, o)
+        except WorkflowError as e:
+            f.append(Finding("WARNING", f"{e}: left out"))
+            continue
+        out = g.difference(frame).area if frame is not None else 0.0
+        if out > 1.0:
+            f.append(Finding("INFO", f"object {o.id}: {out:.0f} mm² lie outside the picture's frame and are cut off"))
+        if radius and (o.sheet or {"top", "pocket"} & set(o.face)):
+            lost = g.difference(g.buffer(-radius).buffer(radius)).area
+            if lost > max(2.0, 0.08 * g.area):
+                f.append(Finding("WARNING", f"object {o.id}: {lost:.0f} mm² of it are narrower than the "
+                                            f"{2 * radius:g} mm cutter: scale it up, or engrave it on a laser layer"))
+        if radius and "outline" in o.face and o.outline < 2 * radius:
+            f.append(Finding("WARNING", f"object {o.id}: a {o.outline:g} mm outline is narrower than the "
+                                        f"{2 * radius:g} mm cutter: on the mill it is skipped (make it at least "
+                                        f"{2 * radius:g} mm, or use a laser layer)"))
+    return f
 
 
 def _mill_checks(p: Project, r: Resolved, m: Made) -> list[Finding]:
@@ -1034,12 +1296,14 @@ def build(p: Project) -> dict:
                       "findings": per[i], "previews": [], "files": []} for i, r in enumerate(layers)}
     buildable = [(r, m) for r, m in zip(layers, made) if r.machine is not None and not m.sheet.is_empty]
     key = lambda rm: (rm[0].kind, rm[0].machine.id)
+    started = []  # every machine's files are made in workers at the same time; then collected in order
     for (kind, mid), group in groupby(sorted(buildable, key=key), key=key):
         group = list(group)
         if kind == "mill":
-            report["machines"].append(_build_mill(p, mid, group, rows, planes, stack_png, picture, depth, z))
+            started.append(_build_mill(p, mid, group, rows, planes, stack_png, picture, depth, z))
         elif kind == "laser":
-            report["machines"].append(_build_laser(p, mid, group, rows))
+            started.append(_build_laser(p, mid, group, rows))
+    report["machines"] = [finish() for finish in started]
     report["layers"] = [rows[i] for i in sorted(rows)]
     report["findings"] = general + [f for m in report["machines"] for f in m["findings"]]
     everything = report["findings"] + [f for row in report["layers"] for f in row["findings"]] \
@@ -1053,13 +1317,14 @@ def build(p: Project) -> dict:
     return report
 
 
-def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, picture: Path, depth: float, z) -> dict:
+def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, picture: Path, depth: float, z):
+    """Start the mill's layer jobs and sheet loads in workers; returns finish() -> the machine's report."""
     machine = load_machine(mid)
     tools = load_tools(machine.mill.tools)
     out = p.out / mid
     stack = Stack(p.name, machine, [], material="multiplex", cut_tool=p.mill.cut_tool, overcut=p.mill.overcut,
                   stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, margin=p.mill.margin)
-    built, parts = [], []
+    parts, todo = [], []
     cut_r = tools[p.mill.cut_tool].radius if p.mill.cut_tool in tools else 2.0
     for r, m in group:
         row = rows[r.index]
@@ -1078,14 +1343,29 @@ def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, pict
                                         plunge=p.mill.plunge, label=label))
         try:
             job, (dx, dy) = stack.layer_job(layer, r.number)
-            b = build_job(job, out / job.name)
+            for op in job.operations:
+                job.tool(op.tool)  # every cutter known before the jobs leave for the workers
         except (ValueError, KeyError) as e:
-            row["findings"].append(Finding("ERROR", f"cannot make the mill job: {e}"))
+            row["findings"].append(Finding("ERROR", f"cannot make the mill job: {e.args[0] if e.args else e}"))
             continue
-        write_layer_svg(layer, job.stock, (dx, dy), out / job.name / f"{job.name}.svg")
-        built.append((layer, b, z[r.index]))
+        todo.append((r, layer, job, dx, dy))
         parts.append(Part(job.name, job.stock.material, layer.thickness, affinity.translate(layer.shape, dx, dy),
                           list(job.operations), job.tool(p.mill.cut_tool).diameter))
+    plan = make_plan(p.name, machine, parts, tools, margin=p.mill.margin)
+    from .parallel import start
+    layer_builds = start([(t[2], out / t[2].name, True) for t in todo])
+    load_builds = start([(ld.job, out / "sheets" / ld.job.name, False) for ld in plan.loads])
+    return lambda: _finish_mill(p, machine, stack, plan, todo, layer_builds, load_builds, rows, planes, stack_png,
+                                picture, depth, z, out)
+
+
+def _finish_mill(p: Project, machine, stack, plan, todo, layer_builds, load_builds, rows, planes, stack_png, picture,
+                 depth, z, out) -> dict:
+    built = []
+    for (r, layer, job, dx, dy), b in zip(todo, layer_builds.results()):
+        row = rows[r.index]
+        write_layer_svg(layer, job.stock, (dx, dy), out / job.name / f"{job.name}.svg")
+        built.append((layer, b, z[r.index]))
         row["findings"] += [f for o in b.outputs for f in o.findings] + (b.milled.findings if b.milled else [])
         row["files"] += [_rel(p, o.nc) for o in b.outputs] + [_rel(p, out / job.name / "SETUP.md")]
         row["previews"] += ([{"path": _rel(p, b.milled.figure), "caption": "Milled result (simulated from the G-code): "
@@ -1095,9 +1375,8 @@ def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, pict
                             for o in b.outputs]
         row["minutes"] = b.minutes
         row["stock"] = [job.stock.size_x, job.stock.size_y, job.stock.thickness]
-    plan = make_plan(p.name, machine, parts, tools, margin=p.mill.margin)
-    for ld in plan.loads:
-        ld.built = build_job(ld.job, out / "sheets" / ld.job.name, view3d=False)
+    for ld, b in zip(plan.loads, load_builds.results()):
+        ld.built = b
     (out / "PLAN.md").write_text(plan_sheet(plan), encoding="utf-8")
     sb = StackBuild([pl for pl in planes], built, [], stack_png, picture, depth)
     pb = ProjectBuild(p.name, out, stack, plan, stack=sb)
@@ -1124,40 +1403,50 @@ def mill_summary(rel, machine: Machine, plan, out: Path, viewer: Path | None) ->
             "minutes": plan.minutes, "tool_changes": plan.tool_changes, "files": len(plan.files)}
 
 
-def _build_laser(p: Project, mid: str, group, rows) -> dict:
+def _build_laser(p: Project, mid: str, group, rows):
+    """Start the laser's layer files and sheet loads in workers; returns finish() -> the machine's report."""
     from .laser import BurnSettings, LaserJob, Limits, build_laser, plan_laser
-    from .laser.build import laser_plan_sheet, sheet_size
+    from .laser.build import sheet_size
+    from .parallel import call
     machine = load_machine(mid)
     out = p.out / mid
     s = p.laser
     burn = BurnSettings(mode=s.mode, beam=s.beam, dpi=s.dpi, max_power=s.power, burn=s.burn)
     limits = Limits(spot=s.beam, min_gap=s.min_gap)
-    parts, engr = [], {}
+    parts, engr, jobs = [], {}, []
     for r, m in group:
-        row = rows[r.index]
         (w, h), (dx, dy) = sheet_size(m.sheet, s.margin)
         move = lambda g: affinity.translate(g, dx, dy)
-        job = LaserJob(r.label, machine, (w, h), r.spec.material, r.spec.thickness, move(m.sheet), move(m.engrave),
-                       notes=[f"Layer {r.number} of '{p.name}' on its own piece; the nested sheets are in ../sheets/."])
-        b = build_laser(job, out / r.label, burn, limits)
+        jobs.append((r, LaserJob(r.label, machine, (w, h), r.spec.material, r.spec.thickness, move(m.sheet),
+                                 move(m.engrave), notes=[f"Layer {r.number} of '{p.name}' on its own piece; the nested "
+                                                         f"sheets are in ../sheets/."]), w, h))
         parts.append(Part(r.label, r.spec.material, r.spec.thickness, move(m.sheet), [], s.beam))
         engr[r.label] = move(m.engrave)
+    plan = plan_laser(p.name, machine, parts, engr, margin=s.margin)
+    layer_builds = call([(build_laser, (job, out / r.label, burn, limits), {}) for r, job, _, _ in jobs])
+    load_builds = call([(build_laser, (ld.job, out / "sheets" / ld.job.name, burn, limits), {}) for ld in plan.loads])
+    return lambda: _finish_laser(p, machine, plan, jobs, layer_builds, load_builds, rows, out)
+
+
+def _finish_laser(p: Project, machine, plan, jobs, layer_builds, load_builds, rows, out) -> dict:
+    from .laser.build import laser_plan_sheet
+    for (r, job, w, h), b in zip(jobs, layer_builds.results()):
+        row = rows[r.index]
         row["findings"] += b.findings
         row["files"] += [_rel(p, b.svg), _rel(p, out / r.label / "SETUP.md")]
         row["previews"].append({"path": _rel(p, b.burn), "caption": "Burn preview (simulated): engraving burnt in, "
                                                                     "dark lines = cuts, grey = cut away"})
         row["cut_length"], row["engrave_area"] = b.cut_length, b.engrave_area
         row["stock"] = [w, h, r.spec.thickness]
-    plan = plan_laser(p.name, machine, parts, engr, margin=s.margin)
     loads = []
-    for ld in plan.loads:
-        ld.built = build_laser(ld.job, out / "sheets" / ld.job.name, burn, limits)
+    for ld, b in zip(plan.loads, load_builds.results()):
+        ld.built = b
         loads.append({"name": ld.job.name, "material": ld.group.label, "parts": [pl.part.name for pl in ld.sheet.placements],
                       "files": [_rel(p, ld.built.svg), _rel(p, ld.built.svg.parent / "SETUP.md")], "tools": [],
                       "cut_length": ld.built.cut_length, "engrave_area": ld.built.engrave_area,
                       "preview": _rel(p, ld.built.burn), "findings": ld.built.findings})
     (out / "PLAN.md").write_text(laser_plan_sheet(plan), encoding="utf-8")
-    return {"machine": mid, "title": machine.title, "kind": "laser", "plan": _rel(p, out / "PLAN.md"), "viewer": None,
+    return {"machine": machine.id, "title": machine.title, "kind": "laser", "plan": _rel(p, out / "PLAN.md"), "viewer": None,
             "loads": loads, "findings": plan.findings,
             "boards": [{"material": g.label, "count": len(g.sheets), "board": list(g.board), "blank": list(g.blank),
                         "in_stock": bool(g.info and g.info.in_stock(g.thickness))} for g in plan.groups],
@@ -1214,6 +1503,9 @@ def _state_hash(p: Project) -> str:
     for l in p.layers:
         if l.drawn and (p.folder / l.drawn).is_file():
             h.update((p.folder / l.drawn).read_bytes())
+    for o in p.objects:
+        if o.source.startswith("file:") and (p.folder / o.source[5:]).is_file():
+            h.update((p.folder / o.source[5:]).read_bytes())
     return h.hexdigest()[:12]
 
 
@@ -1357,12 +1649,26 @@ def view(p: Project) -> dict:
                     "engrave": path_d(m.engrave), "top": [[path_d(g), c] for g, c in m.top]}
                    for r, m, f in zip(layers, made, per)],
         "findings": general,
+        "objects": [_object_view(p, o) for o in p.objects],
+        "motifs": [{k: v for k, v in m.items() if k != "geom"} | ({"d": path_d(m["geom"])} if "geom" in m else {})
+                   for m in motifs.listing()],
+        "effects": {"sheet": list(SHEET_EFFECTS), "face": list(FACE_EFFECTS)},
         "suggestions": suggestions(p, trace),
         "library": library(),
         "report": last_report(p),
         "zip": _rel(p, zpath) if zpath.exists() and (p.out / "report.json").exists()
         and zpath.stat().st_mtime >= (p.out / "report.json").stat().st_mtime else None,
     })
+
+
+def _object_view(p: Project, o: ObjectSpec) -> dict:
+    v = asdict(o)
+    try:
+        g = object_geom(p, o)
+        v.update(d=path_d(g), dims=_size(g), error=None)
+    except WorkflowError as e:
+        v.update(d="", dims=[0, 0], error=str(e))
+    return v
 
 
 def _size(g: BaseGeometry) -> list[float]:
@@ -1432,6 +1738,13 @@ def summary(p: Project) -> str:
         lines.append("  shape moves: " + ", ".join(f"{k} -> {v.get('layer') or 'none'}"
                                                    + (f" ({v.get('role')})" if v.get("layer") else "")
                                                    for k, v in p.shapes.items()))
+    if p.objects:
+        lines.append("  objects (placed on the layers):")
+        for o in p.objects:
+            face = "+".join(o.face)
+            what = " + ".join(x for x in ((o.sheet or "") and f"sheet {o.sheet}", face and f"face {face}") if x)
+            lines.append(f"    {o.id}: {o.source} on {o.layer} at x {o.x:g}, y {o.y:g} mm, scale {o.scale:g}, "
+                         f"turned {o.rotate:g} deg{', mirrored' if o.mirror else ''}: {what or 'no effect'}")
     lines += [f"  {x}" for x in general]
     rep = last_report(p)
     if rep:

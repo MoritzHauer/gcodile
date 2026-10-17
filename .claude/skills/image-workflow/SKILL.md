@@ -34,6 +34,12 @@ $G workflow layer private/sea 2 --offset 0,8                  # 2: move it 8 mm 
 $G workflow export-layer private/sea 2                        # 2: out/layers/<layer>.svg to redraw in Inkscape
 $G workflow import-layer private/sea 2 edited.svg             # 2: the drawing replaces the layer's shapes
 $G workflow revert-layer private/sea 2                        # 2: its shapes again
+$G workflow motifs                                            # 2: the shared and the private motif library
+$G workflow object-add private/sea shared/cloud back --x 60 --y 130 --sheet none --face engrave   # 2: place a motif
+$G workflow object-add private/sea "text:Name" 2 --size 20 --sheet none --face engrave           # 2: text
+$G workflow detach private/sea 7                              # 2: a traced shape becomes an object (shape-7)
+$G workflow object private/sea shape-7 --x 40 --y 90 --scale 0.8 --rotate 15                     # 2: move it
+$G workflow motif-add private kite kite.svg                   # 2: an SVG into the private library
 $G workflow layer private/sea 1 --material multiplex --thickness 4      # 3
 $G workflow layer private/sea 2 --machine shapeoko-3-xxl --pocket-depth 3   # 4
 $G workflow settings private/sea --laser power=0.4            # 4: burn preview; --mill feed=... (never above the library)
@@ -57,6 +63,12 @@ the same names as in the app's API (`gcodile/app.py`: `OPS`).
   engrave). The imported drawing is kept in `overrides/` and replaces the layer's shapes, including the move it was
   drawn with, so the offset goes back to 0. Retracing does not change a redrawn layer; `revert-layer` brings the
   shapes back.
+- **Objects** sit on a layer on top of its shapes, each with its own effects. `--sheet add|cut|none`: material
+  added, cut out, or the sheet left as it is. `--face`: any of `top`, `pocket`, `engrave`, `outline` that fit
+  together (not with a cut-out; top and pocket exclude each other). x and y are the object's centre in mm. Motifs come
+  from `tools/motifs/` (shared) or `private/motifs/` (personal). Use `private/` for anything personal, and placeholder
+  text (`Name`) unless the owner gave you the words. A detached shape is copied to `objects/` and leaves its level
+  until its object is removed.
 - **Machines** decide the process: lasers get a LightBurn SVG (red hairline cut, black fill engrave), mills get
   G-code per cutter. Material comes from `tools/materials.toml`; a thickness not in stock is a warning.
 

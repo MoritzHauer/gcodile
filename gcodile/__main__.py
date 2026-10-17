@@ -47,7 +47,8 @@ def _workflow_parser(sub) -> None:
     w = sub.add_parser("workflow", help="the image-to-machine-files workflow, step by step (same as `gcodile app`)",
                        description="Each step changes the project's project.json and prints the project. "
                                    "Steps: new, image, trace, suggest, layer, add-layer, remove-layer, move-layer, assign, "
-                                   "reset, export-layer, import-layer, revert-layer, settings, simulate, export, show.")
+                                   "reset, export-layer, import-layer, revert-layer, object-add, object, object-remove, "
+                                   "detach, motifs, motif-add, settings, simulate, export, show.")
     ws = w.add_subparsers(dest="step", required=True)
     proj = lambda p: p.add_argument("project", type=Path, help="project folder, e.g. projects/waves or private/gift")
     p = ws.add_parser("new", help="start a project folder (projects/<name> or private/<name>)")
@@ -117,6 +118,34 @@ def _workflow_parser(sub) -> None:
     p = ws.add_parser("revert-layer", help="2: the layer takes its shapes again")
     proj(p)
     p.add_argument("layer")
+    def object_options(p):
+        p.add_argument("--layer")
+        for k in ("x", "y", "scale", "rotate", "outline", "size"):
+            p.add_argument(f"--{k}", type=float)
+        p.add_argument("--mirror", action=argparse.BooleanOptionalAction)
+        p.add_argument("--sheet", choices=["add", "cut", "none"], help="add material, cut it out, or leave the sheet")
+        p.add_argument("--face", help="also on the face, e.g. engrave or top+engrave or outline ('' = nothing)")
+        p.add_argument("--color")
+    p = ws.add_parser("object-add", help="2: place a motif (shared/cloud, private/<name>) or text (text:Name) on a layer")
+    proj(p)
+    p.add_argument("source")
+    p.add_argument("on", metavar="LAYER")
+    object_options(p)
+    p = ws.add_parser("object", help="2: change a placed object (position, scale, turn, mirror, effects, layer)")
+    proj(p)
+    p.add_argument("id")
+    object_options(p)
+    p = ws.add_parser("object-remove", help="2: take a placed object away")
+    proj(p)
+    p.add_argument("id")
+    p = ws.add_parser("detach", help="2: take a traced shape out of its level as an object, to move or turn it")
+    proj(p)
+    p.add_argument("shape", type=int)
+    ws.add_parser("motifs", help="list the shared and the private motif library")
+    p = ws.add_parser("motif-add", help="put an SVG into a motif library")
+    p.add_argument("library", choices=["shared", "private"])
+    p.add_argument("name")
+    p.add_argument("svg", type=Path)
     p = ws.add_parser("settings", help="4: mill and laser settings, e.g. --mill feed=700 --laser power=0.4")
     proj(p)
     p.add_argument("--mill", nargs="*", default=[], metavar="KEY=VALUE")
@@ -196,8 +225,21 @@ def _code(a) -> int:
     return 0
 
 
+def _object_changes(a) -> dict:
+    keys = ("layer", "x", "y", "scale", "rotate", "outline", "size", "mirror", "sheet", "face", "color")
+    return {k: getattr(a, k) for k in keys if getattr(a, k, None) is not None}
+
+
 def _workflow(a) -> int:
     by = "cli"
+    if a.step == "motifs":
+        from . import motifs
+        for m in motifs.listing():
+            print(f"{m['id']:24} " + (f"{m['size'][0]:g} x {m['size'][1]:g} mm" if "size" in m else f"ERROR {m['error']}"))
+        return 0
+    if a.step == "motif-add":
+        print(wf.add_motif(a.library, a.name, a.svg.read_bytes(), by=by)["message"])
+        return 0
     if a.step == "new":
         p = wf.create(a.project, image=a.image, name=a.name, width=a.width, by=by)
         print(wf.summary(p))
@@ -234,6 +276,16 @@ def _workflow(a) -> int:
         r = wf.import_layer(p, a.layer, a.svg, by=by)
     elif a.step == "revert-layer":
         r = wf.revert_layer(p, a.layer, by=by)
+    elif a.step == "object-add":
+        changes = _object_changes(a)
+        changes.pop("layer", None)
+        r = wf.add_object(p, a.source, a.on, by=by, **changes)
+    elif a.step == "object":
+        r = wf.set_object(p, a.id, by=by, **_object_changes(a))
+    elif a.step == "object-remove":
+        r = wf.remove_object(p, a.id, by=by)
+    elif a.step == "detach":
+        r = wf.detach_shape(p, a.shape, by=by)
     elif a.step == "add-layer":
         r = wf.add_layer(p, a.name, by=by)
     elif a.step == "remove-layer":

@@ -1,5 +1,6 @@
 """Image tracing and the workflow operation layer: state, suggestions, decisions, checks, build. Synthetic image."""
 import json
+import shutil
 import zipfile
 
 import numpy as np
@@ -273,3 +274,86 @@ def test_layer_redraw_round_trip_build_and_revert(project):
     assert wf.last_report(p)["stale"]
     with pytest.raises(wf.WorkflowError, match="not redrawn"):
         wf.revert_layer(p, r.index)
+
+
+def test_objects_from_the_libraries_with_their_effects(project, tmp_path, monkeypatch):
+    from gcodile import motifs
+    home = tmp_path / "home"
+    shutil.copytree(motifs.library_dir("shared"), home / "tools" / "motifs")
+    monkeypatch.setattr(motifs, "HOME", home)
+    p = project
+    wf.suggest(p, "layers", count=3)
+    sheet0 = {r.spec.name: r.geom for r in wf.resolve(p)}
+    star = motifs.motif("shared/star")
+    # added and engraved on the back, at a place, scaled, turned, mirrored
+    r = wf.add_object(p, "shared/star", "back", x=40, y=60, scale=0.5, rotate=10, mirror=True, sheet="add",
+                      face="engrave", by="agent")
+    assert r["id"] == "star" and p.history[-1]["by"] == "agent"
+    g = wf.object_geom(p, p.objects[0])
+    assert g.centroid.distance(Point(40, 60)) < 2 and g.area == pytest.approx(star.area * 0.25, rel=1e-6)
+    back = {r.spec.name: r for r in wf.resolve(p)}["back"]
+    assert back.geom["engrave"].difference(sheet0["back"]["engrave"]).symmetric_difference(g).area < 1
+    # cut out of a layer, and an outline
+    layer = next(r for r in wf.resolve(p) if r.index == 1)
+    inside = layer.geom["sheet"].representative_point()
+    wf.add_object(p, "shared/heart", 1, x=inside.x, y=inside.y, scale=0.3, sheet="cut")
+    wf.add_object(p, "text:Name", 1, x=inside.x, y=inside.y + 30, size=12, sheet="", face=["outline"], outline=1.5)
+    l1 = wf.resolve(p)[1]
+    heart = wf.object_geom(p, p.objects[1])
+    assert l1.geom["sheet"].intersection(heart.buffer(-0.1)).area < 0.5            # a hole where the heart is
+    assert l1.geom["engrave"].area > 0 and wf.object_geom(p, p.objects[2]).bounds[3] - wf.object_geom(
+        p, p.objects[2]).bounds[1] == pytest.approx(12, abs=0.5)
+    # combinations that do not fit are refused, and nothing changes
+    for bad, msg in (({"sheet": "cut", "face": "engrave"}, "cut-out has no face"),
+                     ({"face": "top,pocket"}, "exclude each other"), ({"face": "glaze"}, "unknown face"),
+                     ({"sheet": "melt"}, "add, cut or none"), ({"scale": 0}, "above 0"), ({"source": "x"}, "cannot")):
+        with pytest.raises(wf.WorkflowError, match=msg):
+            wf.set_object(p, "star", **bad)
+    assert (p.objects[0].sheet, p.objects[0].face, p.objects[0].scale) == ("add", ["engrave"], 0.5)
+    with pytest.raises(wf.WorkflowError, match="no motif shared/unicorn"):
+        wf.add_object(p, "shared/unicorn", 0)
+    # a private motif from an SVG; the private library gets its .gitignore
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="50mm" viewBox="0 0 40 50">'
+           '<path d="M20 2 L38 20 L20 48 L2 20 Z M20 14 L26 20 L20 28 L14 20 Z" fill="#336699"/></svg>')
+    assert wf.add_motif("private", "My Kite", svg)["id"] == "private/my-kite"
+    assert (home / "private" / ".gitignore").read_text() == "*\n"
+    kite = motifs.motif("private/my-kite")
+    assert kite.area == pytest.approx(36 * 46 / 2 - 12 * 14 / 2, rel=0.02) and len(kite.interiors) == 1
+    with pytest.raises(wf.WorkflowError, match="no filled area"):
+        wf.add_motif("private", "empty", '<svg xmlns="http://www.w3.org/2000/svg" width="1mm" height="1mm"/>')
+    assert {m["id"] for m in motifs.listing()} >= {"shared/cloud", "shared/star", "private/my-kite"}
+    # saved and read back; the view and the summary show them
+    q = wf.load(p.folder)
+    assert [o.id for o in q.objects] == ["star", "heart", "name"] and q.objects[0].mirror
+    v = wf.view(q)
+    assert v["objects"][0]["dims"][0] > 0 and v["objects"][2]["size"] == 12 and any(m["id"] == "private/my-kite" for m in v["motifs"])
+    assert "star: shared/star on back at x 40, y 60 mm, scale 0.5, turned 10 deg, mirrored: sheet add + face engrave" in wf.summary(q)
+    # renaming the layer keeps its objects; a removed layer leaves a warning
+    wf.set_layer(q, "back", name="board")
+    assert q.objects[0].layer == "board"
+    wf.remove_object(q, "heart")
+    assert [o.id for o in q.objects] == ["star", "name"]
+
+
+def test_a_traced_shape_becomes_an_object_to_move(project):
+    p = project
+    t = wf.get_trace(p)
+    disc = next(s for s in t.shapes if s.level and Point(115, 75).within(s.geom) and s.area < 1000)
+    layer = next(r for r in wf.resolve(p) if disc.id in r.ids["sheet"])
+    r = wf.detach_shape(p, disc.id, by="agent")
+    oid = r["id"]
+    assert oid == f"shape-{disc.id}" and (p.folder / "objects" / f"{oid}.svg").exists()
+    o = p.objects[0]
+    assert (o.layer, o.sheet, o.shape) == (layer.spec.name, "add", disc.id)
+    here = {x.index: x for x in wf.resolve(p)}[layer.index].geom["sheet"]
+    assert here.symmetric_difference(layer.geom["sheet"]).area < 2                # it stays where it was
+    wf.set_object(p, oid, x=40, y=70, scale=0.8)
+    moved = {x.index: x for x in wf.resolve(p)}[layer.index].geom["sheet"]
+    assert moved.intersection(Point(115, 75).buffer(10)).area < 1                  # gone from where it was
+    assert moved.intersection(Point(40, 70).buffer(10)).area > 250                 # and there, smaller
+    assert not any("are on no layer" in f.text and str(disc.id) in f.text.split(":")[1].split(",")
+                   for f in wf.check(p)[0])
+    wf.remove_object(p, oid)
+    assert str(disc.id) not in p.shapes and not (p.folder / "objects" / f"{oid}.svg").exists()
+    back = {x.index: x for x in wf.resolve(p)}[layer.index].geom["sheet"]
+    assert back.symmetric_difference(layer.geom["sheet"]).area < 2                 # follows its level again

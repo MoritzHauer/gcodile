@@ -186,7 +186,7 @@ def _front_svg(planes) -> str:
     return _svg(env.buffer(4).bounds, "".join(items))
 
 
-def _motion(layer, samples: int = 201) -> str:
+def _motion(layer, samples: int = 101) -> str:
     m = layer.motion
     if m is None:
         return ""

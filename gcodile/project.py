@@ -16,6 +16,7 @@ from pathlib import Path
 from .check import Finding
 from .config import load_tools
 from .job import Built, Job, build_job
+from .parallel import start
 from .plan import Plan, laser_parts, make_plan, parts_of_job, parts_of_stack, plan_sheet
 from .stack import Stack, StackBuild, build_stack_layers
 
@@ -43,23 +44,26 @@ class ProjectBuild:
 def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | None = None,
                   viewer: bool = True) -> ProjectBuild:
     out.mkdir(parents=True, exist_ok=True)
-    if isinstance(project, Stack):
-        sb = build_stack_layers(project, out)
-        tools = load_tools(project.machine.mill.tools)
-        plan = make_plan(project.name, project.machine, parts_of_stack(project, sb.planes), tools,
-                         board=board, margin=project.margin)
-        plan.elsewhere, plan.hardware = laser_parts(project, sb.planes), sb.bought
-        pb = ProjectBuild(project.name, out, project, plan, stack=sb)
-    else:
-        own = build_job(project, out)
-        plan = make_plan(project.name, project.machine, parts_of_job(project), project.tools, board=board)
-        pb = ProjectBuild(project.name, out, project, plan, own=own)
-
     sheets = out / "sheets"
     if sheets.exists():
         shutil.rmtree(sheets)  # an older plan may have had more sheets
-    for ld in plan.loads:
-        ld.built = build_job(ld.job, sheets / ld.job.name, view3d=False)
+    # the plan needs only the geometry: its sheet loads are milled in workers while the layers are built
+    if isinstance(project, Stack):
+        resolved = project.resolve()
+        tools = load_tools(project.machine.mill.tools)
+        plan = make_plan(project.name, project.machine, parts_of_stack(project, resolved[0]), tools,
+                         board=board, margin=project.margin)
+        loads = start([(ld.job, sheets / ld.job.name, False) for ld in plan.loads])
+        sb = build_stack_layers(project, out, resolved)
+        plan.elsewhere, plan.hardware = laser_parts(project, sb.planes), sb.bought
+        pb = ProjectBuild(project.name, out, project, plan, stack=sb)
+    else:
+        plan = make_plan(project.name, project.machine, parts_of_job(project), project.tools, board=board)
+        loads = start([(ld.job, sheets / ld.job.name, False) for ld in plan.loads])
+        own = build_job(project, out)
+        pb = ProjectBuild(project.name, out, project, plan, own=own)
+    for ld, built in zip(plan.loads, loads.results()):
+        ld.built = built
     (out / "PLAN.md").write_text(plan_sheet(plan), encoding="utf-8")
     if viewer:
         from .viewer import write_viewer

@@ -14,6 +14,7 @@ so everything it can do, an agent can do with the same functions or the CLI.
   GET  /api/object?project=...&name=<object>                                an object (code project) or a layer
                                                                             (image project: index or name) as SVG
   POST /api/object?project=...&name=<object>&file=edited.svg  (body: SVG)   load it redrawn
+  POST /api/motif?project=...&library=shared|private&name=cloud  (body: SVG)  add a motif to a library
   GET  /files/<projects|private>/<name>/<path>  a file of the project (image, previews, machine files)
 
 Local use only: it binds to 127.0.0.1, serves nothing outside the project folders, and runs one operation
@@ -42,6 +43,8 @@ OPS = {  # operation -> workflow function; each takes the project first
     "trace": wf.trace, "suggest": wf.suggest, "layer": wf.set_layer, "add_layer": wf.add_layer,
     "remove_layer": wf.remove_layer, "move_layer": wf.move_layer, "assign": wf.assign, "reset_shapes": wf.reset_shapes,
     "settings": wf.set_settings, "simulate": wf.simulate, "export": wf.export, "revert_layer": wf.revert_layer,
+    "add_object": wf.add_object, "set_object": wf.set_object, "remove_object": wf.remove_object,
+    "detach_shape": wf.detach_shape,
 }
 CODE_OPS = {  # operation -> gcodile.code function, for code projects
     "set": code.set_params, "reset": code.reset_params, "revert": code.revert_object,
@@ -94,6 +97,12 @@ class App:
             cp = code.load(folder)
             code.override_path(cp, name)  # a valid name
             return code.object_svg(code.run_job(cp), name).encode(), name
+
+    def add_motif(self, ref: str, library: str, name: str, data: bytes) -> dict:
+        self.folder(ref)  # a project folder, before anything is written
+        with self.lock:
+            result = wf.add_motif(library, name or "", data, by="app")
+            return {"result": result, "view": self._view(ref)}
 
     def load_object(self, ref: str, name: str, data: bytes, source: str | None) -> dict:
         with self.lock:
@@ -206,6 +215,10 @@ def handler(app: App):
             body = self.rfile.read(n)
             if url.path == "/api/image":
                 return self.guard(lambda: app.image(q.get("project"), q.get("name", "image.png"), body))
+            if url.path == "/api/motif":
+                if n > MAX_SVG:
+                    return self.reply({"error": f"too large for an SVG: {n / 1e6:.0f} MB"}, 413)
+                return self.guard(lambda: app.add_motif(q.get("project"), q.get("library"), q.get("name"), body))
             if url.path == "/api/object":
                 if n > MAX_SVG:
                     return self.reply({"error": f"too large for an SVG: {n / 1e6:.0f} MB"}, 413)

@@ -26,6 +26,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import shapely
 from matplotlib.colors import LightSource, to_rgb
+from PIL import Image
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
@@ -153,7 +154,7 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
     milled = Milled(extent, res, st.thickness, image, (x0, x0 + kx * res, y0, y0 + ky * res),
                     out_dir / f"{name}_milled.png", [(kd, g) for kd, g, *_ in design], missed_g, gouged_g,
                     features, findings, color)
-    _figure(milled, heights, rgb, f"{name}: milled result", view3d)
+    _figure(milled, heights, small, f"{name}: milled result", view3d)
     return milled
 
 
@@ -173,10 +174,11 @@ def _base(z: np.ndarray, thickness: float, color: str) -> np.ndarray:
 
 
 def _figure(m: Milled, heights: np.ndarray, rgb: np.ndarray, title: str, view3d: bool) -> None:
+    """`rgb`: the render, covering m.image_extent (row 0 = front)."""
     x0, x1, y0, y1 = m.extent
-    fig = plt.figure(figsize=(13 if view3d else 7, 6.5), constrained_layout=True)
+    fig = plt.figure(figsize=(13 if view3d else 7, 6.5), constrained_layout=True, dpi=110)
     ax = fig.add_subplot(1, 2 if view3d else 1, 1)
-    ax.imshow(rgb, origin="lower", extent=m.extent, interpolation="nearest")
+    ax.imshow(rgb, origin="lower", extent=m.image_extent, interpolation="nearest")
     for kind, g in m.design:
         for ring in _rings(g):
             ax.plot(*ring.xy, color=DESIGN, lw=0.6, ls="--" if kind == "pocket" else "-")
@@ -215,11 +217,17 @@ def _figure(m: Milled, heights: np.ndarray, rgb: np.ndarray, title: str, view3d:
         ax3.set_axis_off()
         ax3.set_title("3D view (depth exaggerated)", fontsize=9)
     fig.suptitle(title)
-    fig.savefig(m.figure, dpi=110)
+    # drawn once: the figure, and the 3D view cut out of the same pixels
+    fig.canvas.draw()
+    pixels = np.asarray(fig.canvas.buffer_rgba())[..., :3]
+    Image.fromarray(pixels).save(m.figure)
     if view3d:
         m.view3d = m.figure.with_name(m.figure.stem + "_3d.png")
-        fig.savefig(m.view3d, dpi=110, bbox_inches=ax3.get_tightbbox(fig.canvas.get_renderer())
-                    .transformed(fig.dpi_scale_trans.inverted()))
+        bb = ax3.get_tightbbox(fig.canvas.get_renderer())
+        h = pixels.shape[0]
+        top, bottom = max(0, int(h - bb.y1)), min(h, int(math.ceil(h - bb.y0)))
+        left, right = max(0, int(bb.x0)), min(pixels.shape[1], int(math.ceil(bb.x1)))
+        Image.fromarray(pixels[top:bottom, left:right]).save(m.view3d)
     plt.close(fig)
 
 

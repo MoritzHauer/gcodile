@@ -5,6 +5,8 @@ New operation types (Pocket, Drill, VCarve, Relief, ...) only need a
 """
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -234,8 +236,12 @@ def _simplify(moves: list[Move], tol: float = 1e-3) -> list[Move]:
     for m in moves[2:]:
         a, b = out[-2], out[-1]
         if not (a.rapid or b.rapid or m.rapid) and a.feed == b.feed == m.feed:
-            p, q, r = (np.array([v.x, v.y, v.z]) for v in (a, b, m))
-            if np.linalg.norm(np.cross(q - p, r - p)) <= tol * np.linalg.norm(r - p) and np.dot(q - p, r - q) >= 0:
+            # plain floats: numpy is slow on 3-vectors, and this runs for every move
+            ux, uy, uz = b.x - a.x, b.y - a.y, b.z - a.z          # q - p
+            vx, vy, vz = m.x - a.x, m.y - a.y, m.z - a.z          # r - p
+            cross = math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+            ahead = ux * (m.x - b.x) + uy * (m.y - b.y) + uz * (m.z - b.z)  # (q - p) . (r - q)
+            if cross <= tol * math.hypot(vx, vy, vz) and ahead >= 0:
                 out[-1] = m
                 continue
         out.append(m)

@@ -50,7 +50,7 @@ from shapely.ops import substring, unary_union
 
 from .check import Finding
 from .config import Machine, Stock, load_machine, load_tools
-from .job import Built, Job, Output, build_job
+from .job import Built, Job, Output
 from .ops import Pocket, Profile, Tabs
 from .shapes import SMALL_PARTS, min_width
 
@@ -542,10 +542,12 @@ def build_stack(stack: Stack, out_dir: Path) -> tuple[list[Output], list[Finding
     return sb.outputs, sb.derived
 
 
-def build_stack_layers(stack: Stack, out_dir: Path) -> StackBuild:
+def build_stack_layers(stack: Stack, out_dir: Path, resolved=None) -> StackBuild:
+    """`resolved`: what stack.resolve() returned, if the caller has it already."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    planes, derived = stack.resolve()
+    planes, derived = resolved or stack.resolve()
     layers, lasered, rows, number = [], [], [], 0
+    milled = []  # (row index, layer, job, z, plane thickness): built together below
     z = 0.0
     for plane in planes:
         t = _plane_thickness(plane)
@@ -560,11 +562,11 @@ def build_stack_layers(stack: Stack, out_dir: Path) -> StackBuild:
                 rows.append((number, layer, lb.job, laser_files(lb), z, t))
                 continue
             job, _ = stack.layer_job(layer, number)
-            built = build_job(job, out_dir / job.name)
-            write_layer_svg(layer, job.stock, stack.placement(layer)[1], out_dir / job.name / f"{job.name}.svg")
-            layers.append((layer, built, z))
-            rows.append((number, layer, job, built.outputs, z, t))
+            milled.append((len(rows), layer, job, z, t))
+            rows.append(None)
         z += t
+    from .parallel import start
+    pending = start([(m[2], out_dir / m[2].name, True) for m in milled])  # milled in workers meanwhile
     moving = any(l.motion for p in planes for l in p)
     preview = out_dir / f"{stack.name}_stack.png"
     view = stack.view(planes)
@@ -574,6 +576,10 @@ def build_stack_layers(stack: Stack, out_dir: Path) -> StackBuild:
     if stack.pieces:
         pieces = out_dir / f"{stack.name}_pieces.png"
         render_pieces(stack.name, stack.pieces, pieces)
+    for (k, layer, job, zz, t), built in zip(milled, pending.results()):
+        write_layer_svg(layer, job.stock, stack.placement(layer)[1], out_dir / job.name / f"{job.name}.svg")
+        layers.append((layer, built, zz))
+        rows[k] = (k + 1, layer, built.job, built.outputs, zz, t)
     bought = stack.bought(planes)
     (out_dir / "STACK.md").write_text(_stack_sheet(stack, planes, rows, derived, z, bought, lasered), encoding="utf-8")
     return StackBuild(planes, layers, derived, preview, out_dir / f"{stack.name}.svg", z, lasered, pieces, bought, view)
