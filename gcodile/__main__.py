@@ -234,6 +234,10 @@ def main(argv=None) -> int:
                     print(f"  {f}")
             for f in b.milled.findings if b.milled else []:
                 print(f"  {f}")
+        for _, lb, _ in pb.stack.lasered if pb.stack else []:
+            print(f"== {lb.svg} ({lb.job.machine.id})")
+            for f in lb.findings:
+                print(f"  {f}")
         p = pb.plan
         print("== plan")
         for f in p.findings:

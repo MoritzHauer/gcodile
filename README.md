@@ -91,19 +91,30 @@ one 8 mm mill sheet with two levels, the back and the sun layer are laser cut.
 
 | Kind | Status | Output |
 |---|---|---|
-| Mill (Grbl) | ✅ profile cuts with tabs, pockets with islands, text, layered stacks with moving layers, checks, simulation of the milled result, nesting, project plan, viewer | G-code |
-| Laser (LightBurn / galvo) | 🛠 workflow layers: cut and fill engrave, checks, burn simulation, nesting (`gcodile/laser/`); no laser material library yet; standalone tools in `laser/` | SVG with colour layers for LightBurn |
+| Mill (Grbl) | ✅ profile cuts with tabs, pockets with islands (front or back face), text, layered stacks with moving layers, loose magnet pieces, checks, simulation of the milled result, nesting, project plan, viewer | G-code |
+| Laser (LightBurn / galvo) | 🛠 workflow layers and laser layers of a stack: cut and fill engrave, checks, burn simulation, nesting (`gcodile/laser/`); no laser material library yet; standalone tools in `laser/` | SVG with colour layers for LightBurn |
 
 Current profiles: `gcodile machines`.
 
 ## Layered projects
 
 A project's `job()` can return a `Stack` instead of a `Job`: sheets listed back to front, each milled on its own.
-A layer can move (`Rotary`, `Linear`), and the stack derives what the motion needs: the swept area plus clearance
-is cut out of the layers beside it, an axle gets its glue and running holes. `gcodile build` then writes one folder
-per sheet (G-code per tool, previews, SVG, SETUP.md), `STACK.md` with the layer table and assembly, a preview with
-front views at several motion positions plus an exploded view, and the whole picture as a colour SVG.
-See `gcodile/stack.py` and the `mill-project-create` skill.
+A layer can move (`Rotary`, `Linear`, `PinTrack`), and the stack derives what the motion needs: the swept area plus
+clearance is cut out of the layers beside it, an axle gets its glue and running holes, two pins get their holes and
+a wavy groove or slot to ride in (checked for showing, for jamming and for slope). `gcodile build` then writes one
+folder per sheet (G-code per tool, previews, SVG, SETUP.md), `STACK.md` with the layer table, parts to buy and
+assembly, a preview with front views at several motion positions (one position per moving layer) plus an exploded
+view, and the whole picture as a colour SVG.
+
+- A layer with `back_pockets` (e.g. for an iron plate behind a magnet board) is milled back face up, mirrored.
+- A layer with `machine=<a laser>` is cut and engraved on the laser instead (`engrave` = areas burned dark):
+  the same laser job as the workflow's (`gcodile/laser/`): SVG for LightBurn, read back and checked, burn preview,
+  setup sheet.
+- Loose pieces (`Stack.pieces`), such as magnetic letters, are nested and milled with the layers and shown on their
+  own preview sheet. `gcodile/pieces.py` makes the alphabet and a few shapes as two-part magnet pieces: the magnet
+  closed inside, every piece wider than the small-parts cylinder.
+
+See `gcodile/stack.py`, `gcodile/pieces.py` and the `mill-project-create` skill.
 
 ## Plan, nesting and the viewer
 

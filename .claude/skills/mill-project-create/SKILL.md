@@ -25,8 +25,10 @@ as `job.py`.
 
 Write a `README.md` next to `job.py` first, with:
 - **What it should achieve:** who it is for, where it goes, what makes it delightful, how long it must last.
-- **Safety for the user:** children mean no magnets, no small or loose parts (anything that fits a 32 mm tube),
-  no protruding rods or knobs, rounded corners (`shapes.soften`), toy-safe finish (EN 71-3).
+- **Safety for the user:** children mean no small parts (anything that fits the 31.7 mm small-parts cylinder; a flat
+  piece whose `shapes.min_width` is above that never fits), no protruding rods or knobs, rounded corners
+  (`shapes.soften`), toy-safe finish (EN 71-3). No magnets unless the owner asks for them; then only closed inside
+  pieces too big to swallow (`pieces.magnet_piece`), glued with epoxy, and the README says to hang it out of reach.
 - **What the machine can do:** read `machines/<id>.toml` (work area, clamping area, spindle) and
   `tools/<library>.toml` (feeds, stepdowns; only cutters with `owned = true` are in the workshop). Only 2.5D:
   profiles, pockets, holes, from the top. Side holes, undercuts and back-face features need a different design.
@@ -71,9 +73,20 @@ Stack("name", "shapeoko-3-xxl", [
 - `Rotary(center, axle, seat, play, fit, clearance)` and `Linear(travel, clearance)`: the stack cuts the swept area plus
   clearance out of the other layers in the plane, and makes the axle's glue hole (seat), running hole (moving layer)
   and clearance holes in between. A push rod is drawn as part of the sliding layer; its sweep cuts the channel.
+- `PinTrack(path, pins, travel, seat, pin, depth)`: two dowels glued into the layer ride a groove (`depth`) or slot
+  along `path` in the plane just behind or in front, so a wavy path rocks a pushed boat. The stack drills the pin
+  holes, cuts the track and warns when the track shows, when a push levers the pins too hard (keep below 1.4) or the
+  track is steeper than about 25 degrees. Draw the moving layer with its pins on the path.
+- `positions` takes numbers (every motion) or `{layer name: position}` for independent motions (a wheel and a boat).
 - Layers beside a moving layer must be 0.5–1.5 mm thicker than it (axial play). The stack warns otherwise.
 - `pockets` are recesses in the front face (painted motifs, lettering). `paint` is colour for previews and templates.
-- Each layer is milled front face up, so no mirroring is needed.
+- Each layer is milled front face up, so no mirroring is needed. A layer with `back_pockets` instead (recesses in the
+  back face, e.g. for iron plates behind a magnet board) is milled back face up and mirrored; not both on one layer.
+- `Layer(machine="omtech-max1060", engrave=areas)` makes a layer on the laser: its outline and holes are cut, `engrave`
+  is burned dark (fill). The build makes it a laser job like the image workflow's (`gcodile/laser/`): the SVG for
+  LightBurn, read back and checked, a simulated burn preview (`*_burn.png`) and SETUP.md.
+- Loose pieces (`Stack(pieces=[...])`) are milled on the nested sheets with the layers: e.g. magnetic letters from
+  `gcodile.pieces` (`letter`, `shape`, `magnet_piece`, `row`). `Piece.at` shows a piece in the picture previews.
 
 Single-sheet projects use a plain `Job` with `Profile` / `Pocket` operations instead (see `projects/heart/job.py`).
 
@@ -107,6 +120,8 @@ Open each image with the Read tool. Do not call anything done before you have lo
 - `out/<name>_stack.png`: front views at every motion position (does the motion show what it should, is anything
   hidden that should show, or visible that should hide, like an axle or a window edge?) and the exploded view
   (order, thicknesses, what goes where).
+- `out/<name>_pieces.png`: every loose piece, its relief and the magnet inside; `out/NN-<layer>/NN-<layer>_burn.png`
+  of a laser layer: what is engraved and cut.
 - `out/NN-<layer>/*.png`: toolpath and the simulated stock after each file. Shape and size right, tabs present,
   holes and windows through, nothing outside the stock.
 - `out/NN-<layer>/*_milled.png`: the milled layer, top view and 3D, compared with the design. Red is what no cutter

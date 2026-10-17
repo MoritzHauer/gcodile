@@ -1,12 +1,16 @@
 """Pockets, text, and layered stacks with motion. Synthetic shapes only."""
+from xml.etree import ElementTree
+
 import numpy as np
 import pytest
 import shapely
+from shapely import affinity
 from shapely.geometry import Point, Polygon, box
 
-from gcodile import Job, Layer, Linear, Rotary, Stack, Stock, build, build_stack, gcode, sim
+from gcodile import Job, Layer, Linear, PinTrack, Rotary, Stack, Stock, build, build_stack, gcode, sim
 from gcodile.__main__ import main
 from gcodile.ops import Pocket
+from gcodile.project import build_project
 from gcodile.shapes import soften, text
 
 PLATE = soften(box(0, 0, 120, 100), 5)
@@ -155,3 +159,137 @@ def test_cli_builds_a_stack_project(tmp_path):
         "    return Stack('two', 'shapeoko-3-xxl', [Layer('a', 3, box(0, 0, 40, 30)), Layer('b', 3, box(0, 0, 40, 30))])\n")
     assert main(["build", str(tmp_path)]) == 0
     assert (tmp_path / "out" / "STACK.md").exists() and (tmp_path / "out" / "02-b" / "02-b.nc").exists()
+
+
+def wave(x):
+    return 30 + 3 * np.sin(2 * np.pi * x / 60)
+
+
+def track_stack(slider=None, front=None, **kw):
+    """A slider riding two pins in a wavy groove in the back plate; the front plate hides the groove."""
+    path = [(x, wave(x)) for x in np.linspace(5, 115, 441)]
+    slider = slider if slider is not None else soften(box(12, 20, 58, 46), 3)
+    track = PinTrack(path, ((20, wave(20)), (50, wave(50))), 40, seat="back", depth=2.5)
+    return Stack("t", "shapeoko-3-xxl", [
+        Layer("back", 4, PLATE),
+        (Layer("slider", 3, slider, motion=track), Layer("spacer", 4, PLATE)),
+        Layer("front", 3, front if front is not None else PLATE.difference(box(10, 52, 110, 90))),
+    ], **kw)
+
+
+def test_pin_track_rides_the_wave():
+    stack = track_stack()
+    mo = stack.planes[1][0].motion
+    line = mo.line
+    for s in np.linspace(0, 1, 21):
+        p, q = mo.pins_at(s)
+        assert line.distance(Point(p)) < 0.01 and line.distance(Point(q)) < 0.01  # both pins on the path
+        assert np.hypot(*(q - p)) == pytest.approx(mo.spacing, abs=1e-3)  # the pins stay as far apart
+        moved = mo.pose(shapely.MultiPoint(mo.pins_at(0.0)), s)        # the drawn pins move with the layer
+        assert np.array([g.coords[0] for g in moved.geoms]) == pytest.approx(np.array([p, q]), abs=1e-6)
+    assert mo.pins_at(1.0)[0][0] == pytest.approx(20 + 40, abs=2.0)    # 40 mm along a gentle wave
+    planes, found = stack.resolve()
+    shapes = {l.name: l for p in planes for l in p}
+    [groove] = shapes["back"].pockets
+    assert groove.depth == 2.5 and groove.label == "track for slider"
+    assert groove.shape.buffer(-4.49).intersects(line) and groove.shape.buffer(-4.51).is_empty  # 8 + 2 x 0.5 wide
+    assert len(shapes["slider"].shape.interiors) == 2 and hole_d(Polygon(shapes["slider"].shape.exterior,
+                                                                           [shapes["slider"].shape.interiors[0]])) \
+        == pytest.approx(8, abs=0.02)
+    assert not shapes["spacer"].shape.intersects(mo.envelope(stack.planes[1][0].shape).buffer(0.4))
+    texts = " | ".join(f.text for f in found)
+    assert "2 x 8 mm dowel, 5.2 mm long" in texts and "is hidden behind the planes in front" in texts
+    assert "lever" in texts and "swings between" in texts
+    assert not [f for f in found if f.level != "INFO"], [str(f) for f in found if f.level != "INFO"]
+    assert stack.bought(planes) == ["2 x dowel 8 mm, 5.2 mm long: pins for slider"]
+
+
+def test_pin_track_warns_when_it_shows_or_levers_too_much():
+    _, found = track_stack(front=PLATE.difference(box(10, 25, 110, 90))).resolve()
+    assert any("shows from the front" in f.text for f in found if f.level == "WARNING")
+    tall = soften(box(12, 20, 58, 95), 3)  # a push at the top levers the pins against the walls
+    _, found = track_stack(slider=tall, front=PLATE.difference(box(10, 52, 110, 90))).resolve()
+    assert any("lever" in f.text for f in found if f.level == "WARNING")
+
+
+def test_pin_track_groove_is_milled(tmp_path):
+    stack = track_stack(**CUTS)
+    planes, _ = stack.resolve()
+    back = planes[0][0]
+    job, (dx, dy) = stack.layer_job(back, 1)
+    [out] = build(job, tmp_path)
+    assert not not_info([out])
+    h, x, y = carve(out, job.stock)
+    groove = back.pockets[0].shape
+    on = shapely.contains_xy(affinity.translate(groove.buffer(-0.4), dx, dy), x, y)
+    off = shapely.contains_xy(affinity.translate(PLATE.buffer(-1).difference(groove.buffer(0.4)), dx, dy), x, y)
+    assert np.allclose(h[on], -2.5, atol=1e-6) and np.all(h[off] == 0)
+
+
+def test_back_pockets_are_milled_back_face_up(tmp_path):
+    plate = box(0, 0, 80, 50)
+    pocket = box(8, 10, 38, 30)  # on the left, seen from the front
+    layer = Layer("carrier", 4, plate, back_pockets=[Pocket(pocket, "flat-4mm-2f", 2.5, label="iron")])
+    stack = Stack("t", "shapeoko-3-xxl", [Layer("back", 3, plate), layer], **CUTS)
+    job, _ = stack.layer_job(layer, 2)
+    assert any("BACK FACE UP" in n for n in job.notes)
+    [out] = build(job, tmp_path)
+    assert not not_info([out])
+    h, x, y = carve(out, job.stock)
+    seen = lambda g: shapely.contains_xy(stack.to_stock(layer, g), x, y)
+    assert np.allclose(h[seen(pocket.buffer(-2.4))], -2.5, atol=1e-6)               # mirrored onto the right
+    assert np.all(h[seen(box(42, 10, 72, 30))] == 0)                                 # where it is not
+    assert stack.to_stock(layer, pocket).centroid.x > job.stock.size_x / 2
+    with pytest.raises(ValueError, match="both faces"):
+        stack.layer_job(Layer("x", 4, plate, pockets=[Pocket(pocket, "flat-4mm-2f", 1)],
+                              back_pockets=[Pocket(pocket, "flat-4mm-2f", 1)]), 3)
+
+
+def test_previews_take_a_position_per_moving_layer(tmp_path):
+    stack = track_stack(**CUTS)
+    stack.positions = ({"slider": 0.0}, {"slider": 1.0, "nothing": 0.3})
+    planes, _ = stack.resolve()
+    slider = planes[1][0]
+    assert slider.posed(slider.shape, {"slider": 1.0}).equals(slider.posed(slider.shape, 1.0))
+    assert slider.posed(slider.shape, {"other": 1.0}).equals(slider.shape)
+    pb = build_project(stack, tmp_path, board=(300, 200))
+    page = pb.viewer.read_text()
+    assert 'data-motion="matrix"' in page and 'data-slider="slider"' in page  # the viewer runs any motion
+    assert "2 x dowel 8 mm" in (tmp_path / "PLAN.md").read_text()
+
+
+def test_laser_layer_is_cut_and_engraved_on_the_laser(tmp_path):
+    disc = Point(60, 40).buffer(45, quad_segs=64)
+    night = box(0, 40, 120, 100).intersection(disc).difference(Point(80, 62).buffer(9))  # a light moon is left
+    stack = Stack("t", "shapeoko-3-xxl", [
+        Layer("back", 6, PLATE),
+        (Layer("disc", 3, disc, motion=Rotary((60, 40), axle=6, seat="back"), machine="omtech-max1060",
+               engrave=night), Layer("spacer", 4, PLATE)),
+        Layer("front", 3, PLATE.difference(Point(60, 60).buffer(25))),
+    ], **CUTS)
+    pb = build_project(stack, tmp_path, board=(300, 200))
+    assert not list(tmp_path.rglob("02-disc*.nc"))                       # not milled
+    assert "02-disc" not in {p.name for p in pb.plan.parts}
+    assert "02-disc: wood 3 mm, 90 x 90 mm, on the OMTech" in (tmp_path / "PLAN.md").read_text()
+    root = ElementTree.parse(tmp_path / "02-disc" / "02-disc.svg").getroot()
+    assert root.get("width").endswith("mm")
+    ns = "{http://www.w3.org/2000/svg}"
+    cuts = [e for e in root.iter(f"{ns}path") if e.get("stroke") == "#ff0000"]
+    fills = [e for e in root.iter(f"{ns}path") if e.get("fill") == "#000000"]
+    assert len(cuts) == 2 and all(c.get("d").endswith("Z") and c.get("fill") == "none" for c in cuts)  # hole, outline
+    assert cuts[0].get("stroke-width") == "0.1" and len(fills) == 1 and fills[0].get("fill-rule") == "evenodd"
+    assert (tmp_path / "02-disc" / "02-disc_burn.png").exists() and (tmp_path / "02-disc" / "SETUP.md").exists()
+    assert "02-disc" in pb.viewer.read_text() and "laser" in (tmp_path / "STACK.md").read_text()
+    with pytest.raises(ValueError, match="laser layer"):
+        stack.layer_job(Layer("x", 3, PLATE, engrave=night), 9)
+
+
+def test_laser_layer_passes_the_laser_checks(tmp_path):
+    from gcodile.config import load_machine
+    from gcodile.laser.build import build_layer
+    disc = Point(60, 40).buffer(45, quad_segs=64).difference(Point(60, 40).buffer(3.2))
+    lb = build_layer(Layer("disc", 3, disc, engrave=box(0, 40, 120, 100).intersection(disc)),
+                     load_machine("omtech-max1060"), tmp_path / "02-disc", "multiplex")
+    assert not [str(f) for f in lb.findings if f.level != "INFO"]
+    assert lb.job.size == (110.0, 110.0) and lb.engrave_area == pytest.approx(disc.area / 2, rel=0.02)
+    assert lb.black is not None and lb.black > 0.5  # the engraving burns dark in the simulation

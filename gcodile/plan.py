@@ -82,6 +82,8 @@ class Plan:
     margin: float
     web: float
     findings: list[Finding] = field(default_factory=list)
+    elsewhere: list[str] = field(default_factory=list)   # parts made on another machine (a laser), one line each
+    hardware: list[str] = field(default_factory=list)    # parts to buy, one line each
 
     @property
     def files(self) -> list:
@@ -130,17 +132,34 @@ def parts_of_job(job: Job) -> list[Part]:
 
 
 def parts_of_stack(stack: Stack, planes) -> list[Part]:
-    """One part per layer, in the coordinates of its own layer job."""
-    from shapely import affinity
+    """One part per milled layer and per layer of a loose piece, in the coordinates of its own job.
+    Laser layers are not milled: see `laser_parts`."""
     parts, number = [], 0
+    jobs = []
     for plane in planes:
         for layer in plane:
             number += 1
-            job, (dx, dy) = stack.layer_job(layer, number)
-            parts.append(Part(job.name, job.stock.material, layer.thickness,
-                              affinity.translate(layer.shape, dx, dy), list(job.operations),
-                              job.tool(stack.cut_tool).diameter))
+            if not stack.lasered(layer):
+                jobs.append((layer, stack.layer_job(layer, number)[0]))
+    jobs += [(layer, stack.piece_job(pc, layer)[0]) for pc in stack.pieces for layer in pc.layers]
+    for layer, job in jobs:
+        parts.append(Part(job.name, job.stock.material, layer.thickness, stack.to_stock(layer, layer.shape),
+                          list(job.operations), job.tool(stack.cut_tool).diameter))
     return parts
+
+
+def laser_parts(stack: Stack, planes) -> list[str]:
+    """The layers made on a laser, one line each for the plan: they need sheet material too."""
+    out, number = [], 0
+    for plane in planes:
+        for layer in plane:
+            number += 1
+            if stack.lasered(layer):
+                minx, miny, maxx, maxy = layer.shape.bounds
+                out.append(f"{number:02d}-{layer.name}: {layer.material or stack.material} {layer.thickness:g} mm, "
+                           f"{maxx - minx:.0f} x {maxy - miny:.0f} mm, on the {stack.machine_of(layer).title} "
+                           f"(see {number:02d}-{layer.name}/SETUP.md)")
+    return out
 
 
 def make_plan(name: str, machine: Machine, parts: list[Part], tools: dict[str, Tool],
@@ -281,6 +300,11 @@ def plan_sheet(plan: Plan) -> str:
         t = plan.tools[tid]
         lines.append(f"| {tid} (D {t.diameter:g} mm, flute {t.flute_length:g} mm) | {'yes' if t.owned else '**no**'} "
                      f"| {', '.join(used)} |")
+    if plan.elsewhere:
+        lines += ["", "## Not on the mill", "", "These parts need sheet material too, but are made on another machine:",
+                  "", *[f"- {e}" for e in plan.elsewhere]]
+    if plan.hardware:
+        lines += ["", "## Parts to buy", "", *[f"- {h}" for h in plan.hardware]]
     lines += ["", "## Findings", "", *[f"- {f}" for f in plan.findings]] if plan.findings else []
     lines += [
         "",

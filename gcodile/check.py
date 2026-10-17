@@ -13,6 +13,9 @@ from .config import Machine, Preset, Stock, Tool
 from .gcode import Program
 
 
+MIN_FLOOR = 0.5  # mm: a pocket floor thinner than this breaks through when the sheet is a little thinner
+
+
 @dataclass
 class Finding:
     level: str  # "ERROR" | "WARNING" | "INFO"
@@ -152,11 +155,22 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
 
     # Depth per pass, measured by carving the stock: what each move really meets
     if preset and tool and tool.type in ("flat", "ball") and cut:
-        doc, line = sim.max_depth_of_cut(prog, stock, tool)
+        (doc, line), heights, (x0, x1, y0, _) = sim.depth_and_surface(prog, stock, tool)
         if doc > preset.stepdown + 0.01:
             warn(f"line {line}: cuts {doc:.2f} mm deep in one pass (recommended max {preset.stepdown:g} mm)")
         else:
             info(f"Deepest cut per pass {doc:.2f} mm (recommended max {preset.stepdown:g} mm)")
+        # Floors left under pockets and grooves: too thin, and they break through on a thinner sheet.
+        # Only areas count: the slopes where a cut climbs onto a holding tab are one cell wide.
+        left = heights + stock.thickness
+        thin = np.pad((left > 0.02) & (left < MIN_FLOOR), 1)
+        thin = thin[1:-1, 1:-1] & thin[:-2, 1:-1] & thin[2:, 1:-1] & thin[1:-1, :-2] & thin[1:-1, 2:]
+        res = (x1 - x0) / heights.shape[1]
+        if thin.sum() * res * res > 1.0:
+            iy, ix = np.unravel_index(np.argmin(np.where(thin, left, np.inf)), left.shape)
+            warn(f"pocket floor only {left[iy, ix]:.2f} mm thick over {thin.sum() * res * res:.0f} mm² "
+                 f"(near X {x0 + ix * res:.1f} Y {y0 + iy * res:.1f}): it breaks through if the sheet is "
+                 f"thinner than {stock.thickness:g} mm")
     lo_rpm, hi_rpm = m.spindle_rpm
     for s in set(prog.spindle):
         if not lo_rpm <= s <= hi_rpm:

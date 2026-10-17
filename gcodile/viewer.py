@@ -5,23 +5,27 @@ lines of plain JavaScript switch the tabs, the overlays and the motion slider. W
 every section is shown one below the other.
 
 Tabs: Plan (material, sheet loads, tool changes, time, warnings), Design (the artwork; a stack
-with its motion slider), Layers or Milled (per layer: the sheet as drawn, the simulated milled
-result with the difference to the design, a 3D view, the toolpaths), Sheets (nested sheet loads:
-layout, milled result, toolpaths), Stack (front views and exploded view), Files.
+with a slider per moving layer), Layers or Milled (per layer: the sheet as drawn, the simulated milled
+result with the difference to the design, a 3D view, the toolpaths; a laser layer's preview and files),
+Sheets (nested sheet loads: layout, milled result, toolpaths), Stack (front views, exploded view, loose
+pieces), Files.
 """
 from __future__ import annotations
 
 import base64
 import html
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from shapely.geometry import Point, Polygon
+import numpy as np
+from shapely.geometry import MultiPoint, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .milled import DESIGN, GOUGED, MISSED
 from .plan import minutes
+from .stack import position_label, surface
 
 if TYPE_CHECKING:
     from .job import Built
@@ -41,13 +45,16 @@ def write_viewer(pb: ProjectBuild, path: Path) -> Path:
 def _page(pb: ProjectBuild, out: Path) -> str:
     tabs = [("plan", "Plan", _plan(pb)), ("design", "Design", _design(pb))]
     if pb.stack:
-        tabs.append(("layers", "Layers", "".join(_unit(pb, b, f"{b.job.name}", layer) for layer, b, _ in pb.stack.layers)))
+        units = [(z, _unit(pb, b, f"{b.job.name}", layer)) for layer, b, z in pb.stack.layers]
+        units += [(z, _laser_unit(lb, layer)) for layer, lb, z in pb.stack.lasered]
+        tabs.append(("layers", "Layers", "".join(u for _, u in sorted(units, key=lambda u: u[0]))))
     else:
         tabs.append(("layers", "Milled", _unit(pb, pb.own, pb.own.job.name, None)))
     tabs.append(("sheets", "Sheets", _sheets(pb)))
     if pb.stack:
         tabs.append(("stack", "Stack", _figure(pb.stack.preview, "Front views at the motion positions and the exploded view",
-                                               "wide")))
+                                               "wide")
+                     + (_figure(pb.stack.pieces, "The loose pieces, front face", "wide") if pb.stack.pieces else "")))
     tabs.append(("files", "Files", _files(out)))
     nav = "".join(f'<button type="button" data-tab="{k}">{E(t)}</button>' for k, t, _ in tabs)
     body = "".join(f'<section id="tab-{k}"><h2>{E(t)}</h2>{c}</section>' for k, t, c in tabs)
@@ -137,14 +144,17 @@ def _design(pb: ProjectBuild) -> str:
     if pb.stack:
         planes = pb.stack.planes
         moving = [l for p in planes for l in p if l.motion]
-        svg = _front_svg(planes)
+        svg = _front_svg(pb.stack.view or planes)
         ctrl = ""
         if moving:
-            stops = "".join(f'<button type="button" data-pos="{s:g}">{s:g}</button>' for s in pb.project.positions)
-            ctrl = (f'<div class="motion"><label>Motion <input type="range" min="0" max="1" step="0.005" value="0" '
-                    f'data-slider></label> <output>0</output> {stops}</div>')
+            stops = "".join(f'<button type="button" data-pos="{E(json.dumps(s) if isinstance(s, dict) else f"{s:g}")}">'
+                            f'{E(position_label(s) if isinstance(s, dict) else f"{s:g}")}</button>'
+                            for s in pb.project.positions)
+            sliders = "".join(f'<label>{E(l.name)} <input type="range" min="0" max="1" step="0.005" value="0" '
+                              f'data-slider="{E(l.name)}"></label> <output>0</output> ' for l in moving)
+            ctrl = f'<div class="motion">{sliders}{stops}</div>'
         text = (f"<p>The assembled picture, seen from the front: {len(planes)} planes, {pb.stack.depth:g} mm deep. "
-                + ("Move the slider to run the motion: " + ", ".join(
+                + ("Move the sliders to run the motion: " + ", ".join(
                     f"{E(l.name)} ({type(l.motion).__name__.lower()})" for l in moving) + "." if moving else "") + "</p>")
         return text + ctrl + f'<div class="fig wide">{svg}</div>'
     job = pb.own.job
@@ -167,7 +177,7 @@ def _front_svg(planes) -> str:
                          f'{_path(l.shape, fill="#000", stroke="none", opacity=0.3)}</g></g>')
         for l in plane:
             inner = _path(l.shape, fill=l.color, stroke="#000", width=0.4, stroke_opacity=0.35)
-            inner += "".join(_path(g.intersection(l.shape), fill=c, stroke="none") for g, c in l.paint)
+            inner += "".join(_path(g.intersection(l.shape), fill=c, stroke="none") for g, c in surface(l))
             inner += "".join(_path(pk.shape.intersection(l.shape), fill="none", stroke="#000", width=0.5,
                                    stroke_opacity=0.5) for pk in l.pockets)
             items.append(f'<g{_motion(l)}>{inner}</g>')
@@ -176,13 +186,21 @@ def _front_svg(planes) -> str:
     return _svg(env.buffer(4).bounds, "".join(items))
 
 
-def _motion(layer) -> str:
+def _motion(layer, samples: int = 201) -> str:
     m = layer.motion
     if m is None:
         return ""
+    name = f' data-layer="{E(layer.name)}"'
     if type(m).__name__ == "Rotary":
-        return f' data-motion="rotary" data-cx="{m.center[0]:g}" data-cy="{m.center[1]:g}"'
-    return f' data-motion="linear" data-dx="{m.travel[0]:g}" data-dy="{m.travel[1]:g}"'
+        return f'{name} data-motion="rotary" data-cx="{m.center[0]:g}" data-cy="{m.center[1]:g}"'
+    if type(m).__name__ == "Linear":
+        return f'{name} data-motion="linear" data-dx="{m.travel[0]:g}" data-dy="{m.travel[1]:g}"'
+    # any other rigid motion: its pose sampled along the travel, as SVG matrices
+    frames = []
+    for s in np.linspace(0, 1, samples):
+        (x0, y0), (x1, y1), (x2, y2) = (p.coords[0] for p in m.pose(MultiPoint([(0, 0), (1, 0), (0, 1)]), s).geoms)
+        frames.append(" ".join(f"{v:.5g}" for v in (x1 - x0, y1 - y0, x2 - x0, y2 - y0, x0, y0)))
+    return f'{name} data-motion="matrix" data-m="{";".join(frames)}"'
 
 
 # ------------------------------------------------------------------ one job (a layer or the project's own)
@@ -205,6 +223,19 @@ def _unit(pb: ProjectBuild, b: Built, title: str, layer) -> str:
             figs.append(_figure(b.milled.view3d, "Milled, 3D (depth exaggerated)"))
     return (f'<article class="unit">{head}<div class="figs">{"".join(figs)}</div>{_features(b)}{_outputs(b)}'
             f"{_findings([f for o in b.outputs for f in o.findings] + (b.milled.findings if b.milled else []))}</article>")
+
+
+def _laser_unit(lb, layer) -> str:
+    """A layer made on the laser: its preview, files and the laser checker's findings."""
+    from .stack import laser_files
+    job = lb.job
+    head = (f'<h3 id="unit-{E(job.name)}">{E(job.name)}</h3><p>{E(job.material)} <b>{job.thickness:g} mm</b>, sheet '
+            f"{job.size[0]:g} x {job.size[1]:g} mm, on the <b>{E(job.machine.title)}</b>"
+            + (f". Moves: {type(layer.motion).__name__.lower()}." if layer.motion else ".") + "</p>")
+    fig = _figure(lb.burn, "Laser sheet after the job (simulated burn): engraving burnt in, cut parts outlined")
+    files = "".join(f'<li><a href="{E(job.name)}/{E(f.name)}">{E(f.name)}</a></li>' for f in laser_files(lb))
+    return (f'<article class="unit">{head}<div class="figs">{fig}</div><ul class="files">{files}</ul>'
+            f"{_findings(lb.findings)}</article>")
 
 
 def _features(b: Built) -> str:
@@ -238,6 +269,7 @@ def _sheets(pb: ProjectBuild) -> str:
     colors = {}
     if pb.stack:
         colors = {b.job.name: layer.color for layer, b, _ in pb.stack.layers}
+        colors.update({layer.name: layer.color for pc in pb.project.pieces for layer in pc.layers})
     out = ["<p>All parts nested onto sheets by material and thickness. Each sheet is one job "
            "(<code>sheets/&lt;load&gt;/</code>): G-code per cutter, SETUP.md, previews.</p>"]
     for ld in p.loads:
@@ -455,20 +487,25 @@ JS = """
   [].forEach.call(document.querySelectorAll('[data-ov]'),function(c){
     c.addEventListener('change',function(){c.closest('figure').classList.toggle('no-'+c.dataset.ov,!c.checked);});
   });
-  var slider=document.querySelector('[data-slider]');
-  if(slider){
-    var out=slider.parentNode.parentNode.querySelector('output');
-    var moving=[].slice.call(document.querySelectorAll('[data-motion]'));
-    function pose(s){
-      moving.forEach(function(g){
-        var d=g.dataset;
-        g.setAttribute('transform',d.motion==='rotary'?'rotate('+(360*s)+' '+d.cx+' '+d.cy+')':'translate('+(d.dx*s)+' '+(d.dy*s)+')');
-      });
-      slider.value=s;out.textContent=(+s).toFixed(2);
-    }
-    slider.addEventListener('input',function(){pose(slider.value);});
-    if(hash.length>1&&!isNaN(+hash[1])){pose(+hash[1]);}
-    [].forEach.call(document.querySelectorAll('[data-pos]'),function(b){b.addEventListener('click',function(){pose(b.dataset.pos);});});
+  // one slider per moving layer; a stop sets them all: a number, or {"layer": position, ...}
+  var sliders=[].slice.call(document.querySelectorAll('[data-slider]'));
+  function pose(name,s){
+    [].forEach.call(document.querySelectorAll('[data-motion]'),function(g){
+      var d=g.dataset,t;
+      if(d.layer!==name){return;}
+      if(d.motion==='rotary'){t='rotate('+(360*s)+' '+d.cx+' '+d.cy+')';}
+      else if(d.motion==='linear'){t='translate('+(d.dx*s)+' '+(d.dy*s)+')';}
+      else{var m=d.m.split(';');t='matrix('+m[Math.round(s*(m.length-1))].split(' ').join(',')+')';}
+      g.setAttribute('transform',t);
+    });
+    sliders.forEach(function(sl){if(sl.dataset.slider===name){sl.value=s;sl.parentNode.nextElementSibling.textContent=(+s).toFixed(2);}});
   }
+  function poseAll(v){
+    var all=String(v).charAt(0)==='{'?JSON.parse(v):null;
+    sliders.forEach(function(sl){var n=sl.dataset.slider;pose(n,all?(all[n]||0):+v);});
+  }
+  sliders.forEach(function(sl){sl.addEventListener('input',function(){pose(sl.dataset.slider,+sl.value);});});
+  if(sliders.length&&hash.length>1&&!isNaN(+hash[1])){poseAll(+hash[1]);}
+  [].forEach.call(document.querySelectorAll('[data-pos]'),function(b){b.addEventListener('click',function(){poseAll(b.dataset.pos);});});
 })();
 """

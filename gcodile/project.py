@@ -14,8 +14,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .check import Finding
+from .config import load_tools
 from .job import Built, Job, build_job
-from .plan import Plan, make_plan, parts_of_job, parts_of_stack, plan_sheet
+from .plan import Plan, laser_parts, make_plan, parts_of_job, parts_of_stack, plan_sheet
 from .stack import Stack, StackBuild, build_stack_layers
 
 
@@ -34,11 +35,9 @@ class ProjectBuild:
         """Everything that was found: stack, own files, plan and sheet files."""
         own = [f for o in (self.own.outputs if self.own else []) for f in o.findings]
         own += self.own.milled.findings if self.own and self.own.milled else []
-        layers = [f for _, b, _ in self.stack.layers for o in b.outputs for f in o.findings] if self.stack else []
-        layers += [f for _, b, _ in self.stack.layers if b.milled for f in b.milled.findings] if self.stack else []
         sheets = [f for o in self.plan.files for f in o.findings]
         sheets += [f for ld in self.plan.loads if ld.built and ld.built.milled for f in ld.built.milled.findings]
-        return (self.stack.derived if self.stack else []) + own + layers + self.plan.findings + sheets
+        return (self.stack.findings if self.stack else []) + own + self.plan.findings + sheets
 
 
 def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | None = None,
@@ -46,9 +45,10 @@ def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | 
     out.mkdir(parents=True, exist_ok=True)
     if isinstance(project, Stack):
         sb = build_stack_layers(project, out)
-        tools = sb.layers[0][1].job.tools if sb.layers else {}
+        tools = load_tools(project.machine.mill.tools)
         plan = make_plan(project.name, project.machine, parts_of_stack(project, sb.planes), tools,
                          board=board, margin=project.margin)
+        plan.elsewhere, plan.hardware = laser_parts(project, sb.planes), sb.bought
         pb = ProjectBuild(project.name, out, project, plan, stack=sb)
     else:
         own = build_job(project, out)

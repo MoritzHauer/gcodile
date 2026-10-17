@@ -49,6 +49,27 @@ def heart(width: float = 75.0) -> Polygon:
     return fit(Polygon(pts), width=width)
 
 
+SMALL_PARTS = 31.7  # mm, diameter of the small-parts cylinder (EN 71-1, 16 CFR 1501): what fits it is a choking hazard
+
+
+def min_width(geom: BaseGeometry) -> float:
+    """The narrowest width of a shape: the smallest gap between two parallel lines that enclose it (mm).
+
+    A flat piece whose narrowest width is above SMALL_PARTS cannot enter the small-parts cylinder in any
+    position: seen along any direction, it still shows that width across.
+    """
+    hull = geom.convex_hull
+    if hull.geom_type != "Polygon":
+        return 0.0
+    pts = np.array(hull.exterior.coords)[:-1]
+    best = np.inf
+    for a, b in zip(pts, np.roll(pts, -1, axis=0)):  # the narrowest direction is square to a hull edge
+        e = b - a
+        n = np.array([-e[1], e[0]]) / np.hypot(*e)
+        best = min(best, float(np.max(np.abs((pts - a) @ n))))
+    return best
+
+
 def soften(geom: BaseGeometry, r: float) -> BaseGeometry:
     """Round every corner, inside and outside, to at least radius `r` (mm).
 

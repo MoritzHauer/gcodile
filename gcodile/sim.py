@@ -64,8 +64,14 @@ def max_depth_of_cut(prog: Program, stock: Stock, tool: Tool, res: float = 0.5) 
     That is the real stepdown: what a pass meets, not what the file intends. Below the stock
     the spoilboard counts as material.
     """
+    return depth_and_surface(prog, stock, tool, res)[0]
+
+
+def depth_and_surface(prog: Program, stock: Stock, tool: Tool, res: float = 0.5):
+    """max_depth_of_cut, and the surface the program leaves: ((depth, line), heights, extent)."""
     h, extent = _blank(stock, res, tool.diameter + 2)
-    return _carve(h, extent, prog, tool, res, track=True)
+    worst = _carve(h, extent, prog, tool, res, track=True)
+    return worst, h, extent
 
 
 def _blank(stock: Stock, res: float, margin: float):

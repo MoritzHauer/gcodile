@@ -89,6 +89,26 @@ def build_laser(job: LaserJob, out_dir: Path, burn: BurnSettings | None = None, 
     return built
 
 
+def build_layer(layer, machine: Machine, out_dir: Path, material: str, margin: float = 10.0,
+                notes: list[str] | None = None, burn: BurnSettings | None = None) -> LaserBuilt:
+    """A layer of a mill stack made on the laser (`Layer(machine=<a laser>)`): its outline and holes are cut,
+    `layer.engrave` is engraved into its front face (front face up, unmirrored). One laser job on a piece of
+    sheet `margin` mm larger all round; written to out_dir (named after it) like any laser job."""
+    if layer.pockets or layer.back_pockets:
+        raise ValueError(f"{layer.name}: pockets need the mill; on the laser use `engrave`")
+    minx, miny, maxx, maxy = layer.shape.bounds
+    size = (float(round(maxx - minx + 2 * margin)), float(round(maxy - miny + 2 * margin)))
+    move = lambda g: affinity.translate(g, (size[0] - (maxx - minx)) / 2 - minx, (size[1] - (maxy - miny)) / 2 - miny)
+    sheet = move(layer.shape)
+    engrave = move(layer.engrave).intersection(sheet) if layer.engrave is not None else None
+    notes = list(notes or []) + [
+        "Holes that must fit (axles): the cut runs on the line, so the kerf widens them. Cut a test hole in scrap "
+        "first and set an offset in the laser software if it is too loose.",
+        "Large engraved areas: mask the face with paper tape against smoke stains, keep the air assist on."]
+    job = LaserJob(out_dir.name, machine, size, material, layer.thickness, sheet, engrave, notes)
+    return build_laser(job, out_dir, burn)
+
+
 def preview_res(width: float, height: float, pitch: float, max_px: int = 2400) -> float:
     """Pixels per mm for a whole-sheet preview: a power of two times the line interval, so every scan line
     lands on whole pixel rows (no moire), and the long side at most `max_px` (but 1 px/mm at least)."""

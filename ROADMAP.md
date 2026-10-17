@@ -82,7 +82,9 @@ workflow.py: image -> shapes -> layers -> material -> process -> simulate -> fil
 - Text as paths (`shapes.text`) ✅
 - Mill operations: `Pocket` (with islands) ✅, inside `Profile` ✅, `Drill`
 - Layered projects (`Stack`): one job per sheet, moving layers (`Rotary`, `Linear`) with derived clearances and axle holes,
-  stack preview with an exploded view ✅. Magnet layers (pockets for magnets, steel backing) are still open.
+  stack preview with an exploded view ✅. A pin track (`PinTrack`: a part rocking along a wavy groove) ✅, one preview
+  position per moving layer ✅. Magnet pieces (the magnet closed inside a two-part piece, the alphabet and shapes,
+  small-parts check) and pockets in the back face for the steel backing ✅.
 - Checker measures the real depth per pass by simulation ✅
 - Material and tool library with what the owner has (sheets in stock, owned cutters); builds warn about the rest ✅
 - Milled result: the simulated stock after all files, top view and 3D, compared with the design (what the cutter
@@ -98,6 +100,8 @@ workflow.py: image -> shapes -> layers -> material -> process -> simulate -> fil
   `gcodile/laser/` (with tests, laser/ unchanged) ✅; the shadow-box generators are not.
 - Laser operations: cut and fill engrave, SVG with colour-coded layers for LightBurn, read back and checked, burn
   preview, nesting onto sheets ✅ (from the workflow). Score lines and `.lbrn2` files are open.
+- A laser layer in a mill stack (`Layer(machine=<laser>, engrave=...)`): built with the same writer, checker
+  and burn preview, next to the milled layers ✅
 - Laser material library (`tools/laser-co2.toml`), seeded from a **material test grid** project (power × speed). That's the classic first laser job.
 - Laser checks: fits the work area, closed paths for cuts, minimum feature size vs. kerf. Preview of what gets cut and what gets engraved.
 - First targets: CO2 laser via LightBurn; then the fiber laser once its software is clear.

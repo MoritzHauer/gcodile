@@ -66,18 +66,28 @@ def test_first_move_lifts_z_before_xy(tmp_path):
     assert seg.rapid and seg.start[:2] == seg.end[:2] and seg.end[2] > 0
 
 
-@pytest.mark.parametrize("code, expected", [
-    (HEADER + "G1 X10 Y10 F500\nG1 Z-7.5\nG0 Z5\n", "spoilboard"),
-    (HEADER + "G0 X10 Y10\nG0 Z-1\n", "rapid move"),
-    (HEADER + "G1 Z-1 F500\nG0 X20\n", "rapid move"),
-    ("G90\nG0 Z5\nG1 X10 F500\n", "G21"),
-    (HEADER + "G1 X10 Y10 Z-1 F5000\nG0 Z5\n", "machine limit"),
-    (HEADER + "G0 X150 Y10\nG1 Z-1 F500\nG0 Z5\n", "leaves the stock"),
-    (HEADER + "G1 X10 Z-23 F500\nG0 Z5\n", "flute length"),  # the 4 mm cutter is 22 mm long
+@pytest.mark.parametrize("code, expected, level", [
+    (HEADER + "G1 X10 Y10 F500\nG1 Z-7.5\nG0 Z5\n", "spoilboard", "ERROR"),
+    (HEADER + "G0 X10 Y10\nG0 Z-1\n", "rapid move", "ERROR"),
+    (HEADER + "G1 Z-1 F500\nG0 X20\n", "rapid move", "ERROR"),
+    ("G90\nG0 Z5\nG1 X10 F500\n", "G21", "ERROR"),
+    (HEADER + "G1 X10 Y10 Z-1 F5000\nG0 Z5\n", "machine limit", "ERROR"),
+    (HEADER + "G0 X150 Y10\nG1 Z-1 F500\nG0 Z5\n", "leaves the stock", "ERROR"),
+    (HEADER + "G1 X10 Z-23 F500\nG0 Z5\n", "flute length", "ERROR"),  # the 4 mm cutter is 22 mm long
+    # a groove that leaves 0.3 mm of the 6 mm stock: through on a thinner sheet (a magnet would show)
+    (HEADER + "G0 X20 Y20\nG1 Z-2.9 F300\nG1 X60 F500\nG1 Z-5.7 F300\nG1 X20 F500\nG0 Z5\n", "pocket floor",
+     "WARNING"),
 ])
-def test_checker_catches(code, expected):
+def test_checker_catches(code, expected, level):
     stock = Stock(100, 100, 30) if "flute length" == expected else STOCK
-    assert any(expected in t for t in levels(code, stock=stock)["ERROR"]), levels(code, stock=stock)
+    assert any(expected in t for t in levels(code, stock=stock)[level]), levels(code, stock=stock)
+
+
+def test_holding_tabs_are_no_thin_floor(tmp_path):
+    [out] = build(heart_job(), tmp_path)  # the cut climbs onto its tabs: slopes, not floors
+    assert not any("pocket floor" in f.text for f in out.findings)
+    deep = HEADER + "G0 X20 Y20\nG1 Z-2.9 F300\nG1 X60 F500\nG1 Z-5.2 F300\nG1 X20 F500\nG0 Z5\n"
+    assert not any("pocket floor" in t for t in levels(deep)["WARNING"])  # 0.8 mm is left: fine
 
 
 def test_checker_measures_depth_per_pass():
