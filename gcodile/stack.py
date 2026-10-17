@@ -40,7 +40,7 @@ from shapely.ops import unary_union
 
 from .check import Finding
 from .config import Machine, Stock, load_machine, load_tools
-from .job import Job, Output, build
+from .job import Built, Job, Output, build_job
 from .ops import Pocket, Profile, Tabs
 
 
@@ -91,6 +91,7 @@ class Layer:
     pockets: list[Pocket] = field(default_factory=list)  # recesses milled into the front face
     paint: list[tuple[BaseGeometry, str]] = field(default_factory=list)  # colour areas (previews, templates)
     motion: Rotary | Linear | None = None
+    material: str | None = None         # tools/materials.toml id; None = the stack's material
 
     def posed(self, geom: BaseGeometry, s: float) -> BaseGeometry:
         return self.motion.pose(geom, s) if self.motion else geom
@@ -101,7 +102,7 @@ class Stack:
     name: str
     machine: Machine | str
     planes: list                        # Layer or tuple of Layers, back to front
-    material: str = "wood"
+    material: str = "wood"              # tools/materials.toml id (or a tool preset key) for every layer
     cut_tool: str = "flat-4mm-2f"       # outlines, windows and holes
     overcut: float = 0.8                # through cuts reach this far into the spoilboard
     stepdown: float | None = None       # for through cuts; None = library preset
@@ -182,7 +183,7 @@ class Stack:
         Returns the job and the (dx, dy) that moves picture coordinates onto its stock."""
         minx, miny, maxx, maxy = layer.shape.bounds
         stock = Stock(math.ceil(maxx - minx + 2 * self.margin - 1e-6), math.ceil(maxy - miny + 2 * self.margin - 1e-6),
-                      layer.thickness, self.material)
+                      layer.thickness, layer.material or self.material)
         dx = (stock.size_x - (maxx - minx)) / 2 - minx
         dy = (stock.size_y - (maxy - miny)) / 2 - miny
         tools = load_tools(self.machine.mill.tools)
@@ -216,27 +217,47 @@ class Stack:
         return Tabs(count=count, width=6.0, height=min(1.5, layer.thickness / 2))
 
 
+@dataclass
+class StackBuild:
+    planes: list[tuple[Layer, ...]]               # with the derived shapes
+    layers: list[tuple[Layer, Built, float]]      # back to front: layer, its build, depth of its plane from the back
+    derived: list[Finding]
+    preview: Path                                 # front views and exploded view
+    picture: Path                                 # the assembled picture, colour SVG
+    depth: float                                  # total depth of the stack
+
+    @property
+    def outputs(self) -> list[Output]:
+        return [o for _, b, _ in self.layers for o in b.outputs]
+
+
 def build_stack(stack: Stack, out_dir: Path) -> tuple[list[Output], list[Finding]]:
     """Build every layer into out_dir/NN-<layer>/, then STACK.md, the preview and the colour SVG."""
+    sb = build_stack_layers(stack, out_dir)
+    return sb.outputs, sb.derived
+
+
+def build_stack_layers(stack: Stack, out_dir: Path) -> StackBuild:
     out_dir.mkdir(parents=True, exist_ok=True)
     planes, derived = stack.resolve()
-    outputs, rows, number = [], [], 0
+    layers, rows, number = [], [], 0
     z = 0.0
     for plane in planes:
         t = _plane_thickness(plane)
         for layer in plane:
             number += 1
             job, offset = stack.layer_job(layer, number)
-            outs = build(job, out_dir / job.name)
+            built = build_job(job, out_dir / job.name)
             write_layer_svg(layer, job.stock, offset, out_dir / job.name / f"{job.name}.svg")
-            outputs += outs
-            rows.append((number, layer, job, outs, z, t))
+            layers.append((layer, built, z))
+            rows.append((number, layer, job, built.outputs, z, t))
         z += t
     moving = any(l.motion for p in planes for l in p)
-    render_stack(stack.name, planes, stack.positions if moving else (0.0,), out_dir / f"{stack.name}_stack.png")
+    preview = out_dir / f"{stack.name}_stack.png"
+    render_stack(stack.name, planes, stack.positions if moving else (0.0,), preview)
     write_picture_svg(planes, out_dir / f"{stack.name}.svg")
     (out_dir / "STACK.md").write_text(_stack_sheet(stack, planes, rows, derived, z), encoding="utf-8")
-    return outputs, derived
+    return StackBuild(planes, layers, derived, preview, out_dir / f"{stack.name}.svg", z)
 
 
 def _stack_sheet(stack: Stack, planes, rows, derived: list[Finding], total: float) -> str:
@@ -256,8 +277,11 @@ def _stack_sheet(stack: Stack, planes, rows, derived: list[Finding], total: floa
         "",
         f"**Machine:** {stack.machine.title} (`{stack.machine.id}`)",
         "",
-        f"Picture {maxx - minx:.0f} x {maxy - miny:.0f} mm, {total:g} mm deep, {len(rows)} sheets of {stack.material}. "
+        f"Picture {maxx - minx:.0f} x {maxy - miny:.0f} mm, {total:g} mm deep, {len(rows)} sheets of "
+        + ", ".join(sorted({job.stock.material for _, _, job, *_ in rows})) + ". "
         f"Preview: `{stack.name}_stack.png`, colour picture: `{stack.name}.svg`.",
+        "",
+        "Material, nested sheet loads, tool changes and run time: `PLAN.md`. All of it with pictures: `viewer.html`.",
         "",
         "## Layers, back to front",
         "",
@@ -276,7 +300,8 @@ def _stack_sheet(stack: Stack, planes, rows, derived: list[Finding], total: floa
         "",
         "## Assembly",
         "",
-        "1. Mill every layer as its SETUP.md says. Break out the tabs and sand them flush.",
+        "1. Mill the sheet loads in `sheets/` (see PLAN.md), or each layer from its own piece with the files in its "
+        "folder; either way as its SETUP.md says. Break out the tabs and sand them flush.",
         "2. Finish (paint, oil) every layer before gluing. Keep glue and paint off the faces that slide.",
         "3. Glue plane by plane from the back. A layer that moves is never glued: "
         "dry-fit it, check that it moves freely, then close the plane in front of it.",

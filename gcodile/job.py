@@ -1,8 +1,9 @@
 """A Job = machine + stock + operations. `build()` runs the whole pipeline:
-operations -> toolpaths -> G-code -> (re-parse) -> checks -> simulation -> setup sheet.
+operations -> toolpaths -> G-code -> (re-parse) -> checks -> simulation -> milled result -> setup sheet.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -10,7 +11,9 @@ from shapely.geometry.base import BaseGeometry
 
 from . import check as checks
 from . import gcode, sim
+from . import milled as milled_mod
 from .config import Machine, Stock, Tool, load_machine, load_tools
+from .milled import Milled
 from .post import to_gcode
 from .report import setup_sheet, write_svg
 
@@ -48,7 +51,23 @@ class Output:
     preview: Path
 
 
+@dataclass
+class Built:
+    """A built job: its files, and the simulated stock after all of them (None without moves)."""
+    job: Job
+    outputs: list[Output]
+    milled: Milled | None = None
+
+    @property
+    def minutes(self) -> float:
+        return sum(o.minutes for o in self.outputs)
+
+
 def build(job: Job, out_dir: Path) -> list[Output]:
+    return build_job(job, out_dir).outputs
+
+
+def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
     if job.machine.kind != "mill":
         raise NotImplementedError(f"machine kind '{job.machine.kind}' has no pipeline yet")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -58,27 +77,36 @@ def build(job: Job, out_dir: Path) -> list[Output]:
     by_tool: dict[str, list] = {}
     for tp in toolpaths:
         by_tool.setdefault(tp.tool_id, []).append(tp)
-    outputs = []
+    # G-code of an earlier build with other tools must not stay next to the new files
+    ours = re.compile(rf"{re.escape(job.name)}(_\d+_.+)?")
+    for old in out_dir.glob(f"{job.name}*.nc"):
+        if ours.fullmatch(old.stem):
+            old.unlink()
+            old.with_suffix(".png").unlink(missing_ok=True)
+    files = []
     for n, (tool_id, tps) in enumerate(by_tool.items(), 1):
         suffix = f"_{n}_{tool_id}" if len(by_tool) > 1 else ""
         nc = out_dir / f"{job.name}{suffix}.nc"
         nc.write_text(to_gcode(job, tps), encoding="ascii")
-
-        tool = job.tool(tool_id)
-        prog = gcode.parse(nc.read_text(encoding="ascii"))
-        preset = tool.presets.get(job.stock.material)
+        files.append((nc, suffix, job.tool(tool_id), tps[0].rpm, gcode.parse(nc.read_text(encoding="ascii"))))
+    # the files run one after the other on the same stock: each preview shows the stock after its file
+    steps, extent, res = (sim.simulate_files([(prog, tool) for *_, tool, _, prog in files], job.stock)
+                          if files else ([], None, None))
+    outputs = []
+    for (nc, suffix, tool, rpm, prog), heights in zip(files, steps):
+        preset = tool.presets.get(job.stock.preset)
         findings = checks.check(prog, job.machine, job.stock, tool, preset)
         lo_rpm, hi_rpm = job.machine.mill.spindle_rpm
-        if not lo_rpm <= tps[0].rpm <= hi_rpm:
+        if not lo_rpm <= rpm <= hi_rpm:
             findings.insert(0, checks.Finding(
-                "ERROR", f"{tps[0].rpm} rpm outside the spindle range {lo_rpm}..{hi_rpm}"))
-        heights, extent = sim.simulate(prog, job.stock, tool)
+                "ERROR", f"{rpm} rpm outside the spindle range {lo_rpm}..{hi_rpm}"))
         preview = nc.with_suffix(".png")
-        sim.render(prog, job.stock, heights, extent, preview, f"{job.name}{suffix} - {tool.id}")
-        outputs.append(Output(nc, tool, tps[0].rpm, findings,
-                              checks.estimate_minutes(prog, job.machine), preview))
+        sim.render(prog, job.stock, heights, extent, preview, f"{job.name}{suffix} - {tool.id}",
+                   result="Simulation: result" if len(files) == 1 else "Simulation: stock after this file")
+        outputs.append(Output(nc, tool, rpm, findings, checks.estimate_minutes(prog, job.machine), preview))
 
+    milled = milled_mod.analyse(job, steps[-1], extent, res, out_dir, view3d) if steps else None
     if job.parts:
         write_svg(job.parts, job.stock, out_dir / f"{job.name}.svg")
-    (out_dir / "SETUP.md").write_text(setup_sheet(job, outputs), encoding="utf-8")
-    return outputs
+    (out_dir / "SETUP.md").write_text(setup_sheet(job, outputs, milled), encoding="utf-8")
+    return Built(job, outputs, milled)

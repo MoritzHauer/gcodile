@@ -5,6 +5,8 @@ Supports flat and ball end mills; V-bits can be added as another kernel.
 """
 from __future__ import annotations
 
+import math
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -32,10 +34,28 @@ def _kernel(tool: Tool, res: float, shrink: float = 0.0) -> np.ndarray:
     return k
 
 
+def auto_res(stock: Stock) -> float:
+    """Grid step for a stock: 0.2 mm, coarser for big sheets so the map stays a few million cells."""
+    return max(0.2, math.ceil(max(stock.size_x, stock.size_y) / 2000 / 0.1 - 1e-9) * 0.1)
+
+
 def simulate(prog: Program, stock: Stock, tool: Tool, res: float = 0.2):
     """Return (heights, extent). heights[iy, ix]: surface Z, 0 = stock top."""
-    h, extent, _ = _carve(prog, stock, tool, res)
+    h, extent = _blank(stock, res, tool.diameter + 2)
+    _carve(h, extent, prog, tool, res)
     return h, extent
+
+
+def simulate_files(files: list[tuple[Program, Tool]], stock: Stock, res: float | None = None):
+    """Run several files one after the other on the same stock (a job with tool changes).
+    Returns ([heights after each file], extent, res)."""
+    res = res or auto_res(stock)
+    h, extent = _blank(stock, res, max(t.diameter for _, t in files) + 2)
+    steps = []
+    for prog, tool in files:
+        _carve(h, extent, prog, tool, res)
+        steps.append(h.copy())
+    return steps, extent, res
 
 
 def max_depth_of_cut(prog: Program, stock: Stock, tool: Tool, res: float = 0.5) -> tuple[float, int]:
@@ -44,12 +64,12 @@ def max_depth_of_cut(prog: Program, stock: Stock, tool: Tool, res: float = 0.5) 
     That is the real stepdown: what a pass meets, not what the file intends. Below the stock
     the spoilboard counts as material.
     """
-    _, _, worst = _carve(prog, stock, tool, res, track=True)
-    return worst
+    h, extent = _blank(stock, res, tool.diameter + 2)
+    return _carve(h, extent, prog, tool, res, track=True)
 
 
-def _carve(prog: Program, stock: Stock, tool: Tool, res: float, track: bool = False):
-    margin = tool.diameter + 2
+def _blank(stock: Stock, res: float, margin: float):
+    """Uncut stock (Z 0) on a spoilboard (Z -thickness), `margin` mm around it."""
     x0, y0 = -margin, -margin
     nx = int(np.ceil((stock.size_x + 2 * margin) / res))
     ny = int(np.ceil((stock.size_y + 2 * margin) / res))
@@ -57,7 +77,14 @@ def _carve(prog: Program, stock: Stock, tool: Tool, res: float, track: bool = Fa
     ys = y0 + np.arange(ny) * res
     inside = ((xs[None, :] >= 0) & (xs[None, :] <= stock.size_x)
               & (ys[:, None] >= 0) & (ys[:, None] <= stock.size_y))
-    h = np.where(inside, 0.0, -stock.thickness)
+    return np.where(inside, 0.0, -stock.thickness), (x0, x0 + nx * res, y0, y0 + ny * res)
+
+
+def _carve(h: np.ndarray, extent, prog: Program, tool: Tool, res: float, track: bool = False):
+    """Cut the program into the height map `h` (in place). With `track`, return the deepest
+    cut per pass and its line."""
+    x0, y0 = extent[0], extent[2]
+    ny, nx = h.shape
     k = _kernel(tool, res)
     n = k.shape[0] // 2
     # engagement is measured without the outermost cell ring: grid rounding makes it noisy
@@ -79,10 +106,11 @@ def _carve(prog: Program, stock: Stock, tool: Tool, res: float, track: bool = Fa
                 if doc > worst[0]:
                     worst = (doc, s.line)
             np.minimum(win, p[2] + k, out=win)
-    return h, (x0, x0 + nx * res, y0, y0 + ny * res), worst
+    return worst
 
 
-def render(prog: Program, stock: Stock, heights: np.ndarray, extent, path, title: str = "") -> None:
+def render(prog: Program, stock: Stock, heights: np.ndarray, extent, path, title: str = "",
+           result: str = "Simulation: result") -> None:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 6), constrained_layout=True)
 
     # Left: toolpath top view
@@ -108,7 +136,7 @@ def render(prog: Program, stock: Stock, heights: np.ndarray, extent, path, title
     shaded = ls.shade(heights, cmap=plt.cm.copper, vert_exag=3, blend_mode="soft",
                       vmin=-stock.thickness - 1, vmax=0)
     ax2.imshow(shaded, origin="lower", extent=extent)
-    ax2.set_title("Simulation: result")
+    ax2.set_title(result)
 
     for ax in (ax1, ax2):
         ax.set_aspect("equal")

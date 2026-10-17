@@ -1,6 +1,6 @@
 ---
 name: mill-project-create
-description: Take a mill project from idea to checked G-code with gcodile - goals, design choice, vector artwork, layer stack and moving parts, operations, build, preview review, setup sheets. Use when asked to design, plan or make anything to be milled, including layered pictures, gifts, signs and parts.
+description: Take a mill project from idea to checked G-code with gcodile - goals, design choice, vector artwork, layer stack and moving parts, operations, build, milled-result and preview review, nested sheets, plan and viewer, setup sheets. Use when asked to design, plan or make anything to be milled, including layered pictures, gifts, signs and parts.
 ---
 
 # From idea to G-code on the mill
@@ -23,8 +23,10 @@ Write a `README.md` next to `job.py` first, with:
 - **Safety for the user:** children mean no magnets, no small or loose parts (anything that fits a 32 mm tube),
   no protruding rods or knobs, rounded corners (`shapes.soften`), toy-safe finish (EN 71-3).
 - **What the machine can do:** read `machines/<id>.toml` (work area, clamping area, spindle) and
-  `tools/<library>.toml` (which cutters exist, feeds, stepdowns). Only 2.5D: profiles, pockets, holes, from the top.
-  Side holes, undercuts and back-face features need a different design.
+  `tools/<library>.toml` (feeds, stepdowns; only cutters with `owned = true` are in the workshop). Only 2.5D:
+  profiles, pockets, holes, from the top. Side holes, undercuts and back-face features need a different design.
+- **What material is there:** `tools/materials.toml` lists the sheet materials, the thicknesses in stock and the board
+  size. Design with those thicknesses and the owned cutters; anything else makes the build warn and is a purchase.
 - If there are several candidate designs, compare them against these goals in a table and say why one wins.
 
 ## 3. Geometry and artwork (shapely, picture coordinates)
@@ -34,7 +36,8 @@ Write a `README.md` next to `job.py` first, with:
   `shapes.text(s, cap_height, font=path)` for lettering (counters become holes), unions and differences.
 - **Design for the cutter:** a pocket cannot reach corners tighter than the tool radius, and an inside cut leaves them
   rounded. Run `shapes.soften(shape, r)` with r a little above the tool radius on small motifs (stars, crescents),
-  and keep webs and strokes at least 1.5 x the tool diameter.
+  and keep webs and strokes at least 1.5 x the tool diameter. The milled preview of the build shows in red what the
+  cutter still cannot reach.
 - Keep every artwork parameter (sizes, positions, text, sheet thicknesses) as a named constant at the top of `job.py`,
   with `VERIFY` / `ESTIMATE` on anything that is not measured.
 
@@ -58,6 +61,8 @@ Stack("name", "shapeoko-3-xxl", [
 ```
 
 - Every full-size layer should carry the frame band, so the stack glues solid all round and each sheet is one piece.
+- `Stack(material="multiplex")` names the sheet material from `tools/materials.toml` for every layer;
+  `Layer(material=...)` overrides it for one layer.
 - `Rotary(center, axle, seat, play, fit, clearance)` and `Linear(travel, clearance)`: the stack cuts the swept area plus
   clearance out of the other layers in the plane, and makes the axle's glue hole (seat), running hole (moving layer)
   and clearance holes in between. A push rod is drawn as part of the sliding layer; its sweep cuts the channel.
@@ -69,7 +74,7 @@ Single-sheet projects use a plain `Job` with `Profile` / `Pocket` operations ins
 
 ## 5. Operations and values
 
-- The stack makes them: pockets first (2 mm tool), then holes and windows (inside profiles, tabs on loose waste),
+- The stack makes them: pockets first, then holes and windows (inside profiles, tabs on loose waste),
   the outline last (outside profile with tabs). One `.nc` file per tool.
 - Through cuts go `overcut` (0.8 mm) into the spoilboard; never more than the profile's `max_spoilboard_cut`.
 - **Never above the library:** feeds, plunge rates and stepdowns at or below `tools/mill.toml`. For first runs use the
@@ -83,7 +88,10 @@ Single-sheet projects use a plain `Job` with `Profile` / `Pocket` operations ins
 ```
 
 - The build must show no `ERROR` and no `WARNING`. The checker re-reads every `.nc`: limits, rapids in the material,
-  feeds, spindle, and the real depth per pass measured by simulation.
+  feeds, spindle, and the real depth per pass measured by simulation. The milled result warns when a detail is lost
+  (more than a rounded corner), the plan when a sheet thickness is not in stock or a cutter is not owned.
+- Besides the per-layer files the build nests all parts onto boards (`out/sheets/`, one job per sheet load) and writes
+  `out/PLAN.md` and `out/viewer.html`. `--sheet WxH` plans for an offcut instead of the library's board size.
 - Re-check any file on its own: `.venv/bin/gcodile check file.nc --machine <id> --stock WxDxT --tool <tool>`.
 - Code changes to gcodile itself need `.venv/bin/python -m pytest -q` green.
 
@@ -94,8 +102,12 @@ Open each image with the Read tool. Do not call anything done before you have lo
 - `out/<name>_stack.png`: front views at every motion position (does the motion show what it should, is anything
   hidden that should show, or visible that should hide, like an axle or a window edge?) and the exploded view
   (order, thicknesses, what goes where).
-- `out/NN-<layer>/*.png`: toolpath and simulated result per file. Shape and size right, tabs present, holes and
-  windows through, pockets complete (no missing letter parts), nothing outside the stock.
+- `out/NN-<layer>/*.png`: toolpath and the simulated stock after each file. Shape and size right, tabs present,
+  holes and windows through, nothing outside the stock.
+- `out/NN-<layer>/*_milled.png`: the milled layer, top view and 3D, compared with the design. Red is what no cutter
+  reaches: pockets complete (no missing letter parts), no notch or slit lost.
+- `out/sheets/S<n>-*/`: the nested sheet loads, same previews. Parts inside the margin, apart from each other.
+- `out/viewer.html`: open it (or screenshot it with a headless browser) and go through every tab.
 - `out/<name>.svg` and `out/NN-<layer>/NN-<layer>.svg`: render them
   (`inkscape f.svg --export-type=png --export-dpi=60 --export-background=white --export-filename=f.png`) and look.
 - Fix the design and rebuild until all of it looks right.
@@ -104,6 +116,8 @@ Open each image with the Read tool. Do not call anything done before you have lo
 
 - `out/STACK.md` (layers, stock sizes, derived features, assembly) and one `SETUP.md` per sheet: check that each names
   the right machine, sheet thickness and tool.
+- `out/PLAN.md`: boards to buy or take, sheet loads in milling order, tool changes, milling time (ESTIMATE). Put the
+  numbers the owner asked for into the project README.
 - The project README lists the `VERIFY` items (sheet thicknesses, axle diameter, fits) and the open questions for the
   owner, plus test cuts to make first (e.g. a scrap piece with the axle holes).
 - Every new file runs as an air cut first (see the setup sheet). The machine stays with the human.

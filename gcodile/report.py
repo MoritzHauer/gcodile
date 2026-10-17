@@ -10,6 +10,7 @@ from .config import Stock
 
 if TYPE_CHECKING:
     from .job import Job, Output
+    from .milled import Milled
 
 
 def write_svg(parts: list[BaseGeometry], stock: Stock, path: Path) -> None:
@@ -30,9 +31,10 @@ def write_svg(parts: list[BaseGeometry], stock: Stock, path: Path) -> None:
         + "\n".join(paths) + "\n</svg>\n", encoding="utf-8")
 
 
-def setup_sheet(job: Job, outputs: list[Output]) -> str:
+def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -> str:
     st, m = job.stock, job.machine
     errors = sum(f.level == "ERROR" for o in outputs for f in o.findings)
+    accel = "with acceleration" if m.mill.acceleration else "ignores acceleration, expect longer"
     lines = [
         f"# Setup sheet: {job.name}",
         "",
@@ -57,7 +59,7 @@ def setup_sheet(job: Job, outputs: list[Output]) -> str:
             f"- Tool: **{o.tool.id}** (D {o.tool.diameter:g} mm, {o.tool.flutes} flutes, {o.tool.type})",
             f"- Spindle: **{o.rpm} rpm** "
             + ("(set by the G-code)" if m.mill.spindle_control == "gcode" else "(**set by hand**)"),
-            f"- Estimated run time: **{o.minutes:.1f} min** (ignores acceleration, expect longer)",
+            f"- Estimated run time: **{o.minutes:.1f} min** (ESTIMATE, {accel})",
             f"- Preview: `{o.preview.name}`",
             "",
             "Checks:",
@@ -67,6 +69,16 @@ def setup_sheet(job: Job, outputs: list[Output]) -> str:
         ]
         if n > 1:
             lines += ["> Tool change: insert the new tool, **set Z zero again**, keep X/Y.", ""]
+    if milled:
+        lines += [
+            "## Milled result",
+            f"Simulated stock after all files: `{milled.figure.name}` (left: top view, design cut lines in blue, "
+            "red where no cutter reaches; right: 3D view).",
+            "",
+            *[f"- {f}" for f in milled.findings],
+            *[f"- {f.label}: {f.missed:.0f} mm² not reached" for f in milled.features if f.missed >= 1],
+            "",
+        ]
     if job.notes:
         lines += ["## Notes", *[f"- {t}" for t in job.notes], ""]
     lines += [

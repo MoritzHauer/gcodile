@@ -73,10 +73,10 @@ def test_first_move_lifts_z_before_xy(tmp_path):
     ("G90\nG0 Z5\nG1 X10 F500\n", "G21"),
     (HEADER + "G1 X10 Y10 Z-1 F5000\nG0 Z5\n", "machine limit"),
     (HEADER + "G0 X150 Y10\nG1 Z-1 F500\nG0 Z5\n", "leaves the stock"),
-    (HEADER + "G1 X10 Z-13 F500\nG0 Z5\n", "flute length"),
+    (HEADER + "G1 X10 Z-23 F500\nG0 Z5\n", "flute length"),  # the 4 mm cutter is 22 mm long
 ])
 def test_checker_catches(code, expected):
-    stock = Stock(100, 100, 20) if "flute length" == expected else STOCK
+    stock = Stock(100, 100, 30) if "flute length" == expected else STOCK
     assert any(expected in t for t in levels(code, stock=stock)["ERROR"]), levels(code, stock=stock)
 
 

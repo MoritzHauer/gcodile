@@ -1,4 +1,4 @@
-"""Machine profiles (machines/*.toml) and tool libraries (tools/*.toml).
+"""Machine profiles (machines/*.toml), tool libraries and the material library (tools/*.toml).
 
 A machine file has a general part (title, kind, controller, work area) and one
 section per kind: [mill] or [laser]. The toolchain code stays machine-agnostic;
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +28,11 @@ class MillSpec:
     rapid_feed: float
     max_spoilboard_cut: float
     safe_z: float
+    # run-time estimate only; None = the estimate ignores acceleration
+    rapid_feed_z: float | None = None        # mm/min
+    acceleration: float | None = None        # mm/s^2, X and Y
+    z_acceleration: float | None = None      # mm/s^2
+    junction_deviation: float | None = None  # mm (Grbl $11)
 
 
 @dataclass(frozen=True)
@@ -57,7 +63,28 @@ class Stock:
     size_x: float
     size_y: float
     thickness: float
-    material: str = "wood"  # key into the tool presets
+    material: str = "wood"  # a material from tools/materials.toml, or directly a key into the tool presets
+
+    @property
+    def preset(self) -> str:
+        """Key into the tool presets: a library material names its preset, anything else is one."""
+        m = load_materials().get(self.material)
+        return m.preset if m else self.material
+
+
+@dataclass(frozen=True)
+class Material:
+    """A sheet material the owner has (tools/materials.toml)."""
+    id: str
+    title: str
+    preset: str                         # key into the tool presets
+    thicknesses: tuple[float, ...]      # mm, in stock
+    sheet: tuple[float, float]          # mm, one board as bought
+    verify: str = ""                    # what is assumed, not measured
+    color: str = ""                     # raw colour, for the milled previews
+
+    def in_stock(self, thickness: float) -> bool:
+        return any(abs(t - thickness) < 0.05 for t in self.thicknesses)
 
 
 @dataclass(frozen=True)
@@ -76,6 +103,7 @@ class Tool:
     flutes: int
     flute_length: float
     presets: dict[str, Preset] = field(default_factory=dict)
+    owned: bool = False                 # the owner has this cutter
 
     @property
     def radius(self) -> float:
@@ -109,6 +137,19 @@ def load_machine(name: str) -> Machine:
         raise ValueError(f"{path.name}: kind '{data['kind']}' needs a matching [{data['kind']}] section")
     data["work_area"] = tuple(data.get("work_area", ()))
     return Machine(id=name, mill=mill, laser=laser, **data)
+
+
+@cache
+def load_materials(library: str = "materials") -> dict[str, Material]:
+    path = TOOLS_DIR / f"{library}.toml"
+    if not path.exists():
+        return {}
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    return {mid: Material(id=mid, title=m["title"], preset=m["preset"],
+                          thicknesses=tuple(float(t) for t in m.get("thicknesses", ())),
+                          sheet=tuple(float(v) for v in m["sheet"]), verify=m.get("verify", ""),
+                          color=m.get("color", ""))
+            for mid, m in data.items()}
 
 
 def load_tools(library: str) -> dict[str, Tool]:

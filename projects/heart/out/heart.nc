@@ -1,5 +1,5 @@
 (Job: heart)
-(Material: wood, 99 x 91 x 8 mm)
+(Material: multiplex, 99 x 91 x 8 mm)
 (Tool: flat-4mm-2f, D=4 mm)
 (Switch spindle on BY HAND: 24000 rpm)
 (Zero: X0 Y0 = front-left stock corner, Z0 = stock top)

@@ -1,0 +1,22 @@
+# Material library: the sheet stock the owner has. Builds warn when a project needs a material or a
+# thickness that is not listed here, and the planner nests the parts onto `sheet`-sized boards.
+#
+# Fields: title; preset = key into the tool presets (tools/mill.toml); thicknesses in mm that are in stock;
+# sheet = [width, length] in mm of one board as bought; verify = what is assumed, not measured (shown in the plan);
+# color = raw colour for the milled previews.
+# Measure each board before milling: the nominal thickness is rarely the real one.
+
+[multiplex]
+title = "Multiplex (birch plywood)"
+preset = "wood"
+thicknesses = [3.0, 4.0, 8.0]   # owner's stock
+sheet = [600, 1000]             # the owner's standard board
+color = "#e3cba0"
+
+[mdf]
+title = "MDF"
+preset = "wood"
+thicknesses = [3.0, 4.0, 8.0]   # VERIFY: the owner has MDF pieces but named no thicknesses
+sheet = [600, 1000]             # VERIFY: "pieces", maybe smaller offcuts
+color = "#a8865f"
+verify = "thicknesses and sheet size are assumed: the owner has MDF pieces but has not named their sizes"

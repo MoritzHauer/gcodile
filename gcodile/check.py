@@ -23,12 +23,45 @@ class Finding:
 
 
 def estimate_minutes(prog: Program, machine: Machine) -> float:
+    """Run time in minutes (ESTIMATE). With `acceleration` in the profile it plans the moves like
+    Grbl does: corner speeds from the junction deviation, then trapezoidal speed profiles with
+    full look-ahead. Without it, distance / feed. Spindle spin-up and dwells are not counted."""
     m = machine.mill
-    total = 0.0
-    for s in prog.segments:
-        d = float(np.linalg.norm(np.subtract(s.end, s.start)))
-        total += d / (m.rapid_feed if s.rapid else (s.feed or m.max_feed))
-    return total
+    segs = [s for s in prog.segments if s.start != s.end]
+    if not segs:
+        return 0.0
+    d = np.array([np.subtract(s.end, s.start) for s in segs], dtype=float)
+    length = np.linalg.norm(d, axis=1)
+    u = d / length[:, None]
+    rate_xyz = np.array([m.rapid_feed, m.rapid_feed, m.rapid_feed_z or m.rapid_feed]) / 60.0  # mm/s per axis
+    feed = np.array([m.rapid_feed if s.rapid else (s.feed or m.max_feed) for s in segs]) / 60.0
+    with np.errstate(divide="ignore"):
+        vmax = np.minimum(feed, np.min(rate_xyz / np.abs(u), axis=1))  # rapids: no axis beyond its own rate
+    if not m.acceleration:
+        return float(np.sum(length / vmax)) / 60.0
+    acc_xyz = np.array([m.acceleration, m.acceleration, m.z_acceleration or m.acceleration])
+    with np.errstate(divide="ignore"):
+        acc = np.min(acc_xyz / np.abs(u), axis=1)
+    # highest speed through the corner between segment i-1 and i (Grbl's junction deviation model)
+    v_junction = np.zeros(len(segs) + 1)  # v_junction[i]: speed entering segment i; ends at rest
+    cos_t = -np.sum(u[1:] * u[:-1], axis=1)
+    sin_half = np.sqrt(np.clip(0.5 * (1 - cos_t), 0, 1))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        v2 = np.where(sin_half > 0.999999, np.inf,
+                      np.minimum(acc[1:], acc[:-1]) * (m.junction_deviation or 0.01) * sin_half / (1 - sin_half))
+    v_junction[1:-1] = np.sqrt(np.minimum(v2, np.minimum(vmax[1:], vmax[:-1]) ** 2))
+    v_junction[1:-1][cos_t > 0.999999] = 0.0  # full reversal: stop
+    for i in range(len(segs) - 1, -1, -1):    # backward: able to brake in time
+        v_junction[i] = min(v_junction[i], np.sqrt(v_junction[i + 1] ** 2 + 2 * acc[i] * length[i]))
+    for i in range(len(segs)):                # forward: able to speed up in time
+        v_junction[i + 1] = min(v_junction[i + 1], np.sqrt(v_junction[i] ** 2 + 2 * acc[i] * length[i]))
+    v0, v1 = v_junction[:-1], v_junction[1:]
+    d_acc = (vmax ** 2 - v0 ** 2) / (2 * acc)
+    d_dec = (vmax ** 2 - v1 ** 2) / (2 * acc)
+    cruise = d_acc + d_dec <= length
+    peak = np.where(cruise, vmax, np.sqrt(np.clip((2 * acc * length + v0 ** 2 + v1 ** 2) / 2, 0, None)))
+    t = (peak - v0) / acc + (peak - v1) / acc + np.where(cruise, (length - d_acc - d_dec) / vmax, 0.0)
+    return float(np.sum(t)) / 60.0
 
 
 def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = None,
@@ -135,5 +168,6 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
     if pts[-1][2] < m.safe_z - 1e-6:
         warn(f"program does not end at safe height (Z={pts[-1][2]:.2f})")
 
-    info(f"Estimated run time {estimate_minutes(prog, machine):.1f} min (ignores acceleration)")
+    info(f"Estimated run time {estimate_minutes(prog, machine):.1f} min (ESTIMATE"
+         + (", with acceleration)" if m.acceleration else ", ignores acceleration)"))
     return f

@@ -9,6 +9,7 @@ from gcodile.ops import Profile, Tabs
 from gcodile.shapes import heart
 
 THICKNESS = 8.0  # mm plywood - measure the board, adjust and rebuild if it differs
+MATERIAL = "multiplex"  # tools/materials.toml
 OVERCUT = 0.8    # mm into the spoilboard: slightly too deep beats not cutting through
 MARGIN = 12.0    # mm around the heart (room for the tool and screws)
 
@@ -16,7 +17,7 @@ MARGIN = 12.0    # mm around the heart (room for the tool and screws)
 def job() -> Job:
     shape = heart(width=75.0)
     _, _, w, h = shape.bounds
-    stock = Stock(size_x=round(w + 2 * MARGIN), size_y=round(h + 2 * MARGIN), thickness=THICKNESS)
+    stock = Stock(size_x=round(w + 2 * MARGIN), size_y=round(h + 2 * MARGIN), thickness=THICKNESS, material=MATERIAL)
     shape = affinity.translate(shape, (stock.size_x - w) / 2, (stock.size_y - h) / 2)
 
     return Job(

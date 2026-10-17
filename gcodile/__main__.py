@@ -1,6 +1,6 @@
 """CLI.
 
-  gcodile build projects/heart                              # build a project (a Job or a Stack)
+  gcodile build projects/heart [--sheet 600x1000]           # build a project (a Job or a Stack), plan, viewer
   gcodile check file.nc --machine shapeoko-3-xxl --stock 100x95x6 --tool flat-4mm-2f \\
           [--material wood] [--preview p.png]                     # check any .nc
 """
@@ -14,8 +14,9 @@ from pathlib import Path
 from . import gcode, sim
 from .check import check
 from .config import Stock, load_machine, load_tools, machine_ids
-from .job import build
-from .stack import Stack, build_stack
+from .plan import minutes
+from .project import build_project
+from .stack import Stack
 
 
 def _load_job(project: Path):
@@ -28,8 +29,11 @@ def _load_job(project: Path):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="gcodile")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("build", help="build a project: G-code, checks, preview, setup sheet")
+    b = sub.add_parser("build", help="build a project: G-code, checks, previews, setup sheets, plan, viewer")
     b.add_argument("project", type=Path)
+    b.add_argument("--sheet", help="WxH in mm: nest onto boards of this size (e.g. an offcut) instead of the "
+                                   "material library's")
+    b.add_argument("--no-viewer", action="store_true", help="skip viewer.html")
     sub.add_parser("machines", help="list machine profiles")
     c = sub.add_parser("check", help="check and simulate any .nc file (e.g. from Estlcam)")
     c.add_argument("nc", type=Path)
@@ -48,26 +52,38 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "build":
         project, out = _load_job(a.project), a.project / "out"
-        if isinstance(project, Stack):
-            outputs, derived = build_stack(project, out)
+        board = tuple(float(v) for v in a.sheet.lower().split("x")) if a.sheet else None
+        pb = build_project(project, out, board=board, viewer=not a.no_viewer)
+        if pb.stack:
             print("== stack")
-            for f in derived:
+            for f in pb.stack.derived:
                 print(f"  {f}")
-        else:
-            outputs, derived = build(project, out), []
-        findings = derived + [f for o in outputs for f in o.findings]
-        for o in outputs:
-            print(f"== {o.nc}")
-            for f in o.findings:
+        builds = ([pb.own] if pb.own else [b for _, b, _ in pb.stack.layers]) + [ld.built for ld in pb.plan.loads]
+        for b in builds:
+            for o in b.outputs:
+                print(f"== {o.nc}")
+                for f in o.findings:
+                    print(f"  {f}")
+            for f in b.milled.findings if b.milled else []:
                 print(f"  {f}")
+        p = pb.plan
+        print("== plan")
+        for f in p.findings:
+            print(f"  {f}")
+        print(f"  parts {len(p.parts)}, sheet loads {len(p.loads)}, files {len(p.files)}, tool changes {p.tool_changes}, "
+              f"milling {minutes(p.minutes)} (ESTIMATE)")
+        findings = pb.findings
         print(f"Setup sheet: {out / ('STACK.md' if isinstance(project, Stack) else 'SETUP.md')}")
+        print(f"Plan: {out / 'PLAN.md'}")
+        if pb.viewer:
+            print(f"Viewer: {pb.viewer}")
     else:
         sx, sy, sz = (float(v) for v in a.stock.lower().split("x"))
         stock = Stock(sx, sy, sz, a.material)
         machine = load_machine(a.machine)
         tool = load_tools(machine.mill.tools)[a.tool]
         prog = gcode.parse(a.nc.read_text(encoding="utf-8", errors="replace"))
-        findings = check(prog, machine, stock, tool, tool.presets.get(a.material))
+        findings = check(prog, machine, stock, tool, tool.presets.get(stock.preset))
         for f in findings:
             print(f)
         if a.preview:

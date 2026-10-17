@@ -27,7 +27,9 @@ inputs          design                 process                     handoff      
 AI session  ─┐  gcodile/shapes.py      mill:  gcodile/ops.py       G-code (Grbl post)      gcode.py (reader)
 image       ─┼► shapely geometry  ───► laser: (planned)       ──►  SVG layers / LightBurn  check.py (rules)
 SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)               sim.py (preview)
-                                                                                           report.py (SETUP.md)
+                stack.py (layers)      nest.py (sheets)                                    milled.py (result vs design)
+                                       plan.py (material, jobs,                            report.py (SETUP.md)
+                                       tool changes, time)                                 viewer.py (viewer.html)
 ```
 
 - **Machine profile** = general part (`title`, `kind`, `controller`, `software`, `work_area`, `docs`)
@@ -35,8 +37,11 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
   `[laser]` (source co2/fiber/diode, power, gantry/galvo, handoff format).
 - **Handoff** depends on the machine, not on the design. Grbl mills get G-code. Lasers run by
   LightBurn or EZCAD get vector files with layers, and the vendor software drives the machine.
-- **Tool/material libraries** in `tools/`: `mill.toml` today, later `laser-co2.toml`, `laser-fiber.toml`
+- **Tool/material libraries** in `tools/`: `mill.toml` (cutters, with the ones the owner has marked `owned`),
+  `materials.toml` (sheet materials and thicknesses in stock, board size); later `laser-co2.toml`, `laser-fiber.toml`
   (power and speed per material and thickness).
+- **Plan** (`plan.py`, `nest.py`): a project's parts, grouped by material and thickness, nested onto boards; one job per
+  sheet load; bill of materials, tool changes, run time, warnings for what is not in stock or not owned.
 - **Geometry** is shapely everywhere. A new shape or importer only has to produce polygons.
 - **Operations** have one method, `generate(job) -> Toolpath`. When laser operations arrive,
   mill and laser code split into `gcodile/mill/` and `gcodile/laser/`. Geometry, reports and the CLI stay shared.
@@ -62,7 +67,9 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
 
 ### Phase 1 – First real run and calibration
 - Mill the heart (air cut first). Record the result in `projects/heart/LOG.md`: photos, real run time, issues.
-- Put the mill's `$$` output into its profile (real max rates, acceleration, travel). Measure the real flute lengths.
+- Put the mill's `$$` output into its profile (real max rates, acceleration, junction deviation, travel). The run-time
+  estimate already plans with acceleration, but from ESTIMATE values. Measure the flute lengths of new cutters
+  (the 4 mm end mill: 22 mm).
 - **Done when:** a heart comes out clean and the run-time estimate is within ±30 %.
 
 ### Phase 2 – Inputs and 2.5D
@@ -72,6 +79,12 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
 - Layered projects (`Stack`): one job per sheet, moving layers (`Rotary`, `Linear`) with derived clearances and axle holes,
   stack preview with an exploded view ✅. Magnet layers (pockets for magnets, steel backing) are still open.
 - Checker measures the real depth per pass by simulation ✅
+- Material and tool library with what the owner has (sheets in stock, owned cutters); builds warn about the rest ✅
+- Milled result: the simulated stock after all files, top view and 3D, compared with the design (what the cutter
+  cannot reach) ✅
+- Nesting planner: all parts onto standard boards or an offcut, one job per sheet load ✅
+- Project plan (`PLAN.md`): boards, sheet loads, tool changes, run time per job; `viewer.html` with every step ✅
+- Nesting: also fill the free rest of a sheet with parts of the next project; respect the grain direction
 - Project: heart bowl, outside profile plus pocket
 
 ### Phase 3 – Laser (vector)
@@ -100,7 +113,9 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
 ## Open questions
 - **CO2 laser (OMTech MAX1060):** controller (Ruida?), lens, existing material settings
 - **Fiber laser (Cloudray MP-60):** EZCAD or LightBurn Galvo? Field lens? MOPA?
-- **Mill (Shapeoko 3 XXL):** which cutters exist (ball, V, engraving)? Speed dial scale of the Mafell spindle?
+- **Mill (Shapeoko 3 XXL):** only a 4 mm 2-flute flat end mill is in the workshop so far. Which others come next
+  (2 mm or smaller for fine pockets and lettering, ball, V)? Speed dial scale of the Mafell spindle?
+- **Material:** sizes of the MDF pieces (thicknesses and board size are VERIFY in `tools/materials.toml`).
 
 ## Safety rules (non-negotiable)
 - A file with an **ERROR** on its setup sheet does not run.

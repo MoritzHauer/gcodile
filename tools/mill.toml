@@ -1,50 +1,57 @@
 # Mill tool library, shared by all mill profiles that name it (`[mill] tools = "mill"`).
 # Presets are starting values per material from the FLKA Shapeoko checklist
-# (docs/reference/flka-shapeoko). flute_length is NOT from the checklist:
-# typical value, measure the real cutter.
+# (docs/reference/flka-shapeoko). flute_length is NOT from the checklist: on cutters the
+# owner does not have it is a typical value (ESTIMATE); measure the real cutter.
 #
 # Fields: type = "flat" | "ball" | "vbit"; diameter, flute_length in mm;
+# owned = the owner has this cutter (builds warn when a job needs one that is not owned);
 # preset: rpm, feed (mm/min), plunge (mm/min), stepdown (mm).
-# Material keys: wood, foam, aluminium.
+# Preset keys: wood, foam, aluminium (a material in tools/materials.toml names its preset).
 
 [flat-2mm-2f]
 type = "flat"
 diameter = 2.0
 flutes = 2
-flute_length = 8.0
+flute_length = 8.0     # ESTIMATE
+owned = false
 presets.wood = { rpm = 24000, feed = 500, plunge = 200, stepdown = 2.0 }
 
 [flat-4mm-2f]
 type = "flat"
 diameter = 4.0
 flutes = 2
-flute_length = 12.0
+flute_length = 22.0     # the owner's cutter: 4 mm, 22 mm long, 2 flutes
+owned = true
 presets.wood = { rpm = 24000, feed = 1000, plunge = 300, stepdown = 4.0 }
 
 [flat-6mm-2f]
 type = "flat"
 diameter = 6.0
 flutes = 2
-flute_length = 18.0
+flute_length = 18.0     # ESTIMATE
+owned = false
 presets.wood = { rpm = 24000, feed = 1000, plunge = 300, stepdown = 6.0 }
 
 [flat-8mm-2f]
 type = "flat"
 diameter = 8.0
 flutes = 2
-flute_length = 22.0
+flute_length = 22.0     # ESTIMATE
+owned = false
 presets.wood = { rpm = 20000, feed = 700, plunge = 250, stepdown = 6.0 }
 
 [flat-5mm-3f]
 type = "flat"
 diameter = 5.0
 flutes = 3
-flute_length = 15.0
+flute_length = 15.0     # ESTIMATE
+owned = false
 presets.foam = { rpm = 24000, feed = 2000, plunge = 600, stepdown = 10.0 }
 
 [flat-3mm-1f]
 type = "flat"
 diameter = 3.0
 flutes = 1
-flute_length = 10.0
+flute_length = 10.0     # ESTIMATE
+owned = false
 presets.aluminium = { rpm = 24000, feed = 500, plunge = 100, stepdown = 0.2 }
