@@ -1,6 +1,7 @@
 # Cloudray MP-60 (fiber)
 
-Machine profile: `machines/cloudray-mp60.toml`. **Not yet supported by the pipeline.** Most fields still need checking.
+Machine profile: `machines/cloudray-mp60.toml`. **Not yet supported by the pipeline**: the workflow can write its
+LightBurn-style SVG, but warns, since the software and the work field are unknown. Most fields still need checking.
 
 ## Facts (to be verified)
 - Fiber laser for marking and engraving metals (and some plastics). Galvo head: the beam is steered by mirrors, there is no gantry.

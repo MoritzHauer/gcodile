@@ -18,7 +18,7 @@ Run them from there (`cd laser`). All generated and art files live in the gitign
 | 3D object split into flat plates | OpenSCAD `projection()` → SVG, or the `lasercut` OpenSCAD module |
 | Illustration / logo / art | Hand-written SVG file (`out/art/art_*.svg`), previewed and iterated; or Inkscape by the user |
 | Photo | Raster: grayscale, contrast stretch, 250–320 dpi, dithered by the laser software (Jarvis/Stucki) |
-| Existing bitmap logo → vector | Inkscape *Trace Bitmap* (tell the user; don't try to hand-trace) |
+| Existing bitmap logo → vector | `gcodile workflow` traces it into tone levels and layers, with laser files, checks and a burn preview (`image-workflow` skill); or Inkscape *Trace Bitmap* (tell the user; don't try to hand-trace) |
 
 ## House conventions (LightBurn-style layers by color)
 

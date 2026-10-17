@@ -23,6 +23,7 @@ See [ROADMAP.md](ROADMAP.md) for where this is going.
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/gcodile machines                 # list machine profiles
 .venv/bin/gcodile build projects/heart     # build a project
+.venv/bin/gcodile app projects/waves       # the image workflow in the browser (127.0.0.1)
 .venv/bin/python -m pytest -q
 ```
 
@@ -45,17 +46,44 @@ Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 .venv/bin/gcodile check my.nc --machine shapeoko-3-xxl --stock 100x95x6 --tool flat-4mm-2f --preview preview.png
 ```
 
+## From an image: the workflow app
+
+`gcodile app` opens a local web app (127.0.0.1, nothing leaves the machine) that walks from an image to machine files.
+Every step shows what the tools suggest; you decide, change it, run it again and see the result:
+
+1. **Image and shapes.** The image is traced into tone levels (`gcodile/trace.py`): level k covers everything at least
+   as dark as its threshold, so darker levels lie inside lighter ones. Thresholds, smoothing and size are yours to set.
+2. **Layers.** How many sheets, back to front, and which levels go on which sheet, in a role: `sheet` (cut out),
+   `top` (mill: stays, the rest of the sheet is pocketed, so one sheet shows two levels, like two layers of waves),
+   `pocket`, `engrave`. Click single shapes to move them; details too thin to cut are suggested as engraving.
+   A 3D view of the stack turns and explodes.
+3. **Material** and thickness per layer, from `tools/materials.toml`, with what is in stock.
+4. **Process.** The machine per layer: the laser cuts and engraves (an SVG for LightBurn: red hairline = cut, black
+   fill = engrave), the mill cuts with tabs, pockets and engraves (G-code per cutter). Mill and laser settings.
+5. **Simulate and check.** All files are written and read back: G-code checker and milled result for the mill,
+   laser checker and burn simulation for the laser (`gcodile/laser/`), nesting onto boards, plans, a front and
+   exploded view of the whole stack. Problems are listed per layer and sheet load.
+6. **Machine files.** Sheet loads in order with their files and setup sheets, `PROJECT.md`, and a zip of everything.
+
+The project is a folder (`projects/<name>/`, or `private/<name>/` for personal ones) with a readable `project.json`
+that holds every decision and a history of them. The app is a thin layer over `gcodile/workflow.py`: the same steps run
+from the shell (`gcodile workflow new|trace|suggest|layer|assign|settings|simulate|export|show ...`) and from Python,
+so an AI assistant can plan and continue the same project (skill `image-workflow`), and `gcodile build` builds it like
+any other project. Example: [projects/waves](projects/waves/project.json), sun and two layers of waves; the waves share
+one 8 mm mill sheet with two levels, the back and the sun layer are laser cut.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports |
+| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow.py`) and its web app (`app.py`, `app.html`) |
+| `gcodile/laser/` | Laser: hand-off SVG for LightBurn and its reader, checker, burn simulation, laser jobs and nesting |
 | `machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
 | `tools/` | `mill.toml`: cutters (feeds, speeds, which ones the owner has); `materials.toml`: sheet materials and thicknesses in stock, board size |
-| `projects/<name>/` | One project = `job.py`; `out/` is generated locally and gitignored (only the heart example is committed) |
+| `projects/<name>/` | One project = `job.py`, or `project.json` for a workflow project; `out/` is generated locally and gitignored (only the heart example is committed) |
 | `private/<name>/` | Personal projects (gifts, names, dates), built the same way; the whole folder is gitignored |
 | `laser/` | Standalone laser tools imported from the Workshop folder: checker, burn simulator, web UI, generators; their output goes to the gitignored `laser/out/` ([laser/README.md](laser/README.md)) |
-| `.claude/skills/` | Claude skills `mill-project-create` (idea to checked G-code), `laser-svg-create` and `laser-svg-review` |
+| `.claude/skills/` | Claude skills `image-workflow` (image to laser and mill files), `mill-project-create` (idea to checked G-code), `laser-svg-create` and `laser-svg-review` |
 | `docs/machines/` | Operating notes and troubleshooting per machine |
 | `docs/reference/` | Original third-party material (course slides, checklists) |
 
@@ -64,7 +92,7 @@ Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 | Kind | Status | Output |
 |---|---|---|
 | Mill (Grbl) | ✅ profile cuts with tabs, pockets with islands, text, layered stacks with moving layers, checks, simulation of the milled result, nesting, project plan, viewer | G-code |
-| Laser (LightBurn / galvo) | 🛠 planned in `gcodile`; standalone tools in `laser/` | SVG with layers, LightBurn files |
+| Laser (LightBurn / galvo) | 🛠 workflow layers: cut and fill engrave, checks, burn simulation, nesting (`gcodile/laser/`); no laser material library yet; standalone tools in `laser/` | SVG with colour layers for LightBurn |
 
 Current profiles: `gcodile machines`.
 
@@ -101,3 +129,4 @@ Every build also answers the workshop questions before the mill runs:
 ## Projects
 
 - [heart](projects/heart/out/SETUP.md): 75 mm heart cut out of 8 mm plywood, 4 mm end mill
+- [waves](projects/waves/project.json): workflow project from an image, 240 x 160 mm, laser and mill layers

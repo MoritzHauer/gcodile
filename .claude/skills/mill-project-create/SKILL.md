@@ -8,6 +8,11 @@ description: Take a mill project from idea to checked G-code with gcodile - goal
 The road has eight stops. Do them in order; each one ends with something written down or looked at.
 Commands run from the repo root with `.venv/bin/...`.
 
+Starting from an image (a picture to turn into layers, some on the laser, some on the mill)? Use the
+`image-workflow` skill: `gcodile workflow` and the browser app (`gcodile app`) do the tracing, layers, material,
+process, simulation and files, on a `project.json` the owner can open too. This skill is for projects written
+as `job.py`.
+
 ## 1. Where the project lives
 
 - Normal projects: `projects/<name>/job.py`. Their `out/` is generated and gitignored.

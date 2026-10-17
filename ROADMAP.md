@@ -25,11 +25,15 @@ the toolchain has checked and previewed before anyone presses start.
 inputs          design                 process                     handoff                 verify
 ─────────       ──────────────         ──────────────────          ─────────────────       ─────────────────
 AI session  ─┐  gcodile/shapes.py      mill:  gcodile/ops.py       G-code (Grbl post)      gcode.py (reader)
-image       ─┼► shapely geometry  ───► laser: (planned)       ──►  SVG layers / LightBurn  check.py (rules)
-SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)               sim.py (preview)
-                stack.py (layers)      nest.py (sheets)                                    milled.py (result vs design)
-                                       plan.py (material, jobs,                            report.py (SETUP.md)
-                                       tool changes, time)                                 viewer.py (viewer.html)
+image       ─┼► trace.py (levels)  ──► laser: gcodile/laser/  ──►  SVG layers for          check.py (rules)
+SVG / DXF   ─┘  shapely geometry       toolpath.py (moves)         LightBurn (laser/svg)   sim.py (preview)
+                height maps (planned)  nest.py (sheets)                                    milled.py (result vs design)
+                stack.py (layers)      plan.py (material, jobs,                            laser/check.py, laser/burn.py
+                                       tool changes, time)                                 report.py (SETUP.md)
+                                                                                           viewer.py (viewer.html)
+
+workflow.py: image -> shapes -> layers -> material -> process -> simulate -> files, one function per step,
+             shared by the web app (app.py, `gcodile app`), the CLI (`gcodile workflow`) and Python (an AI session)
 ```
 
 - **Machine profile** = general part (`title`, `kind`, `controller`, `software`, `work_area`, `docs`)
@@ -73,7 +77,8 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
 - **Done when:** a heart comes out clean and the run-time estimate is within ±30 %.
 
 ### Phase 2 – Inputs and 2.5D
-- SVG/DXF import, image vectorization
+- SVG/DXF import
+- Image vectorization: tone levels traced into shapes (`gcodile/trace.py`) ✅
 - Text as paths (`shapes.text`) ✅
 - Mill operations: `Pocket` (with islands) ✅, inside `Profile` ✅, `Drill`
 - Layered projects (`Stack`): one job per sheet, moving layers (`Rotary`, `Linear`) with derived clearances and axle holes,
@@ -89,8 +94,10 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
 
 ### Phase 3 – Laser (vector)
 - Starting material: the standalone tools in `laser/`, imported from the Workshop folder (SVG checker, burn simulator,
-  web UI, layered shadow-box generators). They are not part of `gcodile` yet; reuse or port them into `gcodile/laser/`.
-- Laser operations: cut, score, fill engrave. Output: SVG with colour-coded layers for LightBurn.
+  web UI, layered shadow-box generators). The checker's cut and engrave rules and the burn model are ported into
+  `gcodile/laser/` (with tests, laser/ unchanged) ✅; the shadow-box generators are not.
+- Laser operations: cut and fill engrave, SVG with colour-coded layers for LightBurn, read back and checked, burn
+  preview, nesting onto sheets ✅ (from the workflow). Score lines and `.lbrn2` files are open.
 - Laser material library (`tools/laser-co2.toml`), seeded from a **material test grid** project (power × speed). That's the classic first laser job.
 - Laser checks: fits the work area, closed paths for cuts, minimum feature size vs. kerf. Preview of what gets cut and what gets engraved.
 - First targets: CO2 laser via LightBurn; then the fiber laser once its software is clear.
@@ -107,6 +114,9 @@ SVG / DXF   ─┘  height maps (planned)  toolpath.py (moves)         (planned)
 - Image → depth map → relief; STL → height map. Run-time estimates and splitting jobs that take hours.
 
 ### Phase 7 – AI session workflow
+- The workflow app (`gcodile app`): image → shapes → layers → material → process → simulation → machine files, each step
+  suggested and decided by the owner, the decisions in a readable `project.json` that an AI session continues with
+  `gcodile workflow` or Python (skill `image-workflow`) ✅
 - A project template or Claude skill: one sentence in ("owl coaster, 90 mm, lime wood, CO2 laser"), a finished project out
 - CI renders previews for every project on every push
 

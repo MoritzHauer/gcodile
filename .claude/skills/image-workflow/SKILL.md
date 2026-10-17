@@ -1,0 +1,59 @@
+---
+name: image-workflow
+description: Turn an image into layered laser and mill parts with the gcodile workflow - trace shapes, decide layers, material, process, simulate and check, export machine files - with `gcodile workflow` or Python, on the same project.json the owner edits in the browser (`gcodile app`). Use when asked to make something from an image or picture, or to continue, check or explain a workflow project.
+---
+
+# From an image to machine files
+
+The owner can do every step in the browser app; you do the same steps with the CLI or Python. Both call the
+functions in `gcodile/workflow.py` and change the same `project.json`, so you can continue what the owner
+started and the other way round. Your work is the planning, running the tools and checking that the result
+fits. Commands run from the repo root with `.venv/bin/...`.
+
+## The project
+
+- `projects/<name>/` for shareable work, `private/<name>/` for anything personal (gifts, names, family photos):
+  nothing from `private/` goes into commits, PRs, issues or chat summaries.
+- `project.json` holds every decision: image, trace settings, layers (back to front) with their levels per role,
+  material, thickness, machine and depths, single shape moves (`shapes`, with `why` when the tool suggested
+  them), mill and laser settings, and a `history` of who changed what (`by`: app, cli, python or your name).
+  Read it, or print it as text: `gcodile workflow show <project>`.
+- `out/` is generated. Never edit it.
+- The owner sees your changes in the app (they show up in its Decisions list). Say what you changed and why.
+
+## The six steps
+
+```bash
+G=.venv/bin/gcodile
+$G workflow new private/sea --image photo.jpg --width 240     # 1: copies the image, traces it, suggests layers
+$G workflow trace private/sea --levels 4 --blur 0.8           # 1: other tone levels or smoothing (--thresholds 0.2,0.45,0.7)
+$G workflow suggest private/sea layers --count 3              # 2: fewer layers: the front levels share a two-level sheet
+$G workflow assign private/sea 3,4,5 back --role engrave      # 2: single shapes onto a layer in a role ("none" = leave out)
+$G workflow layer private/sea 2 --sheet 2 --top 3             # 2: which levels a layer takes, per role
+$G workflow layer private/sea 1 --material multiplex --thickness 4      # 3
+$G workflow layer private/sea 2 --machine shapeoko-3-xxl --pocket-depth 3   # 4
+$G workflow settings private/sea --laser power=0.4            # 4: burn preview; --mill feed=... (never above the library)
+$G workflow simulate private/sea                              # 5: build, check, simulate; exit 1 on errors
+$G workflow export private/sea                                # 6: the files and a zip
+```
+
+Python: `from gcodile import workflow as wf; p = wf.load("private/sea"); wf.assign(p, [3, 4, 5], "back", "engrave")`,
+the same names as in the app's API (`gcodile/app.py`: `OPS`).
+
+- **Shapes** are tone levels: level k covers everything at least as dark as threshold k, so level k+1 lies inside
+  level k. Shape 0 is the board (backing). Look at `out/trace.png` (image and shapes with ids) before deciding.
+- **Roles**: `sheet` = the layer's material, cut out; `top` = mill only, stays at full height while the rest of the
+  sheet is pocketed (two picture levels on one sheet); `pocket` = mill only; `engrave` = laser fill engrave, or a
+  shallow mill pocket. Details narrower than 3 mm or smaller than 1 cm² are suggested as engraving on the layer
+  behind them.
+- **Machines** decide the process: lasers get a LightBurn SVG (red hairline cut, black fill engrave), mills get
+  G-code per cutter. Material comes from `tools/materials.toml`; a thickness not in stock is a warning.
+
+## Check before saying done
+
+1. `gcodile workflow show` lists ERROR and WARNING per layer before anything is built: fix the errors.
+2. `simulate`: no ERROR. Read `out/PROJECT.md`, then look at every picture with the Read tool:
+   `out/<name>_stack.png` (front and exploded: is it the picture the owner wants?), each mill layer's
+   `*_milled.png` (red = the cutter cannot reach it), each laser layer's `*_burn.png`, the sheet loads.
+   For a mill machine there is also `out/<machine>/viewer.html` with everything.
+3. Every new file runs as an air cut (mill) or frame (laser) first. The machine stays with the human.

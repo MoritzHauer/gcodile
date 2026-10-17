@@ -1,0 +1,195 @@
+"""Image tracing and the workflow operation layer: state, suggestions, decisions, checks, build. Synthetic image."""
+import json
+import zipfile
+
+import numpy as np
+import pytest
+import shapely
+from PIL import Image, ImageDraw
+from shapely.geometry import Point, box
+from shapely.ops import unary_union
+
+from gcodile import Stock, gcode, sim
+from gcodile import workflow as wf
+from gcodile.config import load_tools
+from gcodile.laser import read_svg
+from gcodile.trace import trace_image
+
+PX = 0.5  # mm per pixel of the test picture at 150 mm wide
+
+
+def picture(path, speck=False):
+    """300 x 200 px: a mid-grey band at the bottom with a dark block in it, a light disc, a thin dark stroke.
+    At 150 mm wide: band 150 x 40 mm, block 110 x 25 mm, disc r 15 mm at (115, 75), stroke 1.5 x 20 mm."""
+    img = Image.new("RGB", (300, 200), "white")
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 120, 299, 199), fill=(110, 110, 110))
+    d.rectangle((40, 150, 259, 199), fill=(20, 20, 20))
+    d.ellipse((200, 20, 259, 79), fill=(190, 190, 190))
+    d.rectangle((40, 39, 79, 41), fill=(0, 0, 0))
+    if speck:
+        d.point((150, 60), fill=(0, 0, 0))
+    img.save(path)
+    return path
+
+
+def test_trace_finds_the_tone_levels(tmp_path):
+    t = trace_image(picture(tmp_path / "p.png"), width=150, levels=3, blur=0.3)
+    assert (t.width, t.height) == (150, 100) and len(t.thresholds) == 3
+    tones = [0.0, 0.25, 0.57, 0.92]  # darkness of white, disc, band, block
+    assert all(a < th < b for a, th, b in zip(tones, t.thresholds, tones[1:])), t.thresholds
+    by = {lv: [s for s in t.shapes if s.level == lv] for lv in range(4)}
+    assert [s.id for s in by[0]] == [0] and by[0][0].area == pytest.approx(150 * 100, rel=0.002)  # the board
+    disc = min(by[1], key=lambda s: Point(115, 75).distance(s.geom))
+    assert disc.area == pytest.approx(np.pi * 15 ** 2, rel=0.03)
+    band = max(by[2], key=lambda s: s.area)
+    assert band.area == pytest.approx(150 * 40, rel=0.02)
+    block = max(by[3], key=lambda s: s.area)
+    assert block.area == pytest.approx(110 * 25, rel=0.03)
+    assert block.geom.bounds == pytest.approx((20, 0, 130, 25), abs=0.6)
+    for lv in (2, 3):  # every level lies inside the one below it
+        below = unary_union([s.geom for s in by[lv - 1]]).buffer(0.5)
+        assert all(below.contains(s.geom) for s in by[lv])
+    assert len({s.id for s in t.shapes}) == len(t.shapes)
+
+
+def test_trace_options(tmp_path):
+    img = picture(tmp_path / "p.png", speck=True)
+    plain = trace_image(img, width=150, levels=3, min_area=4.0)
+    assert not any(Point(75, 70).distance(s.geom) < 1 for s in plain.shapes if s.level)  # the speck is dropped
+    inv = trace_image(img, width=150, levels=1, board=False, thresholds=[0.5])
+    assert all(s.level == 1 for s in inv.shapes) and 0 not in {s.id for s in inv.shapes}
+    light = trace_image(img, width=150, levels=1, board=False, thresholds=[0.5], invert=True)
+    assert sum(s.area for s in light.shapes) == pytest.approx(150 * 100 - sum(s.area for s in inv.shapes), rel=0.02)
+
+
+@pytest.fixture
+def project(tmp_path):
+    return wf.create(tmp_path / "pic", image=picture(tmp_path / "in.png"), width=150)
+
+
+def test_new_project_suggests_layers_materials_and_machines(project):
+    p = wf.load(project.folder)  # what was saved reads back the same
+    assert p == project and p.image == "image.png" and (p.folder / "image.png").exists()
+    assert [l.name for l in p.layers] == ["back", "level 1", "level 2", "level 3"]
+    wf.suggest(p, "layers", count=3)
+    back, l1, l23 = p.layers
+    assert l23.name == "levels 2-3" and l23.levels == {"sheet": [2], "top": [3]}
+    assert (l23.thickness, wf.load_machine(l23.machine).kind, l23.pocket_depth) == (8.0, "mill", 3.0)
+    assert [(l.thickness, wf.load_machine(l.machine).kind) for l in (back, l1)] == [(3.0, "laser"), (3.0, "laser")]
+    t = wf.get_trace(p)
+    stroke = [s for s in t.shapes if s.level and box(19, 78, 41, 82).contains(s.geom)]
+    first = min(stroke, key=lambda s: s.level)
+    assert (p.shapes[str(first.id)]["layer"], p.shapes[str(first.id)]["role"]) == ("back", "engrave")  # a detail
+    assert all(p.shapes[str(s.id)]["layer"] is None for s in stroke if s is not first)
+    layers = wf.resolve(p)
+    assert first.id in layers[0].ids["engrave"] and not any(first.id in r.ids["sheet"] for r in layers)
+    assert '"levels": {"sheet": [2], "top": [3]}' in (p.folder / "project.json").read_text()  # readable state
+
+
+def test_decisions_override_the_suggestion(project):
+    p = project
+    wf.suggest(p, "layers", count=3)
+    t = wf.get_trace(p)
+    disc = next(s for s in t.shapes if s.level == 1 and Point(115, 75).within(s.geom))
+    wf.assign(p, [disc.id], "back", "engrave")
+    layers = wf.resolve(p)
+    assert disc.id in layers[0].ids["engrave"] and disc.id not in layers[1].ids["sheet"]
+    wf.set_layer(p, "back", name="board")
+    assert p.shapes[str(disc.id)]["layer"] == "board"  # a moved shape follows the renamed layer
+    wf.reset_shapes(p, [disc.id])
+    assert disc.id in wf.resolve(p)[1].ids["sheet"]
+    # other thresholds, same number of levels: the layers stay, the shape moves start over
+    wf.assign(p, [disc.id], None)
+    wf.trace(p, thresholds=[0.2, 0.45, 0.8])
+    assert [l.name for l in p.layers] == ["board", "level 1", "levels 2-3"] and str(disc.id) not in p.shapes
+    wf.trace(p, levels=2)  # another number of levels: new layers
+    assert len(p.layers) == 3 and p.trace.thresholds is None
+    assert p.history[-1]["step"] == "trace" and p.history[0]["step"] == "new"
+    with pytest.raises(wf.WorkflowError, match="unknown role"):
+        wf.assign(p, [1], 0, "paint")
+    with pytest.raises(wf.WorkflowError, match="unknown keys"):
+        wf.set_layer(p, 0, colour="#fff")
+    data = json.loads((p.folder / "project.json").read_text())
+    data["layers"][0]["thikness"] = 3
+    (p.folder / "project.json").write_text(json.dumps(data))
+    with pytest.raises(wf.WorkflowError, match="thikness"):
+        wf.load(p.folder)
+
+
+def test_quick_checks_show_problems_before_building(project):
+    p = project
+    wf.suggest(p, "layers", count=3)
+    wf.set_layer(p, 2, pocket_depth=7.5)
+    wf.set_layer(p, 1, levels={"sheet": [1], "top": [2]})            # a top level on the laser
+    wf.set_settings(p, mill={"feed": 1500})
+    wf.set_layer(p, 0, thickness=5)
+    general, per = wf.check(p)
+    text = lambda i, lv: " | ".join(f.text for f in per[i] if f.level == lv)
+    assert "leaves less than 1 mm" in text(2, "ERROR")
+    assert "above the library" in text(2, "WARNING")
+    assert "need a mill" in text(1, "WARNING")
+    assert "not in stock" in text(0, "WARNING")
+    wf.set_layer(p, 0, machine="cloudray-mp60")   # work area unknown: nothing to compare with
+    wf.set_layer(p, 1, machine="")
+    assert "no machine chosen" in " | ".join(f.text for f in wf.check(p)[1][1])
+
+
+def test_build_makes_checked_files_and_the_two_level_sheet(project):
+    p = project
+    wf.suggest(p, "layers", count=3)
+    r = wf.simulate(p)["report"]
+    assert r["errors"] == 0, r
+    assert {m["kind"] for m in r["machines"]} == {"laser", "mill"}
+    out = p.folder / "out"
+    for f in ("PROJECT.md", "pic_stack.png", "pic.svg", "report.json"):
+        assert (out / f).exists(), f
+    mill = next(m for m in r["machines"] if m["kind"] == "mill")
+    assert (p.folder / mill["viewer"]).exists() and (p.folder / mill["plan"]).exists()
+
+    # the two-level sheet, proven on the simulated G-code: the top level stays, the rest is pocketed 3 mm deep
+    row = r["layers"][2]
+    [nc] = [f for f in row["files"] if f.endswith(".nc")]
+    sx, sy, t = row["stock"]
+    layers = wf.resolve(p)
+    made = wf.make(p, layers[2], wf.get_trace(p))
+    minx, miny, maxx, maxy = made.sheet.bounds
+    dx, dy = (sx - (maxx - minx)) / 2 - minx, (sy - (maxy - miny)) / 2 - miny
+    tool = load_tools("mill")[p.mill.cut_tool]
+    h, (x0, _, y0, _) = sim.simulate(gcode.parse((p.folder / nc).read_text()), Stock(sx, sy, t), tool)
+    x, y = np.meshgrid(x0 + np.arange(h.shape[1]) * 0.2 - dx, y0 + np.arange(h.shape[0]) * 0.2 - dy)
+    top = layers[2].geom["top"].intersection(made.sheet)
+    assert np.all(h[shapely.contains_xy(top.buffer(-0.5), x, y)] == 0)
+    floor = h[shapely.contains_xy(made.pocket.buffer(-2.5), x, y)]
+    assert floor.size > 1000 and np.allclose(floor, -3.0, atol=1e-6)
+    assert np.mean(h[shapely.contains_xy(made.sheet.buffer(3).difference(made.sheet.buffer(0.5)), x, y)] < -t) > 0.85
+
+    # the laser files read back as the layers' sheets and engraving
+    back = r["layers"][0]
+    svg = read_svg(p.folder / next(f for f in back["files"] if f.endswith(".svg")))
+    assert svg.engrave().area == pytest.approx(made_area(p, 0, "engrave"), rel=0.02)
+    assert svg.parts().area == pytest.approx(150 * 100, rel=0.002)
+
+    files = wf.export(p)
+    assert not wf.last_report(p)["stale"]
+    names = zipfile.ZipFile(p.folder / files["zip"]).namelist()
+    assert any(n.endswith(".nc") for n in names) and any(n.endswith("SETUP.md") for n in names)
+    assert "PROJECT.md" in names and "trace.png" not in names
+    wf.set_layer(p, 0, color="#123456")
+    assert wf.last_report(p)["stale"]
+
+
+def made_area(p, i, what):
+    layers = wf.resolve(p)
+    return getattr(wf.make(p, layers[i], wf.get_trace(p)), what).area
+
+
+def test_view_is_json_for_the_app(project):
+    v = wf.view(project)
+    text = json.dumps(v)
+    assert v["trace"]["levels"] == 3 and len(v["shapes"]) >= 5 and v["shapes"][0]["d"].startswith("M")
+    assert v["layers"][0]["sheet"] and v["suggestions"]["trace"]["thresholds"] == v["trace"]["thresholds"]
+    assert {m["kind"] for m in v["library"]["machines"]} == {"mill", "laser"}
+    assert v["report"] is None and len(text) < 2_000_000
+    assert v["suggestions"]["layers"]["count"] == 4 and v["suggestions"]["materials"][0]["thickness"] == 3.0
+    assert "Project pic" in wf.summary(project)

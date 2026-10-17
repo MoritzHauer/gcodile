@@ -3,7 +3,9 @@
 Generators, checks and a burn simulator for a CNC laser (LightBurn-style: **red hairline = cut**, black = engrave, all units mm).
 
 > Scripts imported from the owner's Workshop folder (`Workshop/Laser/`). They are standalone, not part of the
-> `gcodile` package. Run every command below from this `laser/` folder.
+> `gcodile` package. Run every command below from this `laser/` folder. The burn model and the checker's cut and engrave
+> rules are also ported into the package (`gcodile/laser/`, used by the workflow app `gcodile app`); these scripts stay
+> as they are, for SVGs and images from anywhere.
 > The Claude skills are at the repo root: `.claude/skills/laser-svg-create`, `.claude/skills/laser-svg-review`.
 
 ## Files are not tracked: `out/`

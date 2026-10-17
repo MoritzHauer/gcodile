@@ -1,0 +1,89 @@
+{
+  "name": "waves",
+  "image": "image.png",
+  "trace": {
+    "width": 240.0,
+    "levels": 3,
+    "thresholds": null,
+    "invert": false,
+    "blur": 0.5,
+    "simplify": 0.2,
+    "min_area": 4.0,
+    "board": true
+  },
+  "layers": [
+    {
+      "name": "back",
+      "levels": {"sheet": [0]},
+      "color": "#f2ecdf",
+      "material": "multiplex",
+      "thickness": 3.0,
+      "machine": "omtech-max1060",
+      "pocket_depth": 1.0,
+      "engrave_depth": 0.5,
+      "tool": ""
+    },
+    {
+      "name": "level 1",
+      "levels": {"sheet": [1]},
+      "color": "#e6b35d",
+      "material": "multiplex",
+      "thickness": 3.0,
+      "machine": "omtech-max1060",
+      "pocket_depth": 1.0,
+      "engrave_depth": 0.5,
+      "tool": ""
+    },
+    {
+      "name": "levels 2-3",
+      "levels": {"sheet": [2], "top": [3]},
+      "color": "#4f7fa3",
+      "material": "multiplex",
+      "thickness": 8.0,
+      "machine": "shapeoko-3-xxl",
+      "pocket_depth": 3.0,
+      "engrave_depth": 0.5,
+      "tool": ""
+    }
+  ],
+  "shapes": {
+    "3": {"layer": "back", "role": "engrave", "why": "detail, too thin or small to cut out"},
+    "4": {"layer": "back", "role": "engrave", "why": "detail, too thin or small to cut out"},
+    "5": {"layer": "back", "role": "engrave", "why": "detail, too thin or small to cut out"},
+    "7": {"layer": null, "role": "sheet", "why": "detail, engraved with the one below"},
+    "8": {"layer": null, "role": "sheet", "why": "detail, engraved with the one below"},
+    "9": {"layer": null, "role": "sheet", "why": "detail, engraved with the one below"},
+    "11": {"layer": null, "role": "sheet", "why": "detail, engraved with the one below"},
+    "12": {"layer": null, "role": "sheet", "why": "detail, engraved with the one below"},
+    "13": {"layer": null, "role": "sheet", "why": "detail, engraved with the one below"}
+  },
+  "shapes_trace": "1951690b5c8a",
+  "mill": {
+    "cut_tool": "flat-4mm-2f",
+    "stepdown": 2.5,
+    "feed": 800.0,
+    "plunge": 300.0,
+    "overcut": 0.8,
+    "margin": 15.0,
+    "round": true
+  },
+  "laser": {
+    "mode": "threshold",
+    "beam": 0.1,
+    "dpi": 254.0,
+    "power": 0.5,
+    "burn": 2.5,
+    "min_gap": 1.0,
+    "margin": 5.0
+  },
+  "history": [
+    {"at": "2026-10-17T16:44:50", "by": "cli", "step": "new", "change": "project 'waves'"},
+    {"at": "2026-10-17T16:44:50", "by": "cli", "step": "image", "change": "image image.png"},
+    {
+      "at": "2026-10-17T16:44:52",
+      "by": "cli",
+      "step": "suggest",
+      "change": "layers: 3 layers: back, level 1, levels 2-3"
+    }
+  ]
+}

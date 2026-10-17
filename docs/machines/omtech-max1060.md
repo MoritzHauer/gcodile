@@ -1,6 +1,7 @@
 # OMTech MAX1060 (100 W CO2)
 
-Machine profile: `machines/omtech-max1060.toml`. **Not yet supported by the pipeline** (ROADMAP phase 3).
+Machine profile: `machines/omtech-max1060.toml`. Supported by the workflow (`gcodile app`, `gcodile/laser/`): cut and fill
+engrave as an SVG for LightBurn, checked and burn-simulated. No laser material library yet (ROADMAP phase 3).
 
 ## Facts
 - 100 W CO2 laser, work area 1000 × 600 mm, autofocus, dust collection

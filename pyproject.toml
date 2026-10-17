@@ -3,7 +3,7 @@ name = "gcodile"
 version = "0.1.0"
 description = "Code-first toolchain for DIY CNC milling and laser projects"
 requires-python = ">=3.11"
-dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8"]
+dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8", "pillow>=10.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
@@ -16,7 +16,10 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["gcodile"]
+packages = ["gcodile", "gcodile.laser"]
+
+[tool.setuptools.package-data]
+gcodile = ["app.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

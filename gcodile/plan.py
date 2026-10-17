@@ -110,7 +110,8 @@ class Plan:
 
 def machine_blank(board: tuple[float, float], machine: Machine) -> tuple[float, float]:
     """The largest piece of the board the machine can clamp and reach, in either orientation."""
-    limits = [lim[:2] for lim in (machine.work_area, machine.mill.clamp_area) if len(lim) >= 2]
+    clamp = machine.mill.clamp_area if machine.mill else ()
+    limits = [lim[:2] for lim in (machine.work_area, clamp) if len(lim) >= 2]
     best = None
     for w, h in (board, board[::-1]):
         for lx, ly in limits:
