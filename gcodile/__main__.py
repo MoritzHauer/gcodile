@@ -47,7 +47,7 @@ def _workflow_parser(sub) -> None:
     w = sub.add_parser("workflow", help="the image-to-machine-files workflow, step by step (same as `gcodile app`)",
                        description="Each step changes the project's project.json and prints the project. "
                                    "Steps: new, image, trace, suggest, layer, add-layer, remove-layer, move-layer, assign, "
-                                   "reset, settings, simulate, export, show.")
+                                   "reset, export-layer, import-layer, revert-layer, settings, simulate, export, show.")
     ws = w.add_subparsers(dest="step", required=True)
     proj = lambda p: p.add_argument("project", type=Path, help="project folder, e.g. projects/waves or private/gift")
     p = ws.add_parser("new", help="start a project folder (projects/<name> or private/<name>)")
@@ -86,6 +86,8 @@ def _workflow_parser(sub) -> None:
     p.add_argument("--pocket-depth", type=float)
     p.add_argument("--engrave-depth", type=float)
     p.add_argument("--tool", help="mill: cutter for pockets and engraving ('' = the cut tool)")
+    p.add_argument("--offset", metavar="DX,DY", help="move the layer within the picture's frame, mm right and up, "
+                                                    "e.g. 0,5 (0,0 = where its shapes are)")
     p = ws.add_parser("add-layer", help="2: a new empty layer in front")
     proj(p)
     p.add_argument("--name")
@@ -104,6 +106,17 @@ def _workflow_parser(sub) -> None:
     p = ws.add_parser("reset", help="2: shapes follow their level again (all without ids)")
     proj(p)
     p.add_argument("shapes", nargs="?")
+    p = ws.add_parser("export-layer", help="2: write a layer as SVG (mm) to redraw it in Inkscape")
+    proj(p)
+    p.add_argument("layer")
+    p.add_argument("-o", "--output", type=Path, help="file (default out/layers/<layer>.svg)")
+    p = ws.add_parser("import-layer", help="2: a redrawn layer from an SVG replaces its shapes")
+    proj(p)
+    p.add_argument("layer")
+    p.add_argument("svg", type=Path)
+    p = ws.add_parser("revert-layer", help="2: the layer takes its shapes again")
+    proj(p)
+    p.add_argument("layer")
     p = ws.add_parser("settings", help="4: mill and laser settings, e.g. --mill feed=700 --laser power=0.4")
     proj(p)
     p.add_argument("--mill", nargs="*", default=[], metavar="KEY=VALUE")
@@ -205,13 +218,22 @@ def _workflow(a) -> int:
         r = wf.suggest(p, a.what, count=a.count, by=by)
     elif a.step == "layer":
         changes = {k: getattr(a, k) for k in ("name", "color", "material", "thickness", "machine", "pocket_depth",
-                                              "engrave_depth", "tool") if getattr(a, k) is not None}
+                                              "engrave_depth", "tool", "offset") if getattr(a, k) is not None}
         given = {r: getattr(a, r) for r in wf.ROLES if getattr(a, r) is not None}
         if given:
             levels = dict(p.layer(a.layer).levels)
             levels.update({r: _ids(v) for r, v in given.items()})
             changes["levels"] = levels
         r = wf.set_layer(p, a.layer, by=by, **changes)
+    elif a.step == "export-layer":
+        path = wf.export_layer(p, a.layer, a.output)
+        print(f"{p.layer(a.layer).name}: {path}  (edit it in Inkscape, keep the page, then `gcodile workflow "
+              f"import-layer {a.project} {a.layer} <file>`)")
+        return 0
+    elif a.step == "import-layer":
+        r = wf.import_layer(p, a.layer, a.svg, by=by)
+    elif a.step == "revert-layer":
+        r = wf.revert_layer(p, a.layer, by=by)
     elif a.step == "add-layer":
         r = wf.add_layer(p, a.name, by=by)
     elif a.step == "remove-layer":

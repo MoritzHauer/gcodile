@@ -57,7 +57,11 @@ Every step shows what the tools suggest; you decide, change it, run it again and
 2. **Layers.** How many sheets, back to front, and which levels go on which sheet, in a role: `sheet` (cut out),
    `top` (mill: stays, the rest of the sheet is pocketed, so one sheet shows two levels, like two layers of waves),
    `pocket`, `engrave`. Click single shapes to move them; details too thin to cut are suggested as engraving.
-   A 3D view of the stack turns and explodes.
+   A layer can be **moved** up, down or sideways inside the picture's frame. What leaves the frame is cut off. A band
+   that touched the frame's edge keeps reaching it; anything else leaves the uncovered strip empty. A layer can be
+   **redrawn**: download it as an SVG in mm (red = sheet, blue = top level, green = pocket, black = engrave), edit it
+   in Inkscape and load it back. The drawing (`overrides/` next to `project.json`) then replaces the layer's shapes,
+   until you go back to the shapes. A 3D view of the stack turns and explodes.
 3. **Material** and thickness per layer, from `tools/materials.toml`, with what is in stock.
 4. **Process.** The machine per layer: the laser cuts and engraves (an SVG for LightBurn: red hairline = cut, black
    fill = engrave), the mill cuts with tabs, pockets and engraves (G-code per cutter). Mill and laser settings.

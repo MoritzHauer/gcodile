@@ -11,8 +11,9 @@ so everything it can do, an agent can do with the same functions or the CLI.
   POST /api/new      {"folder": "projects/<name>", "width": 200}             a new image project
   POST /api/image?project=...&name=photo.jpg   (body: the image file)       image project, step 1
   POST /api/run      {"project": "...", "op": "<operation>", "args": {...}}  one operation (OPS, CODE_OPS)
-  GET  /api/object?project=...&name=<object>                                a code project's object as SVG
-  POST /api/object?project=...&name=<object>&file=edited.svg  (body: SVG)   load a redrawn object
+  GET  /api/object?project=...&name=<object>                                an object (code project) or a layer
+                                                                            (image project: index or name) as SVG
+  POST /api/object?project=...&name=<object>&file=edited.svg  (body: SVG)   load it redrawn
   GET  /files/<projects|private>/<name>/<path>  a file of the project (image, previews, machine files)
 
 Local use only: it binds to 127.0.0.1, serves nothing outside the project folders, and runs one operation
@@ -40,7 +41,7 @@ FOLDER = re.compile(r"(projects|private)/[A-Za-z0-9][A-Za-z0-9._-]*")
 OPS = {  # operation -> workflow function; each takes the project first
     "trace": wf.trace, "suggest": wf.suggest, "layer": wf.set_layer, "add_layer": wf.add_layer,
     "remove_layer": wf.remove_layer, "move_layer": wf.move_layer, "assign": wf.assign, "reset_shapes": wf.reset_shapes,
-    "settings": wf.set_settings, "simulate": wf.simulate, "export": wf.export,
+    "settings": wf.set_settings, "simulate": wf.simulate, "export": wf.export, "revert_layer": wf.revert_layer,
 }
 CODE_OPS = {  # operation -> gcodile.code function, for code projects
     "set": code.set_params, "reset": code.reset_params, "revert": code.revert_object,
@@ -83,22 +84,25 @@ class App:
             result = ops[op](p, **{**args, "by": "app"})
             return {"result": result, "view": self._view(ref)}
 
-    def code_project(self, ref: str) -> code.CodeProject:
-        folder = self.folder(ref)
-        if not code.is_code(folder):
-            raise wf.WorkflowError(f"{ref} is not a code project (no job.py)")
-        return code.load(folder)
-
-    def object_svg(self, ref: str, name: str) -> bytes:
+    def object_svg(self, ref: str, name: str) -> tuple[bytes, str]:
+        """The SVG and a file name: a code project's object, or an image project's layer."""
         with self.lock:
-            cp = self.code_project(ref)
+            folder = self.folder(ref)
+            if not code.is_code(folder):
+                p = wf.load(folder)
+                return wf.layer_svg(p, name).encode(), wf.slug(p.layer(name).name)
+            cp = code.load(folder)
             code.override_path(cp, name)  # a valid name
-            return code.object_svg(code.run_job(cp), name).encode()
+            return code.object_svg(code.run_job(cp), name).encode(), name
 
     def load_object(self, ref: str, name: str, data: bytes, source: str | None) -> dict:
         with self.lock:
-            cp = self.code_project(ref)
-            result = code.import_object(cp, name, data, by="app", source=Path(source).name if source else None)
+            folder = self.folder(ref)
+            source = Path(source).name if source else None
+            if code.is_code(folder):
+                result = code.import_object(code.load(folder), name, data, by="app", source=source)
+            else:
+                result = wf.import_layer(wf.load(folder), name, data, by="app", source=source)
             return {"result": result, "view": self._view(ref)}
 
     def new(self, ref: str, width: float | None = None) -> dict:
@@ -168,12 +172,12 @@ def handler(app: App):
                                                               key=lambda p: (p["private"], p["folder"]))})
             if url.path == "/api/object":
                 try:
-                    body = app.object_svg(q.get("project"), q.get("name"))
+                    body, fname = app.object_svg(q.get("project"), q.get("name"))
                 except (wf.WorkflowError, ValueError, OSError) as e:
                     return self.reply({"error": str(e)}, 400)
                 self.send_response(200)
                 self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
-                self.send_header("Content-Disposition", f'attachment; filename="{q.get("name")}.svg"')
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}.svg"')
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()

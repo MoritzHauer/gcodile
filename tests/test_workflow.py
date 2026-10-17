@@ -193,3 +193,83 @@ def test_view_is_json_for_the_app(project):
     assert v["report"] is None and len(text) < 2_000_000
     assert v["suggestions"]["layers"]["count"] == 4 and v["suggestions"]["materials"][0]["thickness"] == 3.0
     assert "Project pic" in wf.summary(project)
+
+
+def test_shift_keeps_bands_at_the_frame_edge_and_moves_the_rest():
+    frame = box(0, 0, 100, 80)
+    band, sun = box(0, 0, 100, 20), Point(70, 60).buffer(8)
+    up = wf.shift(unary_union([band, sun]), 0, 10, frame)
+    parts = sorted(wf.polygons(up), key=lambda q: q.bounds[1])
+    assert len(parts) == 2
+    assert parts[0].symmetric_difference(box(0, 0, 100, 30)).area < 0.5      # still reaches the bottom edge
+    assert parts[1].symmetric_difference(Point(70, 70).buffer(8)).area < 0.5  # moved, no trail left behind
+    down = wf.shift(unary_union([band, sun]), 0, -10, frame)
+    assert down.intersection(box(0, 0, 100, 10)).area == pytest.approx(1000, abs=1)  # cut off at the frame
+    assert down.intersection(box(0, 10, 100, 80)).symmetric_difference(Point(70, 50).buffer(8)).area < 0.5
+    right = wf.shift(band, 5, 0, frame)
+    assert right.symmetric_difference(band).area < 0.5                       # touches both sides: stays whole
+    assert wf.shift(sun, 0, 30, frame).area < sun.area - 50                   # partly out of the frame: cut off
+
+
+def band_layer(p):
+    """The layer whose sheet is the grey band along the bottom of the test picture."""
+    layers = wf.resolve(p)
+    return next(r for r in layers if r.index and r.geom["sheet"].bounds[1] < 0.5 and r.geom["sheet"].bounds[3] < 60)
+
+
+def test_layer_moves_within_the_frame(project):
+    p = project
+    r = band_layer(p)
+    before = r.geom["sheet"]
+    wf.set_layer(p, r.index, offset="0,8", by="agent")
+    assert wf.load(p.folder).layers[r.index].offset == [0.0, 8.0] and p.history[-1]["by"] == "agent"
+    moved = wf.resolve(p)[r.index].geom["sheet"]
+    assert moved.bounds[1] == pytest.approx(before.bounds[1], abs=0.1)       # still on the bottom edge
+    assert moved.bounds[3] == pytest.approx(before.bounds[3] + 8, abs=0.1)   # 8 mm higher
+    assert moved.area == pytest.approx(before.area + 8 * 150, rel=0.01)
+    v = wf.view(p)
+    assert v["layers"][r.index]["offset"] == [0.0, 8.0]
+    assert any("moved 0 mm right and 8 mm up" in f["text"] for f in v["layers"][r.index]["findings"])
+    for bad in ("8", "a,b", [1, 2, 3]):
+        with pytest.raises(wf.WorkflowError, match="two numbers"):
+            wf.set_layer(p, r.index, offset=bad)
+    with pytest.raises(wf.WorkflowError, match="import_layer"):
+        wf.set_layer(p, r.index, drawn="x.svg")
+
+
+def test_layer_redraw_round_trip_build_and_revert(project):
+    p = project
+    wf.suggest(p, "layers", count=3)
+    r = band_layer(p)
+    wf.set_layer(p, r.index, offset=[0, 5])
+    made = wf.resolve(p)[r.index].geom
+    path = wf.export_layer(p, r.index)
+    text = path.read_text()
+    assert 'gcodile:origin="-10 -10"' in text and 'stroke="#ff0000"' in text
+    state = wf.last_report(p)
+    res = wf.import_layer(p, r.index, path, by="agent")
+    assert "the move is part of the drawing now" in res["message"]
+    l = p.layers[r.index]
+    assert l.offset == [0.0, 0.0] and l.drawn == "overrides/" + wf.slug(l.name) + ".svg"
+    assert (p.folder / l.drawn).exists() and p.history[-1]["step"] == "redraw"
+    again = wf.resolve(p)[r.index]
+    assert again.drawn
+    for role in wf.ROLES:
+        assert again.geom[role].symmetric_difference(made[role]).area < 0.002 * max(1.0, made[role].area), role
+    # an Inkscape-style edit: the sheet moved 3 mm to the right by a transform on its path
+    edited = text.replace('<path id="sheet"', '<path id="sheet" transform="translate(3,0)"')
+    wf.import_layer(p, r.index, edited, source="edited.svg")
+    sheet = wf.resolve(p)[r.index].geom["sheet"]
+    assert sheet.bounds[0] == pytest.approx(made["sheet"].bounds[0] + 3, abs=0.05)
+    report = wf.build(p)
+    assert report["errors"] == 0 and state is None
+    for bad, msg in (('<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"/>',
+                      "no red"), ("<svg", "not an SVG")):
+        with pytest.raises(wf.WorkflowError, match=msg):
+            wf.import_layer(p, r.index, bad)
+    res = wf.revert_layer(p, r.index, by="cli")
+    assert "takes its shapes again" in res["message"] and not (p.folder / "overrides" / f"{wf.slug(l.name)}.svg").exists()
+    assert wf.resolve(p)[r.index].geom["sheet"].symmetric_difference(r.geom["sheet"]).area < 1
+    assert wf.last_report(p)["stale"]
+    with pytest.raises(wf.WorkflowError, match="not redrawn"):
+        wf.revert_layer(p, r.index)

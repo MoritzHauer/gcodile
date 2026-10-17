@@ -30,6 +30,10 @@ $G workflow trace private/sea --levels 4 --blur 0.8           # 1: other tone le
 $G workflow suggest private/sea layers --count 3              # 2: fewer layers: the front levels share a two-level sheet
 $G workflow assign private/sea 3,4,5 back --role engrave      # 2: single shapes onto a layer in a role ("none" = leave out)
 $G workflow layer private/sea 2 --sheet 2 --top 3             # 2: which levels a layer takes, per role
+$G workflow layer private/sea 2 --offset 0,8                  # 2: move it 8 mm up within the picture's frame
+$G workflow export-layer private/sea 2                        # 2: out/layers/<layer>.svg to redraw in Inkscape
+$G workflow import-layer private/sea 2 edited.svg             # 2: the drawing replaces the layer's shapes
+$G workflow revert-layer private/sea 2                        # 2: its shapes again
 $G workflow layer private/sea 1 --material multiplex --thickness 4      # 3
 $G workflow layer private/sea 2 --machine shapeoko-3-xxl --pocket-depth 3   # 4
 $G workflow settings private/sea --laser power=0.4            # 4: burn preview; --mill feed=... (never above the library)
@@ -46,6 +50,13 @@ the same names as in the app's API (`gcodile/app.py`: `OPS`).
   sheet is pocketed (two picture levels on one sheet); `pocket` = mill only; `engrave` = laser fill engrave, or a
   shallow mill pocket. Details narrower than 3 mm or smaller than 1 cm² are suggested as engraving on the layer
   behind them.
+- **Moving a layer** (`offset`, mm right and up) keeps the picture's frame. What leaves the frame is cut off. In the
+  strip the move uncovers, a band that touched that edge keeps reaching it (waves along the bottom); a shape away from
+  the edge (a sun) leaves it empty.
+- **Redrawing a layer:** the exported SVG has one stroke colour per role (red sheet, blue top, green pocket, black
+  engrave). The imported drawing is kept in `overrides/` and replaces the layer's shapes, including the move it was
+  drawn with, so the offset goes back to 0. Retracing does not change a redrawn layer; `revert-layer` brings the
+  shapes back.
 - **Machines** decide the process: lasers get a LightBurn SVG (red hairline cut, black fill engrave), mills get
   G-code per cutter. Material comes from `tools/materials.toml`; a thickness not in stock is a warning.
 

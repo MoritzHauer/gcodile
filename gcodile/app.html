@@ -433,8 +433,22 @@ function stepLayers(main) {
     <tbody>${rows}</tbody></table></div>
     <div class="btns"><button type="button" class="alt" id="addlayer">Add layer</button></div>
     ${findings(v.findings)}</div>
+  <div class="card"><h3>Move and redraw layers</h3>
+    <p class="mute" style="margin:0 0 8px">Move a layer within the picture: the frame stays. What leaves it is cut off; in the
+    strip the move uncovers along the frame's edge, a band that touched that edge keeps reaching it, anything else leaves it
+    empty. To redraw a layer, download it as SVG (red = sheet, blue = top level, green = pocket, black = engrave), edit it in
+    Inkscape and load it back: the drawing then replaces the layer's shapes, with the move in it.</p>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Layer</th><th>Up, mm</th><th>Right, mm</th><th>Redraw</th></tr></thead><tbody>
+    ${v.layers.map((l, i) => `<tr><td>${i}</td><td>${esc(l.name)} ${l.drawn ? `<span class="chip warn">redrawn</span>` : ""}</td>
+      <td><input type="number" step="1" data-offy="${i}" value="${l.offset[1]}" aria-label="move ${esc(l.name)} up, mm"></td>
+      <td><input type="number" step="1" data-offx="${i}" value="${l.offset[0]}" aria-label="move ${esc(l.name)} right, mm"></td>
+      <td style="white-space:nowrap"><a class="button" href="/api/object?project=${encodeURIComponent(S.ref)}&name=${i}" download>SVG</a>
+        <label class="mute">load <input type="file" accept=".svg,image/svg+xml" data-load="${i}" style="width:14em"></label>
+        ${l.drawn ? `<button type="button" class="alt small" data-unredraw="${i}">back to its shapes</button>` : ""}</td></tr>`).join("")}
+    </tbody></table></div></div>
   <div class="cols">
     <div class="card"><h3>Shapes on the layers</h3>
+      <p class="mute" style="margin:0 0 6px;font-size:13px">The traced shapes where they are in the image; moved and redrawn layers show in the stack below.</p>
       <div class="btns" style="margin:0 0 8px"><label for="colorby">Colour by</label> <select id="colorby"><option value="picture">the picture</option>
         <option value="layer" ${S.colorBy === "layer" ? "selected" : ""}>layer</option></select>
         <small>Click shapes to select them (grey dashed = on no layer, dark = engraved).</small></div>
@@ -469,6 +483,11 @@ function stepLayers(main) {
   main.querySelectorAll("[data-up]").forEach(b => b.onclick = () => run("move_layer", {layer: +b.dataset.up, to: +b.dataset.up - 1}));
   main.querySelectorAll("[data-down]").forEach(b => b.onclick = () => run("move_layer", {layer: +b.dataset.down, to: +b.dataset.down + 1}));
   main.querySelectorAll("[data-del]").forEach(b => b.onclick = () => run("remove_layer", {layer: +b.dataset.del}));
+  const offset = i => [+$(`[data-offx="${i}"]`).value || 0, +$(`[data-offy="${i}"]`).value || 0];
+  main.querySelectorAll("[data-offx],[data-offy]").forEach(e => e.onchange = () => {
+    const i = +(e.dataset.offx ?? e.dataset.offy); run("layer", {layer: i, offset: offset(i)}, "Moving the layer…"); });
+  main.querySelectorAll("[data-load]").forEach(inp => inp.onchange = () => uploadDrawing(inp.dataset.load, inp.files[0]));
+  main.querySelectorAll("[data-unredraw]").forEach(b => b.onclick = () => run("revert_layer", {layer: +b.dataset.unredraw}));
   $("#addlayer").onclick = () => run("add_layer", {});
   $("#suglayers").onclick = () => run("suggest", {step: "layers", count: +$("#nlayers").value});
   $("#colorby").onchange = e => { S.colorBy = e.target.value; render(); };
@@ -741,6 +760,15 @@ function stepDesign(main) {
   if ($("#resetall")) $("#resetall").onclick = () => codeChange("reset", {}, "Running job.py…");
   if (v.layers.length) bindStack();
 }
+async function uploadDrawing(name, f) {  // a redrawn object (code project) or layer (image project)
+  if (!f) return;
+  const enc = encodeURIComponent;
+  const r = await busy("Loading the drawing…", async () => {
+    const r = await call(`/api/object?project=${enc(S.ref)}&name=${enc(name)}&file=${enc(f.name)}`, {method: "POST", body: f});
+    S.v = r.view; render(); toast(r.result.message); return r;
+  });
+  if (r && isCode() && S.auto && !S.v.error) await run("simulate", {}, "Simulating: G-code, milled result, nesting…");
+}
 function objectSvg(o) {
   const [x0, y0, x1, y1] = S.v.frame, w = (x1 - x0) / 450;
   const ref = S.v.layers.map(l => pathEl(l.d, "none", `stroke="#a0a0a0" stroke-width="${w * 0.7}"`)).join("");
@@ -775,14 +803,7 @@ function stepObjects(main) {
     <li>Grey (the rest of the picture) and blue dashed (the generated shape) are for reference and are ignored when it is loaded.</li>
     <li>Save as SVG (Inkscape or plain) and load it here. Round inside corners to at least the cutter radius.</li></ol></div>
   ${cards || `<p class="mute">job.py names no objects: <code>named("name", geometry, "what it is")</code> from <code>gcodile.params</code>.</p>`}`;
-  main.querySelectorAll("[data-load]").forEach(inp => inp.onchange = async () => {
-    const f = inp.files[0]; if (!f) return;
-    const r = await busy("Loading the drawing…", async () => {
-      const r = await call(`/api/object?project=${enc(S.ref)}&name=${enc(inp.dataset.load)}&file=${enc(f.name)}`, {method: "POST", body: f});
-      S.v = r.view; render(); toast(r.result.message); return r;
-    });
-    if (r && S.auto && !S.v.error) await run("simulate", {}, "Simulating: G-code, milled result, nesting…");
-  });
+  main.querySelectorAll("[data-load]").forEach(inp => inp.onchange = () => uploadDrawing(inp.dataset.load, inp.files[0]));
   main.querySelectorAll("[data-revert]").forEach(b => b.onclick = () => codeChange("revert", {name: b.dataset.revert}, "Running job.py…"));
 }
 

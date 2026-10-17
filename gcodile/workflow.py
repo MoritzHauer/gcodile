@@ -20,6 +20,9 @@ Shapes come from tracing the image into tone levels (gcodile.trace). Layers take
   pocket   mill: milled down to the layer's pocket depth
   engrave  laser: engraved (black fill); mill: milled down to the engrave depth
 Single shapes can be moved to another layer or role, or left out (`assign`). Layers are listed back to front.
+A layer can be moved within the picture's frame (`offset`, see `shift`), and redrawn in Inkscape: export_layer()
+writes it as an SVG in mm (one colour per role), import_layer() reads the edited file back into overrides/, and
+from then on the drawing replaces the layer's shapes until revert_layer().
 
 Building (`simulate`, `export`) uses the existing toolchain: mill layers become a Stack's layer jobs (G-code,
 checks, milled-result simulation) and nested sheet loads with PLAN.md and viewer.html; laser layers become
@@ -39,11 +42,12 @@ from itertools import groupby
 from pathlib import Path
 
 from shapely import affinity
-from shapely.geometry import Polygon
+from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
+from . import drawing
 from .check import Finding
 from .config import ROOT, Machine, load_machine, load_materials, load_tools, machine_ids
 from .job import build_job
@@ -63,6 +67,8 @@ SMALL = 100.0               # mm²: so is a shape smaller than this (too fiddly 
 ENGRAVED = "#4a2e1c"        # burnt or milled engraving, in previews
 ROOTS = ("projects", "private")
 IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff")
+ROLE_COLORS = {"sheet": "#ff0000", "top": "#0000ff", "pocket": "#00a000", "engrave": "#000000"}  # in a layer's SVG
+OVERRIDES = "overrides"
 
 
 class WorkflowError(ValueError):
@@ -94,6 +100,8 @@ class LayerSpec:
     pocket_depth: float = 2.0               # mill: the top level and pockets, mm below the face
     engrave_depth: float = 0.5              # mill: engraving, mm below the face
     tool: str = ""                          # mill: cutter for pockets and engraving, "" = the cut tool
+    offset: list[float] = field(default_factory=lambda: [0.0, 0.0])  # mm the layer is moved: right, up (see shift)
+    drawn: str = ""                         # a redrawn layer: overrides/<file>.svg replaces its shapes
 
 
 @dataclass
@@ -269,6 +277,8 @@ class Resolved:
     machine: Machine | None
     ids: dict[str, list[int]]
     geom: dict[str, BaseGeometry]
+    place: object = None                    # moves a shape of the layer into place (shift with its offset)
+    drawn: bool = False                     # the geometry comes from the layer's drawing, not from its shapes
 
     @property
     def number(self) -> int:
@@ -300,15 +310,78 @@ def resolve(p: Project, trace: Trace | None = None) -> list[Resolved]:
                 if s.level in levels and role in ROLES:
                     ids[i][role].append(s.id)
     geom_of = {s.id: s.geom for s in shapes}
+    frame = picture_frame(trace)
     out = []
     for i, l in enumerate(p.layers):
         try:
             machine = load_machine(l.machine) if l.machine else None
         except KeyError:
             machine = None
-        out.append(Resolved(i, l, machine, ids[i],
-                            {r: unary_union([geom_of[k] for k in ids[i][r]]) if ids[i][r] else Polygon() for r in ROLES}))
+        geom = drawn_layer(p, l)
+        drawn = geom is not None
+        if not drawn:
+            geom = {r: unary_union([geom_of[k] for k in ids[i][r]]) if ids[i][r] else Polygon() for r in ROLES}
+        dx, dy = (l.offset + [0.0, 0.0])[:2]
+        place = (lambda g, dx=dx, dy=dy: shift(g, dx, dy, frame)) if (dx or dy) and frame is not None else (lambda g: g)
+        out.append(Resolved(i, l, machine, ids[i], {r: place(g) for r, g in geom.items()}, place, drawn))
     return out
+
+
+def picture_frame(trace: Trace | None) -> Polygon | None:
+    """The picture's frame: what stays where it is when a layer moves."""
+    return box(0, 0, trace.width, trace.height) if trace is not None else None
+
+
+def shift(g: BaseGeometry, dx: float, dy: float, frame: Polygon) -> BaseGeometry:
+    """`g` moved by (dx, dy) within the frame. What leaves the frame is cut off. In the strip the move uncovers
+    along the frame's edge, what was there before stays: a part of `g` that touches that edge (a band of waves
+    along the bottom) keeps reaching it, while a part away from the edge (a sun) leaves the strip empty."""
+    if g.is_empty or not (dx or dy):
+        return g
+    x0, y0, x1, y1 = frame.bounds
+    o = 0.5  # the strip overlaps the moved part a little, so the two join without a seam
+    edges = []  # (edge line, strip uncovered along it)
+    if dy > 0:
+        edges.append((LineString([(x0, y0), (x1, y0)]), box(x0, y0, x1, y0 + dy + o)))
+    if dy < 0:
+        edges.append((LineString([(x0, y1), (x1, y1)]), box(x0, y1 + dy - o, x1, y1)))
+    if dx > 0:
+        edges.append((LineString([(x0, y0), (x0, y1)]), box(x0, y0, x0 + dx + o, y1)))
+    if dx < 0:
+        edges.append((LineString([(x1, y0), (x1, y1)]), box(x1 + dx - o, y0, x1, y1)))
+    keep = [unary_union([q for q in polygons(g) if q.distance(edge) < 0.5] or [Polygon()]).intersection(strip)
+            for edge, strip in edges]
+    return unary_union([affinity.translate(g, dx, dy), *keep]).intersection(frame)
+
+
+_DRAWN: dict[tuple, dict] = {}
+
+
+def drawn_layer(p: Project, l: LayerSpec) -> dict[str, BaseGeometry] | None:
+    """A redrawn layer's geometry per role, from its file; None if it is not redrawn (or the file is gone)."""
+    if not l.drawn:
+        return None
+    path = p.folder / l.drawn
+    if not path.is_file():
+        return None
+    key = (str(path.resolve()), path.stat().st_mtime_ns)
+    if key not in _DRAWN:
+        if len(_DRAWN) > 32:
+            _DRAWN.clear()
+        _DRAWN[key] = _parse_layer(path.read_text(encoding="utf-8"), (0.0, 0.0, 0.0, 0.0), l.name)[0]
+    return dict(_DRAWN[key])
+
+
+def _parse_layer(text: str, fallback, name: str) -> tuple[dict[str, BaseGeometry], list[str]]:
+    geoms, notes = {}, []
+    try:
+        for role, color in ROLE_COLORS.items():
+            geoms[role], n = drawing.parse(text, "area", fallback, color, required=role == "sheet",
+                                           what=f"the sheet of {name}" if role == "sheet" else f"the {role} of {name}")
+            notes += [x for x in n if x not in notes]
+    except drawing.DrawingError as e:
+        raise WorkflowError(str(e)) from None
+    return geoms, notes
 
 
 @dataclass
@@ -349,7 +422,14 @@ def make(p: Project, r: Resolved, trace: Trace | None) -> Made:
         if overlap > 1.0:
             found.append(Finding("WARNING", f"{overlap:.0f} mm² of engraving lie in the pocketed area: no effect there"))
         engrave = engrave.difference(pocket)
-        top_paint = [(shapes[sid].geom.intersection(sheet), trace.colors[shapes[sid].level]) for sid in r.ids["top"]]
+        if r.drawn:
+            lv = (l.levels.get("top") or [None])[-1]
+            color = trace.colors[lv] if trace and lv is not None and lv < len(trace.colors) else l.color
+            top_paint = [(top, color)] if not top.is_empty else []
+        else:
+            place = r.place or (lambda g: g)
+            top_paint = [(place(shapes[sid].geom).intersection(sheet), trace.colors[shapes[sid].level])
+                         for sid in r.ids["top"]]
     return Made(sheet, pocket, engrave, top_paint, found)
 
 
@@ -593,7 +673,7 @@ def suggest(p: Project, step: str, count: int | None = None, by: str = "python")
 
 def set_layer(p: Project, layer: int | str, by: str = "python", **changes) -> dict:
     """Steps 2-4: change one layer (keys of LayerSpec): name, color, levels {role: [levels]}, material,
-    thickness, machine, pocket_depth, engrave_depth, tool."""
+    thickness, machine, pocket_depth, engrave_depth, tool, offset [right, up] in mm (or "dx,dy")."""
     l = p.layer(layer)
     _known(LayerSpec, changes, "layer")
     old_name = l.name
@@ -605,6 +685,11 @@ def set_layer(p: Project, layer: int | str, by: str = "python", **changes) -> di
             v = {r: sorted({int(x) for x in v[r]}) for r in ROLES if v.get(r)}
         elif k == "machine" and v:
             load_machine(v)  # unknown ids fail here
+        elif k == "offset":
+            l.offset = _offset(v)
+            continue
+        elif k == "drawn":
+            raise WorkflowError("a layer is redrawn with import_layer and reverted with revert_layer")
         setattr(l, k, _cast(LayerSpec, k, v))
     if l.name != old_name:
         if not l.name.strip() or sum(o.name == l.name for o in p.layers) > 1:
@@ -616,6 +701,16 @@ def set_layer(p: Project, layer: int | str, by: str = "python", **changes) -> di
     _log(p, "layer", f"{old_name}: " + ", ".join(f"{k} {v}" for k, v in changes.items()), by)
     p.save()
     return {"step": "layer", "message": f"layer {l.name} changed"}
+
+
+def _offset(v) -> list[float]:
+    try:
+        vals = [float(x) for x in (re.split(r"[\s,]+", v.strip()) if isinstance(v, str) else v)]
+    except (TypeError, ValueError):
+        raise WorkflowError(f"offset: two numbers in mm, right and up, e.g. 0,5 (not {v!r})") from None
+    if len(vals) != 2:
+        raise WorkflowError(f"offset: two numbers in mm, right and up, e.g. 0,5 (not {v!r})")
+    return vals
 
 
 def add_layer(p: Project, name: str | None = None, by: str = "python") -> dict:
@@ -633,6 +728,8 @@ def add_layer(p: Project, name: str | None = None, by: str = "python") -> dict:
 def remove_layer(p: Project, layer: int | str, by: str = "python") -> dict:
     l = p.layer(layer)
     p.layers.remove(l)
+    if l.drawn:
+        (p.folder / l.drawn).unlink(missing_ok=True)
     for mv in p.shapes.values():
         if mv.get("layer") == l.name:
             mv["layer"] = None
@@ -687,6 +784,90 @@ def reset_shapes(p: Project, shapes: list[int] | None = None, by: str = "python"
     _log(p, "assign", f"{what} follow their level again", by)
     p.save()
     return {"step": "assign", "message": f"{what} follow their level again"}
+
+
+def layer_svg(p: Project, layer: int | str) -> str:
+    """Step 2: the layer as made now (its offset applied) as an SVG to redraw in Inkscape: mm, the page is the
+    picture with a margin; one stroke colour per role (red sheet, blue top level, green pocket, black engrave),
+    the other layers grey for reference."""
+    trace = get_trace(p)
+    if trace is None:
+        raise WorkflowError("no shapes yet: add an image first (step 1)")
+    l = p.layer(layer)
+    layers = resolve(p, trace)
+    r = next(x for x in layers if x.spec is l)
+    frame = picture_frame(trace)
+    items = [drawing.Drawn(role, f"{l.name}: {role}", r.geom[role], ROLE_COLORS[role])
+             for role in ROLES if not r.geom[role].is_empty]
+    ref = [(o.geom["sheet"], f"layer {o.spec.name}", False, None) for o in layers if o is not r]
+    ref.append((frame.exterior, "the picture's frame", True, None))
+    desc = (f"gcodile layer '{l.name}' of the image project '{p.name}'. Red = the sheet (cut out), blue = the top "
+            f"level (stays at full height on a mill), green = pocket, black = engrave. Edit the paths of a colour, "
+            f"delete them, or draw new ones with that stroke colour; outlines stay closed, a hole is a closed path "
+            f"inside another. Save as SVG and load it in the app (2 Layers) or with `gcodile workflow import-layer`.")
+    return drawing.page(drawing.frame_of([frame]), slug(l.name), f"{l.name} ({p.name})", desc, items, ref)
+
+
+def export_layer(p: Project, layer: int | str, path: Path | str | None = None) -> Path:
+    """Write layer_svg to a file; default out/layers/<layer>.svg."""
+    text = layer_svg(p, layer)
+    path = Path(path) if path else p.out / "layers" / f"{slug(p.layer(layer).name)}.svg"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def import_layer(p: Project, layer: int | str, svg: str | bytes | Path, by: str = "python",
+                 source: str | None = None) -> dict:
+    """Step 2: a redrawn layer from an SVG (an exported one, edited). The drawing replaces the layer's shapes,
+    with the move it was drawn with, so the offset goes back to 0; revert_layer() brings the shapes back."""
+    if isinstance(svg, Path):
+        source = source or svg.name
+        svg = svg.read_bytes()
+    if isinstance(svg, bytes):
+        svg = svg.decode("utf-8", errors="replace")
+    trace = get_trace(p)
+    if trace is None:
+        raise WorkflowError("no shapes yet: add an image first (step 1)")
+    l = p.layer(layer)
+    frame = picture_frame(trace)
+    geoms, notes = _parse_layer(svg, drawing.frame_of([frame]), l.name)
+    outside = unary_union(list(geoms.values())).difference(frame.buffer(0.5)).area
+    if outside > 1.0:
+        notes.append(f"{outside:.0f} mm² of the drawing lie outside the picture's frame")
+    if not l.drawn:
+        taken = {o.drawn for o in p.layers}
+        name, k = slug(l.name), 1
+        while f"{OVERRIDES}/{name}.svg" in taken:
+            k += 1
+            name = f"{slug(l.name)}-{k}"
+        l.drawn = f"{OVERRIDES}/{name}.svg"
+    path = p.folder / l.drawn
+    path.parent.mkdir(exist_ok=True)
+    items = [drawing.Drawn(role, f"{l.name}: {role}", g, ROLE_COLORS[role]) for role, g in geoms.items() if not g.is_empty]
+    path.write_text(drawing.page(drawing.frame_of([frame]), slug(l.name), f"{l.name} ({p.name}), redrawn",
+                                 f"the redrawn layer '{l.name}' of '{p.name}' (from {source or 'an upload'}).", items,
+                                 [(frame.exterior, "the picture's frame", True, None)]), encoding="utf-8")
+    moved = any(l.offset)
+    l.offset = [0.0, 0.0]
+    _log(p, "redraw", f"{l.name} from {source or 'upload'} ({geoms['sheet'].area:.0f} mm²)", by)
+    p.save()
+    msg = f"{l.name}: the drawing replaces its shapes ({geoms['sheet'].area:.0f} mm² sheet)"
+    if moved:
+        msg += "; the move is part of the drawing now (offset 0)"
+    return {"step": "redraw", "message": msg + "".join(f"; {n}" for n in notes), "notes": notes}
+
+
+def revert_layer(p: Project, layer: int | str, by: str = "python") -> dict:
+    """Step 2: the layer takes its shapes again; the drawing is deleted."""
+    l = p.layer(layer)
+    if not l.drawn:
+        raise WorkflowError(f"layer {l.name} is not redrawn")
+    (p.folder / l.drawn).unlink(missing_ok=True)
+    l.drawn = ""
+    _log(p, "revert", f"{l.name}: its shapes again", by)
+    p.save()
+    return {"step": "revert", "message": f"{l.name} takes its shapes again"}
 
 
 def set_settings(p: Project, mill: dict | None = None, laser: dict | None = None, by: str = "python") -> dict:
@@ -749,6 +930,12 @@ def check(p: Project, trace: Trace | None = None, layers: list[Resolved] | None 
             f.append(Finding("ERROR", f"no machine: '{l.machine}' is not in machines/" if l.machine else "no machine chosen"))
         if m.sheet.is_empty:
             f.append(Finding("ERROR", "no sheet: give the layer shapes as 'sheet'"))
+        if l.drawn and not r.drawn:
+            f.append(Finding("WARNING", f"its drawing {l.drawn} is missing: the layer takes its shapes"))
+        elif r.drawn:
+            f.append(Finding("INFO", f"redrawn ({l.drawn}): the drawing replaces the layer's shapes"))
+        if any(l.offset):
+            f.append(Finding("INFO", f"moved {l.offset[0]:g} mm right and {l.offset[1]:g} mm up within the picture"))
         if l.material not in mats:
             f.append(Finding("WARNING", f"material '{l.material}' is not in tools/materials.toml"))
         elif not mats[l.material].in_stock(l.thickness):
@@ -1024,6 +1211,9 @@ def _state_hash(p: Project) -> str:
     img = image_path(p)
     if img is not None and img.exists():
         h.update(img.read_bytes())
+    for l in p.layers:
+        if l.drawn and (p.folder / l.drawn).is_file():
+            h.update((p.folder / l.drawn).read_bytes())
     return h.hexdigest()[:12]
 
 
@@ -1162,7 +1352,7 @@ def view(p: Project) -> dict:
              "moved": moves[str(s.id)].get("why", "moved by hand") if str(s.id) in moves else None}
             for s in trace.shapes],
         "layers": [{"index": r.index, "name": r.spec.name, "label": r.label, "kind": r.kind, "ids": r.ids,
-                    "describe": describe(p, r, m), "findings": f,
+                    "describe": describe(p, r, m), "findings": f, "drawn": r.drawn, "offset": r.spec.offset,
                     "size": _size(m.sheet), "sheet": path_d(m.sheet), "pocket": path_d(m.pocket),
                     "engrave": path_d(m.engrave), "top": [[path_d(g), c] for g, c in m.top]}
                    for r, m, f in zip(layers, made, per)],
@@ -1233,6 +1423,10 @@ def summary(p: Project) -> str:
                      f"{r.spec.material} {r.spec.thickness:g} mm, levels {r.spec.levels}")
         lines.append(f"       shapes: {roles}")
         lines.append(f"       makes: {describe(p, r, m)}")
+        if r.drawn or any(r.spec.offset):
+            lines.append("       " + "; ".join(([f"REDRAWN ({r.spec.drawn})"] if r.drawn else [])
+                                               + ([f"moved {r.spec.offset[0]:g} mm right, {r.spec.offset[1]:g} mm up"]
+                                                  if any(r.spec.offset) else [])))
         lines += [f"       {x}" for x in f if x.level != "INFO"]
     if p.shapes and p.shapes_trace == trace_signature(p):
         lines.append("  shape moves: " + ", ".join(f"{k} -> {v.get('layer') or 'none'}"

@@ -114,3 +114,38 @@ def test_cli_drives_the_same_workflow(tmp_path, capsys):
     assert "no layer 'nope'" in capsys.readouterr().err
     assert main(["build", str(folder)]) == 0  # a workflow project builds like any other
     assert (folder / "out" / "PROJECT.md").exists() and (folder / "out" / "pic-files.zip").exists()
+
+
+def test_api_moves_and_redraws_image_layers(server, tmp_path):
+    url, root = server
+    call(url, "/api/new", {"folder": "projects/pic", "width": 150})
+    call(url, "/api/image?project=projects/pic&name=p.png", raw=picture(tmp_path / "in.png").read_bytes())
+    run = lambda op, args: call(url, "/api/run", {"project": "projects/pic", "op": op, "args": args})
+    status, r = run("layer", {"layer": 1, "offset": [0, 6]})
+    assert status == 200 and r["view"]["layers"][1]["offset"] == [0, 6]
+    with urllib.request.urlopen(f"{url}/api/object?project=projects/pic&name=1") as f:
+        assert 'filename="level-1.svg"' in f.headers["Content-Disposition"]
+        svg = f.read()
+    status, r = call(url, "/api/object?project=projects/pic&name=1&file=level1.svg", raw=svg)
+    assert status == 200 and r["view"]["layers"][1]["drawn"] and r["view"]["layers"][1]["offset"] == [0, 0]
+    assert r["view"]["state"]["history"][-1] == {**r["view"]["state"]["history"][-1], "step": "redraw", "by": "app"}
+    status, r = run("revert_layer", {"layer": 1})
+    assert status == 200 and not r["view"]["layers"][1]["drawn"]
+    for path in ("/api/object?project=projects/pic&name=9", "/api/object?project=projects/pic&name=nope",
+                 "/api/object?project=projects/../pic&name=1"):
+        assert call(url, path)[0] == 400, path
+    assert call(url, "/api/object?project=projects/pic&name=1", raw=b"no svg")[0] == 400
+    assert run("layer", {"layer": 1, "offset": "up"})[0] == 400
+
+
+def test_cli_moves_and_redraws_image_layers(tmp_path):
+    folder = tmp_path / "projects" / "pic"
+    assert main(["workflow", "new", str(folder), "--image", str(picture(tmp_path / "in.png")), "--width", "150"]) == 0
+    assert main(["workflow", "layer", str(folder), "1", "--offset", "2,-4"]) == 0
+    assert wf.load(folder).layers[1].offset == [2.0, -4.0]
+    out = tmp_path / "l.svg"
+    assert main(["workflow", "export-layer", str(folder), "1", "-o", str(out)]) == 0 and out.exists()
+    assert main(["workflow", "import-layer", str(folder), "1", str(out)]) == 0
+    assert wf.load(folder).layers[1].drawn and wf.load(folder).layers[1].offset == [0.0, 0.0]
+    assert main(["workflow", "revert-layer", str(folder), "1"]) == 0 and not wf.load(folder).layers[1].drawn
+    assert main(["workflow", "revert-layer", str(folder), "1"]) == 2
