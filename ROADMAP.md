@@ -121,6 +121,9 @@ workflow.py: image -> shapes -> layers -> material -> process -> simulate -> fil
 - The workflow app (`gcodile app`): image → shapes → layers → material → process → simulation → machine files, each step
   suggested and decided by the owner, the decisions in a readable `project.json` that an AI session continues with
   `gcodile workflow` or Python (skill `image-workflow`) ✅
+- Code projects in the app: settings declared in `job.py` (`param`) as fields, named objects (`named`) redrawn in
+  Inkscape and loaded back, kept in `params.json` and `overrides/`. Every change re-derives the mechanics and re-runs
+  the checks. The CLI (`gcodile code`) and Python share it ✅. Next: editing nodes in the browser
 - A project template or Claude skill: one sentence in ("owl coaster, 90 mm, lime wood, CO2 laser"), a finished project out
 - CI renders previews for every project on every push
 

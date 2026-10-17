@@ -4,17 +4,17 @@
                                                              # a workflow project (project.json): all its files
   gcodile check file.nc --machine shapeoko-3-xxl --stock 100x95x6 --tool flat-4mm-2f \\
           [--material wood] [--preview p.png]                     # check any .nc
-  gcodile app [projects/<name>] [--port 8765]                     # the workflow in the browser
-  gcodile workflow <step> <project> ...                           # the same workflow steps from the shell
+  gcodile app [projects/<name>] [--port 8765]                     # image and code projects in the browser
+  gcodile workflow <step> <project> ...                           # the image workflow's steps from the shell
+  gcodile code <step> <project> ...                               # a code project's settings and redrawn objects
 """
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import sys
 from pathlib import Path
 
-from . import gcode, sim
+from . import code, gcode, sim
 from . import workflow as wf
 from .check import check
 from .config import Stock, load_machine, load_tools, machine_ids
@@ -24,10 +24,19 @@ from .stack import Stack
 
 
 def _load_job(project: Path):
-    spec = importlib.util.spec_from_file_location(f"project_{project.name}", project / "job.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.job()
+    """job.py's project, with the settings and redrawn objects of its params.json."""
+    cp = code.load(project)
+    loaded = code.run_job(cp)
+    project_ = loaded.require()
+    if cp.values or cp.objects or loaded.session.problems:
+        print("== params")
+        for k, v in cp.values.items():
+            print(f"  {k} = {v}")
+        for k in cp.objects:
+            print(f"  {k}: redrawn ({cp.objects[k]['file']})")
+        for t in loaded.session.problems:
+            print(f"  [WARNING] {t}")
+    return project_
 
 
 def _ids(text: str) -> list[int]:
@@ -101,6 +110,77 @@ def _workflow_parser(sub) -> None:
     p.add_argument("--laser", nargs="*", default=[], metavar="KEY=VALUE")
     proj(ws.add_parser("simulate", help="5: build every file, check and simulate it"))
     proj(ws.add_parser("export", help="6: the machine files, setup sheets, plans and a zip"))
+
+
+def _code_parser(sub) -> None:
+    c = sub.add_parser("code", help="a code project (job.py): its settings and redrawn objects (same as `gcodile app`)",
+                       description="Settings and redrawn objects are kept in params.json and overrides/ next to job.py; "
+                                   "job.py is never changed. Steps: show, set, reset, export, import, revert, simulate, "
+                                   "files.")
+    cs = c.add_subparsers(dest="step", required=True)
+    proj = lambda p: p.add_argument("project", type=Path, help="project folder with job.py, e.g. projects/fish")
+    proj(cs.add_parser("show", help="settings, objects, layers, what the checks find"))
+    p = cs.add_parser("set", help="set settings, e.g. water_line=62 travel=50")
+    proj(p)
+    p.add_argument("values", nargs="+", metavar="NAME=VALUE")
+    p = cs.add_parser("reset", help="settings back to job.py's defaults (all without names)")
+    proj(p)
+    p.add_argument("names", nargs="*")
+    p = cs.add_parser("export", help="write an object as SVG (mm) to redraw it in Inkscape")
+    proj(p)
+    p.add_argument("object")
+    p.add_argument("-o", "--output", type=Path, help="file (default out/objects/<object>.svg)")
+    p = cs.add_parser("import", help="use a redrawn object from an SVG (red = the object)")
+    proj(p)
+    p.add_argument("object")
+    p.add_argument("svg", type=Path)
+    p = cs.add_parser("revert", help="use the generated object again")
+    proj(p)
+    p.add_argument("object")
+    proj(cs.add_parser("simulate", help="build every file, check and simulate it (like `gcodile build`)"))
+    proj(cs.add_parser("files", help="the machine files, setup sheets, plan and a zip"))
+
+
+def _code(a) -> int:
+    by = "cli"
+    cp = code.load(a.project)
+    if a.step == "show":
+        print(code.summary(cp))
+        return 0
+    if a.step == "set":
+        bad = [v for v in a.values if "=" not in v]
+        if bad:
+            raise wf.WorkflowError(f"NAME=VALUE expected: {', '.join(bad)}")
+        r = code.set_params(cp, dict(v.split("=", 1) for v in a.values), by=by)
+    elif a.step == "reset":
+        r = code.reset_params(cp, a.names or None, by=by)
+    elif a.step == "export":
+        path = code.export_object(cp, a.object, a.output)
+        print(f"{a.object}: {path}  (edit the red path in Inkscape, keep the page, then `gcodile code import "
+              f"{a.project} {a.object} <file>`)")
+        return 0
+    elif a.step == "import":
+        r = code.import_object(cp, a.object, a.svg, by=by)
+    elif a.step == "revert":
+        r = code.revert_object(cp, a.object, by=by)
+    else:
+        r = (code.simulate if a.step == "simulate" else code.export)(cp, by=by)
+        rep = r["report"]
+        for f in rep["findings"]:
+            if f["level"] != "INFO":
+                print(f"  [{f['level']}] {f['text']}")
+        for row in rep["layers"]:
+            for f in row["findings"]:
+                if f["level"] != "INFO":
+                    print(f"  {row['label']}: [{f['level']}] {f['text']}")
+        print(f"{a.step}: {r['message']}")
+        print(f"Sheet: {cp.folder / rep['project_md']}")
+        for m in rep["machines"]:
+            print(f"Plan {m['machine']}: {cp.folder / m['plan']}" + (f", viewer: {cp.folder / m['viewer']}" if m["viewer"] else ""))
+        return 1 if rep["errors"] else 0
+    print(f"{a.step}: {r['message']}")
+    print(code.summary(cp))
+    return 0
 
 
 def _workflow(a) -> int:
@@ -181,12 +261,14 @@ def main(argv=None) -> int:
     c.add_argument("--material", default="wood")
     c.add_argument("--machine", required=True, choices=machine_ids())
     c.add_argument("--preview", type=Path)
-    s = sub.add_parser("app", help="the workflow in the browser: image -> layers -> material -> process -> "
-                                   "simulation -> machine files")
-    s.add_argument("project", nargs="?", help="open this project, e.g. projects/waves")
+    s = sub.add_parser("app", help="projects in the browser: the image workflow (image -> layers -> material -> "
+                                   "process -> simulation -> machine files) and code projects (settings, redrawn "
+                                   "objects, simulation, files)")
+    s.add_argument("project", nargs="?", help="open this project, e.g. projects/waves or projects/fish")
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--no-browser", action="store_true", help="do not open a browser")
     _workflow_parser(sub)
+    _code_parser(sub)
     a = ap.parse_args(argv)
 
     if a.cmd == "machines":
@@ -195,17 +277,17 @@ def main(argv=None) -> int:
             area = " x ".join(f"{v:g}" for v in mm.work_area) or "?"
             print(f"{mid:20} {mm.kind:6} {area:>16} mm  {mm.title}")
         return 0
-    if a.cmd == "workflow":
+    if a.cmd in ("workflow", "code"):
         try:
-            return _workflow(a)
+            return (_workflow if a.cmd == "workflow" else _code)(a)
         except wf.WorkflowError as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
     if a.cmd == "app":
         from .app import serve
         server = serve(a.port)
-        url = f"http://127.0.0.1:{server.server_address[1]}/" + (f"?project={a.project.strip('/')}#image" if a.project else "")
-        print(f"gcodile workflow app: {url}  (Ctrl+C stops it)")
+        url = f"http://127.0.0.1:{server.server_address[1]}/" + (f"?project={a.project.strip('/')}" if a.project else "")
+        print(f"gcodile app: {url}  (Ctrl+C stops it)")
         if not a.no_browser:
             import webbrowser
             webbrowser.open(url)

@@ -296,6 +296,15 @@ class Stack:
                     tracks.append((m, i))
         for m, i in tracks:
             found += self._track_hidden(m, i, planes, where, shapes)
+        frame = unary_union([Polygon(q.exterior) for l in planes[0] if not l.motion for q in _polys(shapes[l.name])])
+        for plane in planes[1:] if not frame.is_empty else ():
+            for o in (l for l in plane if not l.motion):
+                beyond = shapes[o.name].difference(frame.buffer(0.5))
+                if beyond.area > 1.0:
+                    reach = max(frame.boundary.distance(Point(c)) for q in _polys(beyond) for c in q.exterior.coords)
+                    found.append(Finding("WARNING", f"{o.name} reaches up to {reach:.1f} mm outside the frame (the "
+                                                    f"outline of {', '.join(l.name for l in planes[0])} at the back): "
+                                                    f"nothing holds it there"))
         for name, g in shapes.items():
             n = len(_polys(g))
             if n != 1:
@@ -310,6 +319,15 @@ class Stack:
         if mo.seat not in where or abs(where[mo.seat] - i) != 1:
             raise ValueError(f"{m.name}: track seat '{mo.seat}' must be a layer in the plane just behind or in front")
         seat = next(l for l in planes[where[mo.seat]] if l.name == mo.seat)
+        off = max(mo.line.distance(Point(p)) for p in mo.pins)
+        if off > 0.5:
+            found.append(Finding("WARNING", f"the pins of {m.name} are drawn up to {off:.1f} mm off its track: the pin "
+                                            f"holes go onto the track, so {m.name} rides elsewhere than drawn (move "
+                                            f"the pins or the track)"))
+        wall = mo.holes().buffer(1.0, quad_segs=16).difference(shapes[m.name]).area
+        if wall > 0.5:
+            found.append(Finding("WARNING", f"the pin holes of {m.name} are not inside it with 1 mm of material "
+                                            f"around them ({wall:.0f} mm² outside): the pins tear out or miss it"))
         shapes[m.name] = shapes[m.name].difference(mo.holes())
         track = mo.track()
         behind = where[mo.seat] < i
@@ -831,6 +849,12 @@ def _write_svg(path: Path, w: float, h: float, groups, flip) -> None:
         out.append("  </g>")
     out.append("</svg>\n")
     path.write_text("\n".join(out), encoding="utf-8")
+
+
+def pose_matrix(motion, s: float) -> tuple[float, ...]:
+    """The motion's pose at s as an affine matrix (a, b, c, d, e, f): (x, y) -> (ax + cy + e, bx + dy + f), as in SVG."""
+    (x0, y0), (x1, y1), (x2, y2) = (p.coords[0] for p in motion.pose(MultiPoint([(0, 0), (1, 0), (0, 1)]), s).geoms)
+    return x1 - x0, y1 - y0, x2 - x0, y2 - y0, x0, y0
 
 
 def _plane_thickness(plane) -> float:

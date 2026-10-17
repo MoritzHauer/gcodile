@@ -70,7 +70,8 @@ def test_api_runs_the_workflow_and_shares_the_project_with_an_agent(server, tmp_
     preview = r["view"]["report"]["layers"][2]["previews"][0]["path"]
     with urllib.request.urlopen(f"{url}/files/projects/pic/{preview}") as f:
         assert f.headers["Content-Type"] == "image/png" and f.read(4) == b"\x89PNG"
-    assert call(url, "/api/projects")[1]["projects"] == [{"folder": "projects/pic", "name": "pic", "private": False}]
+    assert call(url, "/api/projects")[1]["projects"] == [{"folder": "projects/pic", "name": "pic", "private": False,
+                                                          "kind": "image"}]
 
 
 def test_api_refuses_what_it_should(server, tmp_path):

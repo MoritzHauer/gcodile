@@ -47,6 +47,18 @@ Write a `README.md` next to `job.py` first, with:
   cutter still cannot reach.
 - Keep every artwork parameter (sizes, positions, text, sheet thicknesses) as a named constant at the top of `job.py`,
   with `VERIFY` / `ESTIMATE` on anything that is not measured.
+- **Make it adjustable without code** (see `docs/code-projects.md`, example `projects/fish/job.py`):
+  - Declare the constants the owner may want to change as settings, with a unit, a range and a short description:
+    `WATER_LINE = param("water_line", 58.0, "mm", 45, 80, "top edge of the water band", step=1)`
+    (`from gcodile.params import named, param`). Pick ranges where the design still works.
+  - Name each shape the owner may want to redraw, where it is made: `named("fish", shape, "the fish, seen from the
+    front")`. This works for outlines and windows (polygons, holes allowed) and for paths such as a track's centre
+    line (`LineString`). Derive cut-outs, offsets and unions after the call, so a redrawn shape gets them too.
+  - Derive mechanism parts from what they serve, so a redrawn shape keeps working: pins where the (named) track
+    crosses their x positions, a keel or carrier built from the pins.
+  - The owner then changes them in the app (`gcodile app projects/<name>`) or you do it with
+    `gcodile code set|export|import|revert`. The changes go to `params.json` and `overrides/`, never into `job.py`.
+    Use `by="agent"` from Python.
 
 ## 4. Layers and moving parts (`gcodile.stack`)
 
@@ -111,6 +123,9 @@ Single-sheet projects use a plain `Job` with `Profile` / `Pocket` operations ins
 - Besides the per-layer files the build nests all parts onto boards (`out/sheets/`, one job per sheet load) and writes
   `out/PLAN.md` and `out/viewer.html`. `--sheet WxH` plans for an offcut instead of the library's board size.
 - Re-check any file on its own: `.venv/bin/gcodile check file.nc --machine <id> --stock WxDxT --tool <tool>`.
+- `gcodile code show <project>` prints the settings, objects, layers and the design checks without building.
+  After you change a setting or redraw an object, read its warnings: a track that shows, pins off their track,
+  pin holes without material around them, a part outside the frame, inside corners tighter than the cutter.
 - Code changes to gcodile itself need `.venv/bin/python -m pytest -q` green.
 
 ## 7. Look at every preview

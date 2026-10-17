@@ -1,19 +1,22 @@
-"""Local web app for the workflow: `gcodile app` serves app.html and a JSON API on 127.0.0.1.
+"""Local web app: `gcodile app` serves app.html and a JSON API on 127.0.0.1.
 
-The API is a thin layer over gcodile.workflow: every request opens the project folder, runs one workflow
-function and returns its result together with `workflow.view()`. The page only shows that view and sends the
-user's decisions back, so everything it can do, an agent can do with the same functions or the CLI.
+Two kinds of projects, each over its one operation layer: image projects (project.json) over gcodile.workflow,
+code projects (job.py) over gcodile.code. Every request opens the project folder, runs one function and returns
+its result together with the project's view. The page only shows that view and sends the user's decisions back,
+so everything it can do, an agent can do with the same functions or the CLI.
 
   GET  /                                  the app
-  GET  /api/projects                      workflow projects under projects/ and private/
+  GET  /api/projects                      image and code projects under projects/ and private/
   GET  /api/view?project=projects/<name>  everything the app shows for a project
-  POST /api/new      {"folder": "projects/<name>", "width": 200}
-  POST /api/image?project=...&name=photo.jpg   (body: the image file) - step 1
-  POST /api/run      {"project": "...", "op": "<operation>", "args": {...}}
+  POST /api/new      {"folder": "projects/<name>", "width": 200}             a new image project
+  POST /api/image?project=...&name=photo.jpg   (body: the image file)       image project, step 1
+  POST /api/run      {"project": "...", "op": "<operation>", "args": {...}}  one operation (OPS, CODE_OPS)
+  GET  /api/object?project=...&name=<object>                                a code project's object as SVG
+  POST /api/object?project=...&name=<object>&file=edited.svg  (body: SVG)   load a redrawn object
   GET  /files/<projects|private>/<name>/<path>  a file of the project (image, previews, machine files)
 
 Local use only: it binds to 127.0.0.1, serves nothing outside the project folders, and runs one operation
-at a time.
+at a time. It runs a code project's job.py, so it only opens folders under projects/ and private/.
 """
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from . import code
 from . import workflow as wf
 from .config import ROOT
 
@@ -38,6 +42,11 @@ OPS = {  # operation -> workflow function; each takes the project first
     "remove_layer": wf.remove_layer, "move_layer": wf.move_layer, "assign": wf.assign, "reset_shapes": wf.reset_shapes,
     "settings": wf.set_settings, "simulate": wf.simulate, "export": wf.export,
 }
+CODE_OPS = {  # operation -> gcodile.code function, for code projects
+    "set": code.set_params, "reset": code.reset_params, "revert": code.revert_object,
+    "simulate": code.simulate, "export": code.export,
+}
+MAX_SVG = 20 * 1024 * 1024
 TEXT = {".md", ".nc", ".json", ".txt", ".svg", ".html"}
 
 
@@ -58,17 +67,38 @@ class App:
             return self._view(ref)
 
     def _view(self, ref: str) -> dict:
-        p = wf.load(self.folder(ref))
-        v = wf.view(p)
+        folder = self.folder(ref)
+        v = code.view(code.load(folder)) if code.is_code(folder) else wf.view(wf.load(folder))
         v["folder"] = ref
         return v
 
     def run(self, ref: str, op: str, args: dict) -> dict:
-        if op not in OPS:
-            raise wf.WorkflowError(f"unknown operation '{op}' ({', '.join(OPS)})")
+        folder = self.folder(ref)
+        is_code = code.is_code(folder)
+        ops = CODE_OPS if is_code else OPS
+        if op not in ops:
+            raise wf.WorkflowError(f"unknown operation '{op}' ({', '.join(ops)})")
         with self.lock:
-            p = wf.load(self.folder(ref))
-            result = OPS[op](p, **{**args, "by": "app"})
+            p = code.load(folder) if is_code else wf.load(folder)
+            result = ops[op](p, **{**args, "by": "app"})
+            return {"result": result, "view": self._view(ref)}
+
+    def code_project(self, ref: str) -> code.CodeProject:
+        folder = self.folder(ref)
+        if not code.is_code(folder):
+            raise wf.WorkflowError(f"{ref} is not a code project (no job.py)")
+        return code.load(folder)
+
+    def object_svg(self, ref: str, name: str) -> bytes:
+        with self.lock:
+            cp = self.code_project(ref)
+            code.override_path(cp, name)  # a valid name
+            return code.object_svg(code.run_job(cp), name).encode()
+
+    def load_object(self, ref: str, name: str, data: bytes, source: str | None) -> dict:
+        with self.lock:
+            cp = self.code_project(ref)
+            result = code.import_object(cp, name, data, by="app", source=Path(source).name if source else None)
             return {"result": result, "view": self._view(ref)}
 
     def new(self, ref: str, width: float | None = None) -> dict:
@@ -134,7 +164,21 @@ def handler(app: App):
             if url.path == "/":
                 return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             if url.path == "/api/projects":
-                return self.guard(lambda: {"projects": wf.projects(app.root)})
+                return self.guard(lambda: {"projects": sorted(wf.projects(app.root) + code.projects(app.root),
+                                                              key=lambda p: (p["private"], p["folder"]))})
+            if url.path == "/api/object":
+                try:
+                    body = app.object_svg(q.get("project"), q.get("name"))
+                except (wf.WorkflowError, ValueError, OSError) as e:
+                    return self.reply({"error": str(e)}, 400)
+                self.send_response(200)
+                self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="{q.get("name")}.svg"')
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if url.path == "/api/view":
                 return self.guard(lambda: app.view(q.get("project")))
             if url.path.startswith("/files/"):
@@ -158,6 +202,10 @@ def handler(app: App):
             body = self.rfile.read(n)
             if url.path == "/api/image":
                 return self.guard(lambda: app.image(q.get("project"), q.get("name", "image.png"), body))
+            if url.path == "/api/object":
+                if n > MAX_SVG:
+                    return self.reply({"error": f"too large for an SVG: {n / 1e6:.0f} MB"}, 413)
+                return self.guard(lambda: app.load_object(q.get("project"), q.get("name"), body, q.get("file")))
             try:
                 data = json.loads(body or b"{}")
             except ValueError:

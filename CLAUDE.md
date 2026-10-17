@@ -22,6 +22,9 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 - Units are mm. **X0 Y0 = front-left stock corner, Z0 = stock top.** Negative Z goes into the material.
 - A project is `projects/<name>/job.py` with `job() -> Job` (or a `Stack` for layered projects) that names its machine,
   or a workflow project: `project.json` from `gcodile app` / `gcodile workflow` (`gcodile/workflow.py`).
+  A job.py declares adjustable values with `param()` and redrawable shapes with `named()` (`gcodile/params.py`).
+  Their changes live in `params.json` and `overrides/` next to it (`gcodile code`, the app), never in job.py
+  (`docs/code-projects.md`).
   `out/` is generated locally by `gcodile build` and gitignored; only `projects/heart/out/` stays committed as an example. Never edit it by hand.
 - **Through cuts:** slightly too deep beats not cutting through. Default overcut is 0.8 mm (limit `max_spoilboard_cut`).
 - One `.nc` file per tool. Tool changes are manual, and Z gets zeroed again after each one.

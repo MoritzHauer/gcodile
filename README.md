@@ -24,6 +24,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/gcodile machines                 # list machine profiles
 .venv/bin/gcodile build projects/heart     # build a project
 .venv/bin/gcodile app projects/waves       # the image workflow in the browser (127.0.0.1)
+.venv/bin/gcodile app projects/fish        # a code project in the browser: settings, redraw objects, motion
 .venv/bin/python -m pytest -q
 ```
 
@@ -72,15 +73,30 @@ so an AI assistant can plan and continue the same project (skill `image-workflow
 any other project. Example: [projects/waves](projects/waves/project.json), sun and two layers of waves; the waves share
 one 8 mm mill sheet with two levels, the back and the sun layer are laser cut.
 
+## Adjusting a code project: settings and redrawn objects
+
+A `job.py` can declare what may be changed without editing it (`gcodile/params.py`):
+settings with `param("water_line", 58.0, "mm", 45, 80, "top edge of the water band")`, and named objects with
+`named("fish", shape, "the fish")`. The app opens code projects too (`gcodile app projects/fish`). It shows the
+settings as fields and sliders, the front view with a slider per moving layer, the 3D stack, the checks, the
+simulation, the plan and the files. A named object can be downloaded as an SVG in mm, redrawn in Inkscape and loaded
+back. Every change runs `job.py` again, so cut-outs, pin holes, tracks, pockets, G-code and checks follow. The
+checks warn when a change breaks something: a track that shows, pins off their track, a part outside the frame,
+inside corners tighter than the cutter.
+Values and drawings are kept next to `job.py` in `params.json` (with a history of who changed what) and
+`overrides/<name>.svg`. The same operations run from the shell (`gcodile code show|set|reset|export|import|revert|simulate`)
+and from Python (`gcodile.code`), and `gcodile build` uses them too.
+See [docs/code-projects.md](docs/code-projects.md). It also says how to make an existing project adjustable.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow.py`) and its web app (`app.py`, `app.html`) |
+| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow.py`), code projects' settings and redrawn objects (`params.py`, `code.py`) and the web app for both (`app.py`, `app.html`) |
 | `gcodile/laser/` | Laser: hand-off SVG for LightBurn and its reader, checker, burn simulation, laser jobs and nesting |
 | `machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
 | `tools/` | `mill.toml`: cutters (feeds, speeds, which ones the owner has); `materials.toml`: sheet materials and thicknesses in stock, board size |
-| `projects/<name>/` | One project = `job.py`, or `project.json` for a workflow project; `out/` is generated locally and gitignored (only the heart example is committed) |
+| `projects/<name>/` | One project = `job.py` (with `params.json` and `overrides/` once something is adjusted), or `project.json` for a workflow project; `out/` is generated locally and gitignored (only the heart example is committed) |
 | `private/<name>/` | Personal projects (gifts, names, dates), built the same way; the whole folder is gitignored |
 | `laser/` | Standalone laser tools imported from the Workshop folder: checker, burn simulator, web UI, generators; their output goes to the gitignored `laser/out/` ([laser/README.md](laser/README.md)) |
 | `.claude/skills/` | Claude skills `image-workflow` (image to laser and mill files), `mill-project-create` (idea to checked G-code), `laser-svg-create` and `laser-svg-review` |
@@ -141,3 +157,5 @@ Every build also answers the workshop questions before the mill runs:
 
 - [heart](projects/heart/out/SETUP.md): 75 mm heart cut out of 8 mm plywood, 4 mm end mill
 - [waves](projects/waves/project.json): workflow project from an image, 240 x 160 mm, laser and mill layers
+- [fish](projects/fish/job.py): code project, 220 x 150 mm, four sheets. A fish rides two pins in a wavy groove behind a
+  framed window. It has six settings and three objects to redraw (`fish`, `track`, `window`).

@@ -916,16 +916,22 @@ def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, pict
     pb = ProjectBuild(p.name, out, stack, plan, stack=sb)
     from .viewer import write_viewer
     pb.viewer = write_viewer(pb, out / "viewer.html")
+    return mill_summary(lambda f: _rel(p, f), machine, plan, out, pb.viewer)
+
+
+def mill_summary(rel, machine: Machine, plan, out: Path, viewer: Path | None) -> dict:
+    """A mill's plan for the report: boards, sheet loads in order with files and findings, time. `out` holds
+    PLAN.md and sheets/; `rel` turns a path into the one the report shows."""
     loads = []
     for ld in plan.loads:
         b = ld.built
         loads.append({"name": ld.job.name, "material": ld.group.label, "parts": [pl.part.name for pl in ld.sheet.placements],
-                      "files": [_rel(p, o.nc) for o in b.outputs] + [_rel(p, out / "sheets" / ld.job.name / "SETUP.md")],
+                      "files": [rel(o.nc) for o in b.outputs] + [rel(out / "sheets" / ld.job.name / "SETUP.md")],
                       "tools": [o.tool.id for o in b.outputs], "minutes": b.minutes,
-                      "preview": _rel(p, b.milled.figure) if b.milled else None,
+                      "preview": rel(b.milled.figure) if b.milled else None,
                       "findings": [f for o in b.outputs for f in o.findings] + (b.milled.findings if b.milled else [])})
-    return {"machine": mid, "title": machine.title, "kind": "mill", "plan": _rel(p, out / "PLAN.md"),
-            "viewer": _rel(p, pb.viewer), "loads": loads, "findings": plan.findings,
+    return {"machine": machine.id, "title": machine.title, "kind": "mill", "plan": rel(out / "PLAN.md"),
+            "viewer": rel(viewer) if viewer else None, "loads": loads, "findings": plan.findings,
             "boards": [{"material": g.label, "count": len(g.sheets), "board": list(g.board), "blank": list(g.blank),
                         "in_stock": bool(g.info and g.info.in_stock(g.thickness))} for g in plan.groups],
             "minutes": plan.minutes, "tool_changes": plan.tool_changes, "files": len(plan.files)}
@@ -1194,11 +1200,13 @@ def _project_ref(folder: Path) -> str:
 
 
 def projects(root: Path = ROOT) -> list[dict]:
-    """Workflow projects under projects/ and private/."""
+    """Image (workflow) projects under projects/ and private/."""
     out = []
     for where in ROOTS:
         for state in sorted((root / where).glob(f"*/{STATE}")):
-            out.append({"folder": f"{where}/{state.parent.name}", "name": state.parent.name, "private": where == "private"})
+            if not (state.parent / "job.py").exists():  # a job.py makes it a code project (gcodile.code)
+                out.append({"folder": f"{where}/{state.parent.name}", "name": state.parent.name,
+                            "private": where == "private", "kind": "image"})
     return out
 
 

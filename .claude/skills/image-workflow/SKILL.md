@@ -49,6 +49,16 @@ the same names as in the app's API (`gcodile/app.py`: `OPS`).
 - **Machines** decide the process: lasers get a LightBurn SVG (red hairline cut, black fill engrave), mills get
   G-code per cutter. Material comes from `tools/materials.toml`; a thickness not in stock is a warning.
 
+## Code projects in the same app
+
+`gcodile app` also opens projects written as `job.py` (see the `mill-project-create` skill). Their steps are
+different: design and settings, redraw objects, simulate, files. A job.py declares its settings with
+`param("name", default, "mm", min, max, "what it does")` and its redrawable shapes with
+`named("name", geometry, "what it is")` (`gcodile/params.py`). The owner changes them in the app. You do it with
+`gcodile code show|set|reset|export|import|revert|simulate <project>` or `gcodile.code` from Python
+(`by="agent"`). Changes are kept in `params.json` and `overrides/` next to job.py, with a history, like
+`project.json`. See `docs/code-projects.md`.
+
 ## Check before saying done
 
 1. `gcodile workflow show` lists ERROR and WARNING per layer before anything is built: fix the errors.

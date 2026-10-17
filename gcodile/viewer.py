@@ -19,13 +19,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from shapely.geometry import MultiPoint, Point, Polygon
+from shapely.geometry import Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .milled import DESIGN, GOUGED, MISSED
 from .plan import minutes
-from .stack import position_label, surface
+from .stack import pose_matrix, position_label, surface
 
 if TYPE_CHECKING:
     from .job import Built
@@ -196,10 +196,7 @@ def _motion(layer, samples: int = 201) -> str:
     if type(m).__name__ == "Linear":
         return f'{name} data-motion="linear" data-dx="{m.travel[0]:g}" data-dy="{m.travel[1]:g}"'
     # any other rigid motion: its pose sampled along the travel, as SVG matrices
-    frames = []
-    for s in np.linspace(0, 1, samples):
-        (x0, y0), (x1, y1), (x2, y2) = (p.coords[0] for p in m.pose(MultiPoint([(0, 0), (1, 0), (0, 1)]), s).geoms)
-        frames.append(" ".join(f"{v:.5g}" for v in (x1 - x0, y1 - y0, x2 - x0, y2 - y0, x0, y0)))
+    frames = [" ".join(f"{v:.5g}" for v in pose_matrix(m, s)) for s in np.linspace(0, 1, samples)]
     return f'{name} data-motion="matrix" data-m="{";".join(frames)}"'
 
 

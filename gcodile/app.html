@@ -88,10 +88,19 @@ a{color:var(--acc)}
 .hist{font-size:12.5px;color:var(--mute);max-height:220px;overflow:auto;margin-top:8px}
 .hist div{padding:2px 0;border-bottom:1px dotted var(--line)}
 .empty{max-width:640px;margin:40px auto}
+.params{display:grid;gap:10px}
+.param{display:grid;grid-template-columns:minmax(120px,175px) minmax(0,1fr);gap:2px 10px;align-items:center}
+.param small{grid-column:2}.param .pin{display:flex;gap:8px;align-items:center}
+.param input[type=range]{flex:1;min-width:60px}.param.set label b{color:var(--acc)}
+@media (max-width:520px){.param{grid-template-columns:1fr}.param small{grid-column:1}}
+a.button{display:inline-block;text-decoration:none;border:1px solid var(--acc);background:var(--acc);color:var(--acc-ink);
+  border-radius:6px;padding:5px 12px}
+.motion{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:8px}
+ol.how{margin:0;padding-left:20px;font-size:14px}ol.how li{margin:2px 0}
 </style></head>
 <body>
 <header>
-  <h1>gcodile <small>workflow</small></h1>
+  <h1>gcodile <small id="kind">app</small></h1>
   <select id="proj" aria-label="Project"></select>
   <button class="alt small" id="newbtn" type="button">New project</button>
   <span class="grow"></span>
@@ -102,13 +111,20 @@ a{color:var(--acc)}
 <div id="busy" class="busy" hidden><div><span class="spin"></span><span id="busymsg">Working…</span></div></div>
 <script>
 "use strict";
-const STEPS = [["image", "1 Image and shapes"], ["layers", "2 Layers"], ["material", "3 Material"],
-  ["process", "4 Process"], ["simulate", "5 Simulate and check"], ["export", "6 Machine files"]];
+const STEPS = {image: [["image", "1 Image and shapes"], ["layers", "2 Layers"], ["material", "3 Material"],
+  ["process", "4 Process"], ["simulate", "5 Simulate and check"], ["export", "6 Machine files"]],
+  code: [["design", "1 Design and settings"], ["objects", "2 Redraw objects"], ["simulate", "3 Simulate and check"],
+  ["export", "4 Machine files"]]};
+const steps = () => STEPS[S.v && S.v.kind === "code" ? "code" : "image"];
+const isCode = () => S.v && S.v.kind === "code";
+const stepTitle = k => steps().find(([x]) => x === k)[1];
 const ROLE_TEXT = {sheet: "sheet: cut out", top: "top level: stays, the rest of the sheet is pocketed (mill)",
   pocket: "pocket (mill)", engrave: "engrave"};
 const PALETTE = ["#d4a373", "#6d9dc5", "#e07a5f", "#81b29a", "#9b8ac4", "#f2cc8f", "#3d5a80", "#c97b84", "#7f9c4f", "#8d6e63"];
 const ENGRAVED = "#4a2e1c";
-const S = {ref: null, v: null, step: "image", sel: new Set(), colorBy: "picture", rx: 16, ry: -26, spread: 0.5};
+const S = {ref: null, v: null, step: "image", sel: new Set(), colorBy: "picture", rx: 16, ry: -26, spread: 0.5,
+  pos: {}, xray: false, auto: true, redraw: null};
+try { S.auto = localStorage.getItem("gcodile.auto") !== "0"; } catch (e) { /* no storage: keep the default */ }
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const fmt = (x, d = 0) => (x == null ? "-" : Number(x).toFixed(d));
@@ -143,14 +159,15 @@ async function loadProjects() {
   const r = await call("/api/projects");
   const sel = $("#proj");
   sel.innerHTML = `<option value="">Open a project…</option>` + r.projects.map(p =>
-    `<option value="${esc(p.folder)}">${esc(p.folder)}${p.private ? " (private)" : ""}</option>`).join("");
+    `<option value="${esc(p.folder)}">${esc(p.folder)}${p.kind === "code" ? " (job.py)" : ""}${p.private ? " (private)" : ""}</option>`).join("");
   if (S.ref) sel.value = S.ref;
   return r.projects;
 }
 async function openProject(ref) {
   if (!ref) { S.ref = null; S.v = null; render(); return; }
   await busy("Opening…", async () => {
-    S.v = await call("/api/view?project=" + encodeURIComponent(ref)); S.ref = ref; S.sel.clear();
+    S.v = await call("/api/view?project=" + encodeURIComponent(ref)); S.ref = ref; S.sel.clear(); S.pos = {};
+    if (!steps().some(([k]) => k === S.step)) S.step = steps()[0][0];
     $("#proj").value = ref; syncUrl(); render();
   });
 }
@@ -164,8 +181,8 @@ const file = p => `/files/${S.ref}/${p}`.replace(/\/+/g, "/") + `?t=${encodeURIC
 // ---------------------------------------------------------------- frame
 function render() {
   const root = $("#root");
-  if (!S.v) { root.innerHTML = welcome(); bindWelcome(); $("#status").innerHTML = ""; return; }
-  root.innerHTML = `<div class="layout"><nav class="steps">${STEPS.map(([k, t]) =>
+  if (!S.v) { root.innerHTML = welcome(); bindWelcome(); $("#status").innerHTML = ""; $("#kind").textContent = "app"; return; }
+  root.innerHTML = `<div class="layout"><nav class="steps">${steps().map(([k, t]) =>
     `<button type="button" data-step="${k}" class="${S.step === k ? "on" : ""}"><span class="dot ${stepState(k)}"></span>${t}</button>`).join("")}
     <div class="hist"><b>Decisions</b>${(S.v.state.history || []).slice().reverse().map(h =>
       `<div>${esc(h.at.slice(5, 16).replace("T", " "))} <b>${esc(h.step)}</b> ${esc(h.change)} <i>(${esc(h.by)})</i></div>`).join("")}</div>
@@ -173,29 +190,34 @@ function render() {
   root.querySelectorAll("nav.steps button").forEach(b => b.onclick = () => { S.step = b.dataset.step; syncUrl(); render(); scrollTo(0, 0); });
   const main = $("#main");
   ({image: stepImage, layers: stepLayers, material: stepMaterial, process: stepProcess, simulate: stepSimulate,
-    export: stepExport})[S.step](main);
+    export: stepExport, design: stepDesign, objects: stepObjects})[S.step](main);
   $("#status").innerHTML = statusChip();
+  $("#kind").textContent = isCode() ? "code project" : "image workflow";
 }
 function statusChip() {
   const rep = S.v.report, quick = allQuick();
   if (rep && !rep.stale) return rep.errors ? `<span class="chip err">${rep.errors} errors: do not run</span>`
-    : rep.warnings ? `<span class="chip warn">${rep.warnings} warnings</span>` : `<span class="chip ok">all checks passed</span>`;
+    : rep.warnings ? `<span class="chip warn">${plural(rep.warnings, "warning")}</span>` : `<span class="chip ok">all checks passed</span>`;
   const e = quick.filter(f => f.level === "ERROR").length, w = quick.filter(f => f.level === "WARNING").length;
-  return (e ? `<span class="chip err">${e} problems</span> ` : w ? `<span class="chip warn">${w} warnings</span> ` : "")
+  return (e ? `<span class="chip err">${plural(e, "problem")}</span> ` : w ? `<span class="chip warn">${plural(w, "warning")}</span> ` : "")
     + `<span class="chip mute">${rep ? "changed since the last simulation" : "not simulated yet"}</span>`;
 }
-const allQuick = () => S.v.findings.concat(...S.v.layers.map(l => l.findings));
+const allQuick = () => isCode() ? S.v.findings : S.v.findings.concat(...S.v.layers.map(l => l.findings));
+const worst = fs => fs.some(f => f.level === "ERROR") ? "err" : fs.some(f => f.level === "WARNING") ? "warn" : "ok";
 function stepState(k) {
-  const v = S.v, lf = v.layers.flatMap(l => l.findings);
-  const worst = fs => fs.some(f => f.level === "ERROR") ? "err" : fs.some(f => f.level === "WARNING") ? "warn" : "ok";
+  const v = S.v, rep = v.report;
+  if (k === "simulate") return !rep ? "" : rep.stale ? "warn" : rep.errors ? "err" : rep.warnings ? "warn" : "ok";
+  if (k === "export") return rep && !rep.stale && !rep.errors ? "ok" : "";
+  if (isCode()) {
+    if (k === "design") return worst(v.findings);
+    return v.objects.some(o => o.redrawn) ? worst(v.findings.filter(f => /redrawn/.test(f.text))) : "";
+  }
+  const lf = v.layers.flatMap(l => l.findings);
   if (k === "image") return v.trace ? "ok" : "";
   if (!v.trace) return "";
   if (k === "layers") return !v.layers.length ? "" : v.layers.some(l => !l.sheet) ? "err" : "ok";
   if (k === "material") return lf.some(f => /stock|materials\.toml/.test(f.text)) ? "warn" : v.layers.length ? "ok" : "";
   if (k === "process") return v.layers.length ? worst(lf) : "";
-  const rep = v.report;
-  if (k === "simulate") return !rep ? "" : rep.stale ? "warn" : rep.errors ? "err" : rep.warnings ? "warn" : "ok";
-  if (k === "export") return rep && !rep.stale && !rep.errors ? "ok" : "";
 }
 function findings(fs, openNotes) {
   if (!fs || !fs.length) return "";
@@ -231,13 +253,24 @@ function shapesSvg(mode) {
   }).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox()}"><g transform="scale(1,-1)">${body}</g></svg>`;
 }
-function layerSvg(l, w) {
+function layerBody(l) {  // an image project's layer: sheet, pocketed area, two levels, engraving
+  const t = S.v.trace, color = S.v.state.layers[l.index].color;
+  return pathEl(l.sheet, color, `stroke="#0006" stroke-width="${t.width / 900}"`)
+    + pathEl(l.pocket, darken(color, 0.78)) + l.top.map(([d, c]) => pathEl(d, c)).join("") + pathEl(l.engrave, ENGRAVED);
+}
+function stackModel() {
+  // the sheets for the 3D view: picture frame (mm, Y up) and per sheet its depth, plane and SVG body
+  if (isCode()) {
+    const [x0, y0, x1, y1] = S.v.frame;
+    return {x0, y0, w: x1 - x0, h: y1 - y0, depth: S.v.layers.reduce((m, l) => Math.max(m, l.z + l.thickness), 0),
+      layers: S.v.layers.map(l => ({z: l.z, k: l.plane, body: codeLayer(l, false)}))};
+  }
   const t = S.v.trace;
-  const shade = darken(S.v.state.layers[l.index].color, 0.78);
-  const body = pathEl(l.sheet, S.v.state.layers[l.index].color, `stroke="#0006" stroke-width="${t.width / 900}"`)
-    + pathEl(l.pocket, shade) + l.top.map(([d, c]) => pathEl(d, c)).join("") + pathEl(l.engrave, ENGRAVED);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox(0)}" width="${w}" height="${w * t.height / t.width}">
-    <g transform="scale(1,-1)">${body}</g></svg>`;
+  if (!t) return {x0: 0, y0: 0, w: 1, h: 1, depth: 0, layers: []};
+  let z = 0;
+  const layers = S.v.layers.filter(l => l.sheet).map((l, k) => {
+    const th = S.v.state.layers[l.index].thickness, out = {z, k, body: layerBody(l)}; z += th; return out; });
+  return {x0: 0, y0: 0, w: t.width, h: t.height, depth: z, layers};
 }
 function darken(hex, f) {
   const n = parseInt(hex.slice(1), 16);
@@ -256,24 +289,18 @@ function bindStack() {
   const scene = $("#scene");
   if (!scene) return;
   const draw = () => {
-    const t = S.v.trace, ls = S.v.layers.filter(l => l.sheet);
-    const W = Math.min(scene.clientWidth - 90, (scene.clientHeight - 90) * t.width / t.height), pxmm = W / t.width;
+    const m = stackModel();
+    const W = Math.min(scene.clientWidth - 90, (scene.clientHeight - 90) * m.w / m.h), pxmm = W / m.w;
     const st = $("#stack3d");
-    st.style.width = W + "px"; st.style.height = W * t.height / t.width + "px";
-    let z = 0;
-    st.innerHTML = ls.map(l => {
-      const th = S.v.state.layers[l.index].thickness, html = `<div data-z="${z}">${layerSvg(l, W)}</div>`;
-      z += th; return html;
-    }).join("");
-    let k = 0;
-    st.querySelectorAll("div[data-z]").forEach(d => {
-      const svg = d.firstElementChild; d.replaceWith(svg);
-      svg.style.transform = `translateZ(${(+d.dataset.z) * pxmm * 3 + k * S.spread * 90}px)`; k++;
-    });
+    st.style.width = W + "px"; st.style.height = W * m.h / m.w + "px";
+    st.innerHTML = m.layers.map(l => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${m.x0} ${-m.y0 - m.h} ${m.w} ${m.h}"
+      width="${W}" height="${W * m.h / m.w}" style="transform:translateZ(${l.z * pxmm * 3 + l.k * S.spread * 90}px)">
+      <g transform="scale(1,-1)">${l.body}</g></svg>`).join("");
     st.style.transform = `rotateX(${S.rx}deg) rotateY(${S.ry}deg)`;
-    $("#stackinfo").textContent = `${ls.length} layers, ${fmt(z, 1)} mm deep (depth x3). Drag to turn.`;
+    $("#stackinfo").textContent = `${m.layers.length} layers, ${fmt(m.depth, 1)} mm deep (depth x3). Drag to turn.`;
   };
   draw();
+  S.redraw = draw;
   let drag = null;
   scene.onpointerdown = e => { drag = [e.clientX, e.clientY, S.rx, S.ry]; scene.setPointerCapture(e.pointerId); };
   scene.onpointermove = e => { if (!drag) return;
@@ -289,10 +316,13 @@ addEventListener("resize", () => { if ($("#scene")) bindStack(); });
 
 // ---------------------------------------------------------------- welcome / new project
 function welcome() {
-  return `<div class="empty card"><h2>From an image to machine files</h2>
-    <p class="lead">Every step shows what the tools suggest; you decide, change it, run it again and see the result.
-    The project is a folder with a readable <code>project.json</code>: an agent can open and continue it with
-    <code>gcodile workflow</code> or Python, and you see its changes here.</p>
+  return `<div class="empty card"><h2>From an image or a job.py to machine files</h2>
+    <p class="lead"><b>Image projects</b> go step by step from an image to layers and machine files: every step shows what
+    the tools suggest; you decide, change it, run it again and see the result. The project is a folder with a readable
+    <code>project.json</code>: an agent can open and continue it with <code>gcodile workflow</code> or Python.</p>
+    <p class="lead"><b>Code projects</b> are a <code>job.py</code>: here you change the settings it declares, redraw its
+    named objects in Inkscape, run the motion, simulate, check and export. The changes go to <code>params.json</code>
+    next to it (also with <code>gcodile code</code>); job.py itself is never changed.</p>
     <h3>Open a project</h3><div id="plist" class="mute">Loading…</div>
     <h3 style="margin-top:16px">New project</h3>
     <div class="form"><label>Name<input id="nname" placeholder="e.g. waves" pattern="[A-Za-z0-9._-]+"></label>
@@ -303,8 +333,9 @@ function welcome() {
 }
 async function bindWelcome() {
   const ps = await loadProjects();
-  $("#plist").innerHTML = ps.length ? ps.map(p => `<div><a href="?project=${encodeURIComponent(p.folder)}#image" data-open="${esc(p.folder)}">${esc(p.folder)}</a></div>`).join("")
-    : "No workflow projects yet.";
+  $("#plist").innerHTML = ps.length ? ps.map(p => `<div><a href="?project=${encodeURIComponent(p.folder)}" data-open="${esc(p.folder)}">${esc(p.folder)}</a>
+    <small>${p.kind === "code" ? "code project (job.py)" : "image project"}</small></div>`).join("")
+    : "No projects yet.";
   document.querySelectorAll("[data-open]").forEach(a => a.onclick = e => { e.preventDefault(); openProject(a.dataset.open); });
   $("#ncreate").onclick = () => newProject($("#nwhere").value + "/" + $("#nname").value.trim(), +$("#nwidth").value);
 }
@@ -564,7 +595,7 @@ function stepSimulate(main) {
   const banner = !rep ? `<div class="banner warn">Not simulated yet.</div>`
     : rep.stale ? `<div class="banner warn">The project changed since this simulation (${esc(rep.built_at.replace("T", " "))}): simulate again.</div>`
     : rep.errors ? `<div class="banner err"><b>${rep.errors} errors: do not run these files.</b> ${rep.warnings} warnings. See below.</div>`
-    : rep.warnings ? `<div class="banner warn"><b>No errors, ${rep.warnings} warnings:</b> read them before running anything.</div>`
+    : rep.warnings ? `<div class="banner warn"><b>No errors, ${plural(rep.warnings, "warning")}:</b> read them before running anything.</div>`
     : `<div class="banner ok"><b>All checks passed.</b> Still: every new file runs as an air cut or frame first.</div>`;
   const layerCards = rep ? rep.layers.map(row => `<div class="card"><h3>${row.index}: ${esc(row.name)} <small>${esc(row.machine)} (${esc(row.kind)})</small>
       ${chips(row.findings)}</h3>
@@ -581,7 +612,7 @@ function stepSimulate(main) {
       <div class="figs">${m.loads.map(ld => `<figure>${ld.preview ? `<a href="${file(ld.preview)}" target="_blank"><img loading="lazy" src="${file(ld.preview)}" alt=""></a>` : ""}
         <figcaption><b>Sheet load ${esc(ld.name)}</b> (${esc(ld.material)}): ${ld.parts.map(esc).join(", ")} ${chips(ld.findings)}</figcaption>
         ${findings(ld.findings)}</figure>`).join("")}</div>${findings(m.findings)}</div>`).join("") : "";
-  main.innerHTML = `<h2>5 Simulate and check</h2>
+  main.innerHTML = `<h2>${stepTitle("simulate")}</h2>
   <p class="lead">Writes every machine file, then reads them back like any other file: the G-code checker and the milled-result
   simulation for the mill, the laser checker and the burn simulation for the laser, the nesting onto boards and the plans.</p>
   <div class="btns" style="margin:0 0 12px"><button type="button" id="dosim">Simulate and check</button>
@@ -608,18 +639,151 @@ function stepExport(main) {
         <td>${ld.files.map(f => `<a href="${file(f)}" target="_blank">${esc(f.split("/").pop())}</a>`).join("<br>")} ${chips(ld.findings)}</td></tr>`).join("")}
       </tbody></table>
       <p><a href="${file(m.plan)}" target="_blank">PLAN.md</a>${m.viewer ? ` · <a href="${file(m.viewer)}" target="_blank">viewer.html</a>` : ""}</p></div>`).join("") : "";
-  main.innerHTML = `<h2>6 Machine files</h2>
+  main.innerHTML = `<h2>${stepTitle("export")}</h2>
   <p class="lead">G-code for each mill sheet load (one file per cutter), an SVG for each laser sheet load (red = cut,
-  black = engrave), setup sheets, plans and PROJECT.md. Files with an ERROR on their setup sheet do not run.</p>
+  black = engrave), setup sheets, plans and ${isCode() ? "STACK.md" : "PROJECT.md"}. Files with an ERROR on their setup sheet do not run.</p>
   <div class="btns" style="margin:0 0 12px"><button type="button" id="doexport">${rep && !rep.stale ? "Export" : "Simulate and export"}</button>
     ${zip ? `<a href="${file(zip)}">Download all files (zip)</a>` : ""}
     <small>The files are also on disk in <code>${esc(S.ref)}/out/</code>.</small></div>
   ${rep ? (rep.stale ? `<div class="banner warn">The project changed since the last simulation: export builds it again.</div>`
-    : rep.errors ? `<div class="banner err"><b>${rep.errors} errors: do not run.</b> Fix them in steps 2-4 and simulate again.</div>` : "") : ""}
+    : rep.errors ? `<div class="banner err"><b>${rep.errors} errors: do not run.</b> Fix them ${isCode() ? "in the design" : "in steps 2-4"} and simulate again.</div>` : "") : ""}
   ${machines}
-  <div class="card"><h3>PROJECT.md</h3><pre id="projmd" class="mute">${rep ? "Loading…" : "Not built yet."}</pre></div>`;
+  <div class="card"><h3>${rep ? esc(rep.project_md.split("/").pop()) : isCode() ? "STACK.md" : "PROJECT.md"}</h3><pre id="projmd" class="mute">${rep ? "Loading…" : "Not built yet."}</pre></div>`;
   $("#doexport").onclick = () => run("export", {}, "Exporting…");
   if (rep) fetch(file(rep.project_md)).then(r => r.text()).then(t => { const p = $("#projmd"); if (p) { p.textContent = t; p.classList.remove("mute"); } });
+}
+
+// ---------------------------------------------------------------- code projects (job.py)
+function pose(l) {
+  if (!l.frames) return "";
+  const n = l.frames.length, f = l.frames[Math.round((S.pos[l.name] || 0) * (n - 1))];
+  return `matrix(${f.join(" ")})`;
+}
+function codeLayer(l) {  // one sheet: outline, paint, pockets (back-face pockets dashed), at its motion position
+  const w = (S.v.frame[2] - S.v.frame[0]) / 900, a = S.xray ? ` fill-opacity=".45"` : "";
+  const body = pathEl(l.d, l.color, `stroke="#0008" stroke-width="${w * 1.2}"${a}`)
+    + l.paint.map(([d, c]) => pathEl(d, c, a)).join("")
+    + l.pockets.map(d => pathEl(d, darken(l.color, 0.8), `stroke="#0006" stroke-width="${w}"${a}`)).join("")
+    + l.back_pockets.map(d => pathEl(d, "none", `stroke="#0008" stroke-dasharray="${4 * w} ${3 * w}" stroke-width="${w}"`)).join("");
+  return l.frames ? `<g transform="${pose(l)}">${body}</g>` : body;
+}
+function frontSvg() {
+  const [x0, y0, x1, y1] = S.v.frame;
+  let body = "";
+  [...new Set(S.v.layers.map(l => l.plane))].forEach((i, k) => {
+    const ls = S.v.layers.filter(l => l.plane === i);
+    if (k && !S.xray) body += ls.map(l => `<g transform="translate(1.5 -1.5)"><g transform="${pose(l)}">${pathEl(l.d, "#000", 'fill-opacity=".28"')}</g></g>`).join("");
+    body += ls.map(codeLayer).join("");
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${-y1} ${x1 - x0} ${y1 - y0}"><g transform="scale(1,-1)">${body}</g></svg>`;
+}
+async function codeChange(op, args, msg) {  // a decision; then, if wanted, the whole simulation
+  const r = await run(op, args, msg);
+  if (r && S.auto && !S.v.error) await run("simulate", {}, "Simulating: G-code, milled result, nesting…");
+  return r;
+}
+function paramField(q) {
+  const n = esc(q.name), unit = q.unit ? `, ${esc(q.unit)}` : "";
+  let input;
+  if (q.kind === "bool") input = `<input type="checkbox" id="p-${n}" data-param="${n}" ${q.value ? "checked" : ""}>`;
+  else if (q.kind === "choice") input = `<select id="p-${n}" data-param="${n}">${q.options.map(o =>
+    `<option ${String(o) === String(q.value) ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  else if (q.kind === "text") input = `<input id="p-${n}" data-param="${n}" value="${esc(q.value)}">`;
+  else {
+    const step = q.step || (q.kind === "int" ? 1 : 0.1), lim = `${q.min != null ? `min="${q.min}"` : ""} ${q.max != null ? `max="${q.max}"` : ""}`;
+    input = `<input type="number" id="p-${n}" data-param="${n}" value="${q.value}" step="${step}" ${lim}>`
+      + (q.min != null && q.max != null ? `<input type="range" data-range="${n}" value="${q.value}" step="${step}" ${lim} aria-label="${n}">` : "");
+  }
+  const range = q.min != null || q.max != null ? ` (${q.min ?? ""}..${q.max ?? ""})` : "";
+  return `<div class="param ${q.set ? "set" : ""}"><label for="p-${n}"><b>${n}</b>${unit}</label><div class="pin">${input}</div>
+    <small>${esc(q.help)}${range}${q.set ? ` · job.py: ${esc(q.default)} <button type="button" class="alt small" data-reset="${n}">reset</button>` : ""}</small></div>`;
+}
+function stepDesign(main) {
+  const v = S.v, moving = v.layers.filter(l => l.frames);
+  const rows = v.layers.map(l => `<tr><td>${l.plane}</td><td>${esc(l.name)}</td><td>${l.thickness} mm</td><td>${esc(l.material)}</td>
+    <td>${esc(l.machine)}</td><td>${l.motion ? esc(l.motion) : ""}</td><td class="num">${l.size.map(x => fmt(x)).join(" x ")} mm</td></tr>`).join("");
+  main.innerHTML = `<h2>1 Design and settings</h2>
+  <p class="lead"><code>${esc(S.ref)}/job.py</code> makes this project. The settings and objects it declares can be changed
+  here; job.py stays as it is, the changes go to <code>params.json</code> next to it. After each change job.py runs again,
+  so the layers, what the motion derives (cut-outs, pin holes, tracks) and the checks follow.</p>
+  ${v.error ? `<div class="banner err"><b>job.py failed:</b> ${esc(v.error)}. Set the last change back, or fix job.py.</div>` : ""}
+  <div class="cols">
+    <div class="card"><h3>Front view ${v.machine ? `<small>${esc(v.machine.title)}</small>` : ""}</h3>
+      <div class="fig" id="front">${v.layers.length ? frontSvg() : ""}</div>
+      <div class="motion">${moving.map(l => `<label class="mute">${esc(l.name)} (${esc(l.motion)})
+        <input type="range" min="0" max="1" step="0.01" value="${S.pos[l.name] || 0}" data-pos="${esc(l.name)}"></label>`).join("")}
+        <label class="mute"><input type="checkbox" id="xray" ${S.xray ? "checked" : ""}> see through: pins, tracks, pockets</label></div></div>
+    <div class="card"><h3>Settings</h3>
+      ${v.params.length ? `<div class="params">${v.params.map(paramField).join("")}</div>`
+        : `<p class="mute">job.py declares no settings: <code>param("name", default, "mm", min, max, "what it does")</code> from <code>gcodile.params</code>.</p>`}
+      <div class="btns"><label class="mute"><input type="checkbox" id="auto" ${S.auto ? "checked" : ""}> simulate and check the machine files after each change</label>
+        ${v.params.some(q => q.set) ? `<button type="button" class="alt small" id="resetall">All back to job.py's values</button>` : ""}</div></div>
+  </div>
+  <div class="card"><h3>Checks of the design</h3><small>Run each time the design changes: what the motion derives and whether it
+    works. The simulation (step 3) checks the machine files themselves.</small>${findings(v.findings) || `<p class="mute">Nothing found.</p>`}</div>
+  <div class="card"><h3>Layers, back to front</h3><div class="scroll"><table><thead><tr><th>Plane</th><th>Layer</th><th>Sheet</th><th>Material</th>
+    <th>Machine</th><th>Moves</th><th class="num">Size</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${v.notes.length ? `<ul class="mute">${v.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>
+  ${v.layers.length ? stack3d() : ""}`;
+  const redraw = () => { const f = $("#front"); if (f) f.innerHTML = frontSvg(); if (S.redraw && $("#scene")) S.redraw(); };
+  main.querySelectorAll("[data-pos]").forEach(r => r.oninput = () => { S.pos[r.dataset.pos] = +r.value; redraw(); });
+  $("#xray").onchange = e => { S.xray = e.target.checked; redraw(); };
+  $("#auto").onchange = e => { S.auto = e.target.checked; try { localStorage.setItem("gcodile.auto", S.auto ? "1" : "0"); } catch (x) { /* fine */ } };
+  const value = el => el.type === "checkbox" ? el.checked : el.type === "number" ? +el.value : el.value;
+  main.querySelectorAll("[data-param]").forEach(el => el.onchange = () =>
+    codeChange("set", {values: {[el.dataset.param]: value(el)}}, "Running job.py…"));
+  main.querySelectorAll("[data-range]").forEach(r => {
+    const num = $(`#p-${CSS.escape(r.dataset.range)}`);
+    r.oninput = () => { num.value = r.value; };
+    r.onchange = () => codeChange("set", {values: {[r.dataset.range]: +r.value}}, "Running job.py…");
+  });
+  main.querySelectorAll("[data-reset]").forEach(b => b.onclick = () => codeChange("reset", {names: [b.dataset.reset]}, "Running job.py…"));
+  if ($("#resetall")) $("#resetall").onclick = () => codeChange("reset", {}, "Running job.py…");
+  if (v.layers.length) bindStack();
+}
+function objectSvg(o) {
+  const [x0, y0, x1, y1] = S.v.frame, w = (x1 - x0) / 450;
+  const ref = S.v.layers.map(l => pathEl(l.d, "none", `stroke="#a0a0a0" stroke-width="${w * 0.7}"`)).join("");
+  const gen = o.redrawn ? `<path d="${o.generated}" fill="none" stroke="#1f6feb" stroke-dasharray="${3 * w} ${2 * w}" stroke-width="${w * 1.2}"/>` : "";
+  const cur = o.kind === "area" ? pathEl(o.d, "#ff00001c", `stroke="#e00000" stroke-width="${w * 1.4}"`)
+    : `<path d="${o.d}" fill="none" stroke="#e00000" stroke-width="${w * 1.8}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${-y1} ${x1 - x0} ${y1 - y0}"><g transform="scale(1,-1)">${ref}${gen}${cur}</g></svg>`;
+}
+function stepObjects(main) {
+  const v = S.v, enc = encodeURIComponent;
+  const cards = v.objects.map(o => {
+    const fs = v.findings.filter(f => f.text.includes(o.name) && (f.level !== "INFO" || /redrawn/.test(f.text)));
+    return `<div class="card"><h3>${esc(o.name)} <small>${o.kind === "line" ? "line" : "area"}</small>
+      ${o.redrawn ? `<span class="chip warn">redrawn${o.from ? ": " + esc(o.from) : ""}</span>` : `<span class="chip mute">generated by job.py</span>`}</h3>
+      <p class="mute" style="margin:0 0 6px">${esc(o.help)}</p>
+      <div class="fig">${objectSvg(o)}</div>
+      <div class="btns"><a class="button" href="/api/object?project=${enc(S.ref)}&name=${enc(o.name)}" download="${esc(o.name)}.svg">Download SVG for Inkscape</a>
+        <label class="mute">Load the edited SVG <input type="file" accept=".svg,image/svg+xml" data-load="${esc(o.name)}"></label>
+        ${o.redrawn ? `<button type="button" class="alt" data-revert="${esc(o.name)}">Back to the generated shape</button>` : ""}</div>
+      ${findings(fs, true)}</div>`;
+  }).join("");
+  main.innerHTML = `<h2>2 Redraw objects</h2>
+  <p class="lead">job.py names these objects. To redraw one, download it as SVG, edit it in Inkscape and load it back. The
+  project then uses your drawing instead of the generated shape (kept in <code>overrides/</code> next to job.py), and
+  everything derived from it is made again: cut-outs, tracks, pin holes, pockets, G-code and checks. Going back to the
+  generated shape is one click. Red = the object as used now, blue dashed = generated, grey = the other layers.</p>
+  ${v.error ? `<div class="banner err"><b>job.py failed:</b> ${esc(v.error)}</div>` : ""}
+  <div class="card"><h3>In Inkscape</h3><ol class="how">
+    <li>Open the downloaded SVG. The page is the picture's frame in mm: keep it as it is (no resizing the page to the drawing).</li>
+    <li>Change only the <b style="color:#e00000">red</b> path: node tool (N) to move, add or delete nodes, or draw it anew with
+      a red (#ff0000) stroke. An outline stays closed, a hole is a closed path inside it; a line (a track) stays one open path.</li>
+    <li>Grey (the rest of the picture) and blue dashed (the generated shape) are for reference and are ignored when it is loaded.</li>
+    <li>Save as SVG (Inkscape or plain) and load it here. Round inside corners to at least the cutter radius.</li></ol></div>
+  ${cards || `<p class="mute">job.py names no objects: <code>named("name", geometry, "what it is")</code> from <code>gcodile.params</code>.</p>`}`;
+  main.querySelectorAll("[data-load]").forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    const r = await busy("Loading the drawing…", async () => {
+      const r = await call(`/api/object?project=${enc(S.ref)}&name=${enc(inp.dataset.load)}&file=${enc(f.name)}`, {method: "POST", body: f});
+      S.v = r.view; render(); toast(r.result.message); return r;
+    });
+    if (r && S.auto && !S.v.error) await run("simulate", {}, "Simulating: G-code, milled result, nesting…");
+  });
+  main.querySelectorAll("[data-revert]").forEach(b => b.onclick = () => codeChange("revert", {name: b.dataset.revert}, "Running job.py…"));
 }
 
 // ---------------------------------------------------------------- start
@@ -627,7 +791,7 @@ $("#proj").onchange = e => openProject(e.target.value);
 $("#newbtn").onclick = () => { S.ref = null; S.v = null; syncUrl(); render(); };
 (async () => {
   const u = new URL(location.href), ref = u.searchParams.get("project");
-  if (STEPS.some(([k]) => k === location.hash.slice(1))) S.step = location.hash.slice(1);
+  if ([...STEPS.image, ...STEPS.code].some(([k]) => k === location.hash.slice(1))) S.step = location.hash.slice(1);
   await loadProjects();
   if (ref) await openProject(ref); else render();
 })();
