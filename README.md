@@ -148,6 +148,12 @@ view, and the whole picture as a colour SVG.
 
 See `gcodile/stack.py`, `gcodile/pieces.py` and the `mill-project-create` skill.
 
+Pocket drawings describe the finished boundary: tool centres are offset inward by the cutter radius.
+At open edges the build can use the kerf of a later through-cut, or space outside the stock, to reach sharp
+tips. Retained parts and holding tabs remain protected. Feed connections between pocket rings lift 0.2 mm
+above the current floor; rapid travel still uses the machine's safe Z. `Stack.alignments` declares edges
+that must match across layers. See [machining accuracy](docs/machining-accuracy.md) for controls and tolerances.
+
 ## Plan, nesting and the viewer
 
 Every build also answers the workshop questions before the mill runs:

@@ -72,6 +72,12 @@ class Placement:
         a, b, d, e = TURNS[self.rotation]
         return a * x + b * y + self.offset[0], d * x + e * y + self.offset[1]
 
+    def unplace(self, g: BaseGeometry) -> BaseGeometry:
+        """Sheet geometry back to this part's coordinates (inverse rigid placement)."""
+        a, b, d, e = TURNS[self.rotation]
+        x, y = self.offset
+        return affinity.affine_transform(g, [a, d, b, e, -a * x - d * y, -b * x - e * y])
+
     @property
     def shape(self) -> BaseGeometry:
         return self.place(self.part.shape)

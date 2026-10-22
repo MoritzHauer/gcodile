@@ -106,6 +106,11 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
     tol = 0.05
     edge = 1.5 * res  # grid rounding: stay this far from every design edge
     design = design_of(job)
+    from .ops import Pocket, prepare_pockets
+    # Re-derive accessibility from the job, not from whether its generator used relief.
+    pockets = [(op.as_drawn() if hasattr(op, "as_drawn") else op)
+               for op in prepare_pockets(job).operations]
+    pockets = [op for op in pockets if isinstance(op, Pocket)]
 
     outlines = [g for k, g, *_ in design if k == "outline"]
     solid = unary_union(outlines) if outlines else box(0, 0, st.size_x, st.size_y)
@@ -128,10 +133,25 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
     gouged = _mask(keep.buffer(-edge), xs, ys) & (heights < -tol)
     for kind, g, depth, *_ in design:
         if kind == "pocket":
-            gouged |= _mask(g.buffer(-edge), xs, ys) & (heights < -depth - tol)
+            # Deeper pockets and through-cuts are intentional, including nested pockets.
+            deeper = unary_union([other.buffer(edge) for k, other, d, *_ in design
+                                  if k != "outline" and d > depth + tol and other.intersects(g)])
+            protected = g.buffer(-edge).intersection(solid.buffer(-edge)).difference(deeper)
+            gouged |= _mask(protected, xs, ys) & (heights < -depth - tol)
 
     missed_g, gouged_g = unary_union(missed or [Polygon()]), _polys(gouged, xs, ys)
     findings = []
+    for op in pockets:
+        radius = job.tool(op.tool).radius
+        reachable = op.cutting_shape().buffer(-radius, quad_segs=16).buffer(radius, quad_segs=16)
+        zone = reachable.intersection(op.shape).buffer(-edge)
+        left = _mask(zone, xs, ys) & (heights > -op.depth + tol)
+        missed_reachable = np.count_nonzero(left) * res * res
+        if missed_reachable > max(0.1, 3 * res * res):
+            c = max(_plist(_polys(left, xs, ys)), key=lambda p: p.area).centroid
+            findings.append(Finding("WARNING", f"{op.label}: {missed_reachable:.1f} mm² reachable pocket material "
+                                               f"remains (including permitted edge relief, the largest at x {c.x:.0f}, "
+                                               f"y {c.y:.0f}); inspect the toolpath"))
     for f, (_, _, _, r, _) in zip(features, design):
         if f.lost(r):
             findings.append(Finding("WARNING", f"{f.label}: {f.missed:.0f} mm² the {2 * r:g} mm cutter cannot reach, "
@@ -141,6 +161,8 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
                                            f"(magenta in the milled preview)"))
     findings.append(Finding("INFO", f"Milled result: {missed_g.area:.0f} mm² of the design no cutter reaches "
                                     f"(rounded inside corners and details narrower than the cutter)"))
+    findings.append(Finding("INFO", f"Outline comparison tolerance: {edge:g} mm XY (1.5 simulation cells), "
+                                    f"{tol:g} mm Z; drawn pocket edges include the cutter radius"))
 
     name = job.name
     color = getattr(load_materials().get(st.material), "color", "") or WOOD

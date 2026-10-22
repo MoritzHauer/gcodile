@@ -207,6 +207,34 @@ class Piece:
 
 
 @dataclass
+class Alignment:
+    """Layer boundaries intended to coincide inside a picture-coordinate region.
+
+    A line region selects witness points; a polygon compares whole edge sections.
+    Checked after motion-derived cut-outs, at the drawn pose. Declare only edges
+    intended to match, not hidden overlaps.
+    """
+    name: str
+    layers: tuple[str, str]
+    region: BaseGeometry
+    tolerance: float = 0.1  # mm, Hausdorff distance between clipped boundaries
+
+    def check(self, shapes: dict[str, BaseGeometry]) -> list[Finding]:
+        if self.tolerance < 0 or not math.isfinite(self.tolerance) or self.region.is_empty:
+            raise ValueError(f"{self.name}: alignment needs a nonempty region and nonnegative tolerance")
+        if any(name not in shapes for name in self.layers):
+            raise ValueError(f"{self.name}: unknown alignment layer in {self.layers}")
+        a, b = (shapes[name].boundary.intersection(self.region) for name in self.layers)
+        if a.is_empty or b.is_empty:
+            return [Finding("WARNING", f"{self.name}: alignment edge missing in {' / '.join(self.layers)}")]
+        distance = a.hausdorff_distance(b)
+        if distance > self.tolerance:
+            return [Finding("WARNING", f"{self.name}: {' / '.join(self.layers)} edges differ by {distance:.2f} mm "
+                                       f"(alignment tolerance {self.tolerance:g} mm)")]
+        return []
+
+
+@dataclass
 class Stack:
     name: str
     machine: Machine | str
@@ -223,6 +251,7 @@ class Stack:
     positions: tuple = (0.0, 0.5)       # motion positions shown in the preview: numbers, or {layer name: position}
     pieces: list[Piece] = field(default_factory=list)  # loose parts, milled with the layers
     hardware: list[str] = field(default_factory=list)  # more parts to buy, one line each
+    alignments: list[Alignment] = field(default_factory=list)
 
     def __post_init__(self):
         if isinstance(self.machine, str):
@@ -310,6 +339,7 @@ class Stack:
             if n != 1:
                 found.append(Finding("WARNING", f"{name} is {n} separate pieces" if n else f"{name} is cut away completely"))
         found += self._check_pieces()
+        found += [f for alignment in self.alignments for f in alignment.check(shapes)]
         return [tuple(replace(l, shape=shapes[l.name], pockets=l.pockets + extra[l.name][0],
                               back_pockets=l.back_pockets + extra[l.name][1]) for l in p) for p in planes], found
 

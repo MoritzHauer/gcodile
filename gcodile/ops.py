@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import math
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
-from shapely.geometry import LineString, MultiPolygon, Point, Polygon
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
+from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
+from shapely.ops import unary_union
 
 from .toolpath import Move, Toolpath
 
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
     from .job import Job
 
 RETRACT = 1.0  # mm above stock top where rapids stop and feed moves begin
+SEAM = 1e-4     # mm: hairline gaps between a pocket and its relief are closed (Pocket.cutting_shape)
 
 
 @dataclass
@@ -121,7 +124,10 @@ class Pocket:
     Offset strategy: rings parallel to the wall, innermost first, each ring `stepover` x tool
     diameter further out, the wall last. Climb milling (M3 spindle): walls clockwise, islands
     counter-clockwise. Every depth level is entered with a ramp along its first ring.
-    Corners sharper than the tool radius stay uncut; that is geometry, not an error.
+    `shape` is the finished pocket boundary, never a tool centre line. Builds can extend
+    machining into a later through-cut's kerf or beyond the stock edge (prepare_pockets).
+    Other sharp inside corners stay uncut. Feed links lift `link_clearance` above the
+    current floor; safe-height rapids still use the machine profile.
     """
     shape: Polygon | MultiPolygon
     tool: str
@@ -133,6 +139,21 @@ class Pocket:
     rpm: int | None = None
     ramp_length: float = 10.0
     label: str = "pocket"
+    link_clearance: float = 0.2   # mm above the current floor between rings; 0 restores floor links
+    open_edges: bool = True
+    clearance: BaseGeometry | None = field(default=None, repr=False)  # derived by prepare_pockets
+
+    def __post_init__(self):
+        # intersections and differences can return a collection with stray lines and points
+        if not isinstance(self.shape, (Polygon, MultiPolygon)):
+            self.shape = unary_union(_polygons(self.shape))
+
+    def cutting_shape(self) -> BaseGeometry:
+        if self.clearance is None:
+            return self.shape
+        # The seam between drawing and relief can leave a hairline hole or gap, which the inward
+        # buffer would mill around like an island. Close it (0.1 µm; wider closings already reshape thin tips).
+        return self.shape.union(self.clearance).buffer(SEAM, join_style="mitre").buffer(-SEAM, join_style="mitre")
 
     def generate(self, job: Job) -> Toolpath:
         tool = job.tool(self.tool)
@@ -143,20 +164,26 @@ class Pocket:
         safe = job.machine.mill.safe_z
         if not 0 < self.stepover <= 0.5:
             raise ValueError(f"{self.label}: stepover {self.stepover} outside 0..0.5 of the tool diameter")
+        if not 0 <= self.link_clearance <= safe:
+            raise ValueError(f"{self.label}: link clearance must be between 0 and safe Z ({safe:g} mm)")
 
-        area = self.shape.buffer(-tool.radius, quad_segs=16)  # where the tool centre may go
+        shape = self.cutting_shape()
+        area = shape.buffer(-tool.radius, quad_segs=16)  # where the tool centre may go
         if area.is_empty:
             raise ValueError(f"{self.label}: no part of the pocket is wide enough for {tool.id}")
-        regions = [orient(p, sign=-1.0) for p in getattr(area, "geoms", [area])]
+        regions = [orient(p, sign=-1.0) for p in getattr(area, "geoms", [area]) if p.area >= 1e-9]
         rings: list[list[tuple[int, np.ndarray]]] = [[] for _ in regions]  # per region: (offset no, points)
         k = 0
         while True:
-            g = self.shape.buffer(-(tool.radius + k * self.stepover * tool.diameter), quad_segs=16)
+            g = shape.buffer(-(tool.radius + k * self.stepover * tool.diameter), quad_segs=16)
             if g.is_empty:
                 break
             for poly in getattr(g, "geoms", [g]):
+                if poly.is_empty or poly.area < 1e-9:  # degenerate buffer leftovers
+                    continue
                 poly = orient(poly, sign=-1.0)  # walls clockwise, islands counter-clockwise
-                home = next(i for i, r in enumerate(regions) if r.buffer(1e-3).covers(poly.representative_point()))
+                inner = poly.representative_point()
+                home = min(range(len(regions)), key=lambda i: regions[i].distance(inner))
                 for ring in (poly.exterior, *poly.interiors):
                     rings[home].append((k, _densify(np.array(ring.coords)[:-1], 0.5)))
             k += 1
@@ -187,7 +214,15 @@ class Pocket:
                             moves += [Move(*pts[0], safe), Move(*pts[0], RETRACT), Move(*pts[0], z_top, plunge)]
                             inside, entered = True, False
                         else:
-                            moves.append(Move(*pts[0], moves[-1].z, feed))
+                            floor = moves[-1].z
+                            if self.link_clearance and np.linalg.norm(pts[0] - here) > 1e-6:
+                                # A feed link may cross uncleared material, so do not turn it into
+                                # a rapid. The surrounding laps finish the small lifted strip.
+                                moves += [Move(*here, floor + self.link_clearance, plunge),
+                                          Move(*pts[0], floor + self.link_clearance, feed),
+                                          Move(*pts[0], floor, plunge)]
+                            else:
+                                moves.append(Move(*pts[0], floor, feed))
                         if entered:
                             moves += _lap(pts, z, z, 0.0, feed, plunge)
                         else:
@@ -196,6 +231,68 @@ class Pocket:
                         here = np.array([moves[-1].x, moves[-1].y])
             moves.append(Move(*here, safe))
         return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)
+
+
+def prepare_pockets(job: Job) -> Job:
+    """Derive relief from actual later kerfs, in sheet coordinates, before generating paths.
+
+    Only later through-profiles with the same tool qualify: grouping files by tool cannot
+    reorder these. Tabs are protected conservatively by disallowing the entire kerf below
+    their top. Final solids, including parts nested in holes, always take precedence.
+    The returned job keeps the drawn shapes unchanged for SVGs and simulation comparisons.
+    """
+    drawn = [op.as_drawn() if hasattr(op, "as_drawn") else op for op in job.operations]
+    if not any(isinstance(op, Pocket) for op in drawn):
+        return job
+    stock = box(0, 0, job.stock.size_x, job.stock.size_y)
+    cuts = [(i, op) for i, op in enumerate(drawn)
+            if isinstance(op, Profile) and op.depth >= job.stock.thickness and op.side != "on"]
+    outers = [op.shape for _, op in cuts if op.side == "outside"]
+    holes = [op.shape for _, op in cuts if op.side == "inside"]
+    solids = [outer.difference(unary_union([h for h in holes if outer.covers(h)]))
+              for outer in outers or [stock]]
+    solid = unary_union(solids)
+    kerfs = {}
+    operations = []
+    for i, (original, op) in enumerate(zip(job.operations, drawn)):
+        if not isinstance(op, Pocket):
+            operations.append(original)
+            continue
+        r = job.tool(op.tool).radius
+        nearby = op.shape.buffer(2 * r)
+        free = [nearby.difference(stock)] if op.open_edges else []
+        for j, cut in cuts if op.open_edges else ():
+            tab_depth = job.stock.thickness - cut.tabs.height if cut.tabs else cut.depth
+            if j <= i or cut.tool != op.tool or op.depth > tab_depth:
+                continue
+            if not nearby.intersects(cut.shape.boundary):
+                continue
+            if j not in kerfs:
+                radius = job.tool(cut.tool).radius
+                pts = cut._ring(radius)
+                kerfs[j] = LineString(np.vstack([pts, pts[:1]])).buffer(radius, quad_segs=16)
+            free.append(kerfs[j])
+        clearance = unary_union(free).intersection(nearby).difference(solid)
+        # Do not machine disconnected waste merely because it is nearby. Overlay operations can leave
+        # stray lines and points next to the areas; a collection would break the inward buffers.
+        area = op.shape.union(clearance)
+        area = unary_union([p for p in _polygons(area) if p.intersects(op.shape)])
+        clearance = unary_union(_polygons(area.difference(op.shape)))
+        if hasattr(original, "as_drawn"):
+            # Placed generates in its original coordinates, then rotates/translates moves.
+            local = original.at.unplace(clearance)
+            operations.append(replace(original, op=replace(original.op, clearance=local)))
+        else:
+            operations.append(replace(op, clearance=clearance))
+    return replace(job, operations=operations)
+
+
+def _polygons(g: BaseGeometry) -> list[Polygon]:
+    if g.is_empty:
+        return []
+    if isinstance(g, Polygon):
+        return [g]
+    return [p for part in getattr(g, "geoms", []) for p in _polygons(part)]
 
 
 def _lap(pts: np.ndarray, z_from: float, z_to: float, ramp_length: float,

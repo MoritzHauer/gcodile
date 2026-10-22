@@ -15,6 +15,7 @@ from . import milled as milled_mod
 from .config import Machine, Stock, Tool, load_machine, load_tools
 from .milled import Milled
 from .post import to_gcode
+from .ops import prepare_pockets
 from .report import setup_sheet, write_svg
 
 
@@ -71,6 +72,7 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
     if job.machine.kind != "mill":
         raise NotImplementedError(f"machine kind '{job.machine.kind}' has no pipeline yet")
     out_dir.mkdir(parents=True, exist_ok=True)
+    job = prepare_pockets(job)
     toolpaths = [op.generate(job) for op in job.operations]
 
     # one file per tool, in operation order (tool change = new file, new Z zero)
