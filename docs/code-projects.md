@@ -42,6 +42,29 @@ The Decisions list shows every change and who made it (`app`, `cli`, `python` or
 |---|---|---|
 | ![design](images/app-code-design.jpg) | ![warning](images/app-code-setting-warns.jpg) | ![redrawn](images/app-code-objects-redrawn.jpg) |
 
+### Pockets with their own depth
+
+A pocket whose depth is a setting can name it, and can ask for an engraved label:
+
+```python
+DEEP = param("pocket_left", 8.0, "mm", 2, 14, "depth of the left pocket")
+pocket = Pocket(shape, "flat-4mm-2f", DEEP, label="left", setting="pocket_left", label_at=(40, 90))
+Layer("plate", 18, sheet, pockets=[pocket], depth_labels=5)  # capitals 5 mm tall
+```
+
+On page 1 such a pocket can be clicked, or reached with Tab and picked with Enter: its depth setting moves under
+the front view with the pocket's size and the floor it leaves. Pointing at a pocket, its slider or field, or
+moving the keyboard focus to one of them, highlights both. Esc or a click beside the pocket ends the selection. The
+sketch shows the current depths and follows a slider while it moves; job.py runs when the change is made.
+
+A pocket set so deep that it goes through belongs in `Layer.holes`, cut out of the layer's shape. It stays selectable
+and linked to its setting, reads "hole" on the sketch, gets no label, and is named as a through cut on the setup sheet.
+
+`depth_labels` writes `<layer>-depth-labels.svg` next to the G-code. The group `depth-labels` is the text as outlines,
+for the laser; `milled-reference` holds the outline and pockets for lining up and is not a cut. Without `label_at`
+the label sits on the pocket's floor. The labels are made from the same pockets as the G-code, so a changed depth
+changes both. The SVG comes with the machine files of "Simulate and check" and in the export's zip.
+
 ## From the shell or Python
 
 ```bash

@@ -92,6 +92,9 @@ a{color:var(--acc)}
 .param{display:grid;grid-template-columns:minmax(120px,175px) minmax(0,1fr);gap:2px 10px;align-items:center}
 .param small{grid-column:2}.param .pin{display:flex;gap:8px;align-items:center}
 .param input[type=range]{flex:1;min-width:60px}.param.set label b{color:var(--acc)}
+.param.hot{background:color-mix(in srgb,var(--sel) 12%,transparent);box-shadow:0 0 0 4px color-mix(in srgb,var(--sel) 12%,transparent);border-radius:4px}
+svg .feature{cursor:pointer;fill:transparent;stroke:none;outline:none}svg .feature.hot{fill:color-mix(in srgb,var(--sel) 30%,transparent)}
+svg .feature.sel{fill:color-mix(in srgb,var(--sel) 45%,transparent);stroke:var(--sel)}svg .feature-depth{pointer-events:none}
 @media (max-width:520px){.param{grid-template-columns:1fr}.param small{grid-column:1}}
 a.button{display:inline-block;text-decoration:none;border:1px solid var(--acc);background:var(--acc);color:var(--acc-ink);
   border-radius:6px;padding:5px 12px}
@@ -128,7 +131,7 @@ const ROLE_TEXT = {sheet: "sheet: cut out", top: "top level: stays, the rest of 
 const PALETTE = ["#d4a373", "#6d9dc5", "#e07a5f", "#81b29a", "#9b8ac4", "#f2cc8f", "#3d5a80", "#c97b84", "#7f9c4f", "#8d6e63"];
 const ENGRAVED = "#4a2e1c";
 const S = {ref: null, v: null, step: "image", sel: new Set(), colorBy: "picture", rx: 16, ry: -26, spread: 0.5,
-  pos: {}, xray: false, auto: true, redraw: null};
+  pos: {}, xray: false, auto: true, redraw: null, pocket: null};
 try { S.auto = localStorage.getItem("gcodile.auto") !== "0"; } catch (e) { /* no storage: keep the default */ }
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -173,7 +176,7 @@ async function loadProjects() {
 async function openProject(ref) {
   if (!ref) { S.ref = null; S.v = null; render(); return; }
   await busy("Opening…", async () => {
-    S.v = await call("/api/view?project=" + encodeURIComponent(ref)); S.ref = ref; S.sel.clear(); S.pos = {};
+    S.v = await call("/api/view?project=" + encodeURIComponent(ref)); S.ref = ref; S.sel.clear(); S.pos = {}; S.pocket = null;
     if (!steps().some(([k]) => k === S.step)) S.step = steps()[0][0];
     $("#proj").value = ref; syncUrl(); render();
   });
@@ -671,6 +674,7 @@ function stepExport(main) {
         <td>${ld.files.map(f => `<a href="${file(f)}" target="_blank">${esc(f.split("/").pop())}</a>`).join("<br>")} ${chips(ld.findings)}</td></tr>`).join("")}
       </tbody></table>
       <p><a href="${file(m.plan)}" target="_blank">PLAN.md</a>${m.viewer ? ` · <a href="${file(m.viewer)}" target="_blank">viewer.html</a>` : ""}</p></div>`).join("") : "";
+  const labels = rep ? rep.layers.flatMap(row => row.files.filter(f => f.endsWith("-depth-labels.svg"))) : [];
   main.innerHTML = `<h2>${stepTitle("export")}</h2>
   <p class="lead">G-code for each mill sheet load (one file per cutter), an SVG for each laser sheet load (red = cut,
   black = engrave), setup sheets, plans and ${isCode() ? "STACK.md" : "PROJECT.md"}. Files with an ERROR on their setup sheet do not run.</p>
@@ -680,6 +684,8 @@ function stepExport(main) {
   ${rep ? (rep.stale ? `<div class="banner warn">The project changed since the last simulation: export builds it again.</div>`
     : rep.errors ? `<div class="banner err"><b>${rep.errors} errors: do not run.</b> Fix them ${isCode() ? "in the design" : "in steps 2-4"} and simulate again.</div>` : "") : ""}
   ${machines}
+  ${labels.length ? `<div class="card files"><h3>Laser: pocket depths</h3><p class="mute">Engrave the group depth-labels on the milled top face.</p>
+    <p>${labels.map(f => `<a href="${file(f)}" target="_blank">${esc(f.split("/").pop())}</a>`).join(" · ")}</p></div>` : ""}
   <div class="card"><h3>${rep ? esc(rep.project_md.split("/").pop()) : isCode() ? "STACK.md" : "PROJECT.md"}</h3><pre id="projmd" class="mute">${rep ? "Loading…" : "Not built yet."}</pre></div>`;
   $("#doexport").onclick = () => run("export", {}, "Exporting…");
   if (rep) fetch(file(rep.project_md)).then(r => r.text()).then(t => { const p = $("#projmd"); if (p) { p.textContent = t; p.classList.remove("mute"); } });
@@ -691,13 +697,44 @@ function pose(l) {
   const n = l.frames.length, f = l.frames[Math.round((S.pos[l.name] || 0) * (n - 1))];
   return `matrix(${f.join(" ")})`;
 }
-function codeLayer(l) {  // one sheet: outline, paint, pockets (back-face pockets dashed), at its motion position
+function codeLayer(l, link) {  // one sheet: outline, paint, pockets (back-face pockets dashed), at its motion position
   const w = (S.v.frame[2] - S.v.frame[0]) / 900, a = S.xray ? ` fill-opacity=".45"` : "";
   const body = pathEl(l.d, l.color, `stroke="#0008" stroke-width="${w * 1.2}"${a}`)
     + l.paint.map(([d, c]) => pathEl(d, c, a)).join("")
     + l.pockets.map(d => pathEl(d, darken(l.color, 0.8), `stroke="#0006" stroke-width="${w}"${a}`)).join("")
-    + l.back_pockets.map(d => pathEl(d, "none", `stroke="#0008" stroke-dasharray="${4 * w} ${3 * w}" stroke-width="${w}"`)).join("");
+    + l.back_pockets.map(d => pathEl(d, "none", `stroke="#0008" stroke-dasharray="${4 * w} ${3 * w}" stroke-width="${w}"`)).join("")
+    + (link ? (l.features || []).map(f => featureEl(f, w)).join("") : "");
   return l.frames ? `<g transform="${pose(l)}">${body}</g>` : body;
+}
+function featureEl(f, w) {  // a pocket a setting drives: selectable, with its depth on the sketch
+  const [x, y] = f.at;
+  return `<path class="feature ${f.id === S.pocket ? "sel" : ""}" d="${f.d}" fill-rule="evenodd" stroke-width="${w * 2}" tabindex="0" role="button"
+      data-feature="${esc(f.id)}" data-setting="${esc(f.setting)}" aria-label="${esc(f.label)}: ${depthText(f)}, select to set its depth"><title>${esc(f.label)}: ${depthText(f)}</title></path>
+    <text class="feature-depth" data-depth="${esc(f.setting)}" x="${x}" y="${-y}" transform="scale(1,-1)" font-size="${w * 20}" text-anchor="middle" dominant-baseline="middle">${f.through ? "hole" : `${f.depth} mm`}</text>`;
+}
+const depthText = f => f.through ? `goes through at ${f.depth} mm` : `${f.depth} mm deep`;
+const features = () => S.v.layers.flatMap(l => l.features || []);
+function pocketCard(q) {  // the selected pocket and its depth control, the same field the settings list would show
+  const f = features().find(f => f.id === S.pocket);
+  if (!f) return features().length ? `<small>Click a pocket, or Tab to it and press Enter, to set its depth.</small>` : "";
+  return `<h3 style="margin-top:10px">Pocket ${esc(f.label)} <small>${esc(f.face)} face, ${f.size.map(x => fmt(x)).join(" x ")} mm,
+    ${f.through ? "goes through, a hole" : `${fmt(f.floor, 1)} mm floor left`}</small></h3>${q ? paramField(q) : ""}`;
+}
+function linkFeatures(main) {  // sketch and settings point at each other: pointer and keyboard, nothing runs job.py here
+  const front = $("#front");
+  const hot = (name, on) => main.querySelectorAll(`.feature[data-setting="${CSS.escape(name)}"], .param[data-setting="${CSS.escape(name)}"]`)
+    .forEach(el => el.classList.toggle("hot", on));
+  const of = e => { const el = e.target.closest && e.target.closest(".feature, .param[data-setting]"); return el && el.dataset.setting; };
+  for (const [type, on] of [["mouseover", true], ["mouseout", false], ["focusin", true], ["focusout", false]])
+    main.addEventListener(type, e => { const n = of(e); if (n) hot(n, on); });
+  const pick = (id, then) => { S.pocket = id; render(); const c = $("#pocket-depth input[type=range], #pocket-depth input, #pocket-depth select");
+    if (id && then && c) c.focus(); };
+  front.onclick = e => { const f = e.target.closest(".feature"); pick(f ? f.dataset.feature : null, !!f); };
+  front.onkeydown = e => {
+    const f = e.target.closest(".feature");
+    if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(f.dataset.feature, true); }
+  };
+  main.addEventListener("keydown", e => { if (e.key === "Escape" && S.pocket) { const id = S.pocket; pick(null); const p = $(`.feature[data-feature="${CSS.escape(id)}"]`); if (p) p.focus(); } });
 }
 function frontSvg() {
   const [x0, y0, x1, y1] = S.v.frame;
@@ -705,7 +742,7 @@ function frontSvg() {
   [...new Set(S.v.layers.map(l => l.plane))].forEach((i, k) => {
     const ls = S.v.layers.filter(l => l.plane === i);
     if (k && !S.xray) body += ls.map(l => `<g transform="translate(1.5 -1.5)"><g transform="${pose(l)}">${pathEl(l.d, "#000", 'fill-opacity=".28"')}</g></g>`).join("");
-    body += ls.map(codeLayer).join("");
+    body += ls.map(l => codeLayer(l, true)).join("");
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${-y1} ${x1 - x0} ${y1 - y0}"><g transform="scale(1,-1)">${body}</g></svg>`;
 }
@@ -727,11 +764,13 @@ function paramField(q) {
       + (q.min != null && q.max != null ? `<input type="range" data-range="${n}" value="${q.value}" step="${step}" ${lim} aria-label="${n}">` : "");
   }
   const range = q.min != null || q.max != null ? ` (${q.min ?? ""}..${q.max ?? ""})` : "";
-  return `<div class="param ${q.set ? "set" : ""}"><label for="p-${n}"><b>${n}</b>${unit}</label><div class="pin">${input}</div>
+  return `<div class="param ${q.set ? "set" : ""}" ${features().some(f => f.setting === q.name) ? `data-setting="${n}"` : ""}><label for="p-${n}"><b>${n}</b>${unit}</label><div class="pin">${input}</div>
     <small>${esc(q.help)}${range}${q.set ? ` · job.py: ${esc(q.default)} <button type="button" class="alt small" data-reset="${n}">reset</button>` : ""}</small></div>`;
 }
 function stepDesign(main) {
   const v = S.v, moving = v.layers.filter(l => l.frames);
+  if (!features().some(f => f.id === S.pocket)) S.pocket = null;
+  const picked = (features().find(f => f.id === S.pocket) || {}).setting, pickedParam = v.params.find(q => q.name === picked);
   const rows = v.layers.map(l => `<tr><td>${l.plane}</td><td>${esc(l.name)}</td><td>${l.thickness} mm</td><td>${esc(l.material)}</td>
     <td>${esc(l.machine)}</td><td>${l.motion ? esc(l.motion) : ""}</td><td class="num">${l.size.map(x => fmt(x)).join(" x ")} mm</td></tr>`).join("");
   main.innerHTML = `<h2>1 Design and settings</h2>
@@ -744,9 +783,10 @@ function stepDesign(main) {
       <div class="fig" id="front">${v.layers.length ? frontSvg() : ""}</div>
       <div class="motion">${moving.map(l => `<label class="mute">${esc(l.name)} (${esc(l.motion)})
         <input type="range" min="0" max="1" step="0.01" value="${S.pos[l.name] || 0}" data-pos="${esc(l.name)}"></label>`).join("")}
-        <label class="mute"><input type="checkbox" id="xray" ${S.xray ? "checked" : ""}> see through: pins, tracks, pockets</label></div></div>
+        <label class="mute"><input type="checkbox" id="xray" ${S.xray ? "checked" : ""}> see through: pins, tracks, pockets</label></div>
+      <div id="pocket-depth">${pocketCard(pickedParam)}</div></div>
     <div class="card"><h3>Settings</h3>
-      ${v.params.length ? `<div class="params">${v.params.map(paramField).join("")}</div>`
+      ${v.params.length ? `<div class="params">${v.params.filter(q => q !== pickedParam).map(paramField).join("")}</div>`
         : `<p class="mute">job.py declares no settings: <code>param("name", default, "mm", min, max, "what it does")</code> from <code>gcodile.params</code>.</p>`}
       <div class="btns"><label class="mute"><input type="checkbox" id="auto" ${S.auto ? "checked" : ""}> simulate and check the machine files after each change</label>
         ${v.params.some(q => q.set) ? `<button type="button" class="alt small" id="resetall">All back to job.py's values</button>` : ""}</div></div>
@@ -762,16 +802,24 @@ function stepDesign(main) {
   $("#xray").onchange = e => { S.xray = e.target.checked; redraw(); };
   $("#auto").onchange = e => { S.auto = e.target.checked; try { localStorage.setItem("gcodile.auto", S.auto ? "1" : "0"); } catch (x) { /* fine */ } };
   const value = el => el.type === "checkbox" ? el.checked : el.type === "number" ? +el.value : el.value;
-  main.querySelectorAll("[data-param]").forEach(el => el.onchange = () =>
-    codeChange("set", {values: {[el.dataset.param]: value(el)}}, "Running job.py…"));
+  const commit = async (name, val, el) => {  // the page is drawn anew: stay on the control, for the next arrow key
+    const sel = el.type === "range" ? `[data-range="${CSS.escape(name)}"]` : `[data-param="${CSS.escape(name)}"]`;
+    await codeChange("set", {values: {[name]: val}}, "Running job.py…");
+    const c = $(sel); if (c) c.focus();
+  };
+  main.querySelectorAll("[data-param]").forEach(el => el.onchange = () => commit(el.dataset.param, value(el), el));
   main.querySelectorAll("[data-range]").forEach(r => {
     const num = $(`#p-${CSS.escape(r.dataset.range)}`);
-    r.oninput = () => { num.value = r.value; };
-    r.onchange = () => codeChange("set", {values: {[r.dataset.range]: +r.value}}, "Running job.py…");
+    r.oninput = () => {
+      num.value = r.value;
+      main.querySelectorAll(`[data-depth="${CSS.escape(r.dataset.range)}"]`).forEach(t => t.textContent = `${r.value} mm`);
+    };
+    r.onchange = () => commit(r.dataset.range, +r.value, r);
   });
   main.querySelectorAll("[data-reset]").forEach(b => b.onclick = () => codeChange("reset", {names: [b.dataset.reset]}, "Running job.py…"));
   if ($("#resetall")) $("#resetall").onclick = () => codeChange("reset", {}, "Running job.py…");
   if (v.layers.length) bindStack();
+  linkFeatures(main);
 }
 async function uploadDrawing(name, f) {  // a redrawn object (code project) or layer (image project)
   if (!f) return;

@@ -142,6 +142,8 @@ class Pocket:
     link_clearance: float = 0.2   # mm above the current floor between rings; 0 restores floor links
     open_edges: bool = True
     clearance: BaseGeometry | None = field(default=None, repr=False)  # derived by prepare_pockets
+    setting: str = ""             # the param() that sets `depth`: links this pocket to its control in the app
+    label_at: tuple[float, float] | None = None  # where its depth label sits; None = on its own floor
 
     def __post_init__(self):
         # intersections and differences can return a collection with stray lines and points

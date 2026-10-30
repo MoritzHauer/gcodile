@@ -352,3 +352,65 @@ def test_fish_example_declares_settings_motion_and_objects():
     assert isinstance(loaded.session.objects["track"].generated, LineString)
     ls, found = layers(loaded)
     assert ls["fish"].motion is not None and not loud(found), loud(found)
+
+
+BOARD = '''
+from shapely.geometry import box
+from gcodile import Layer, Stack
+from gcodile.ops import Pocket
+from gcodile.params import param
+
+LEFT = param("left", 6.0, "mm", 2, 8, "depth of the left pocket")
+
+
+def job():
+    pockets = [Pocket(box(10, 10, 40, 40), "flat-4mm-2f", LEFT, label="left", setting="left", label_at=(25, 50)),
+               Pocket(box(60, 10, 90, 40), "flat-4mm-2f", 3.0, label="right")]
+    return Stack("board", "shapeoko-3-xxl", [Layer("plate", 12, box(0, 0, 100, 60), pockets=pockets, depth_labels=5)],
+                 stepdown=2.5, feed=800, plunge=300)
+'''
+
+
+def board(tmp_path) -> code.CodeProject:
+    folder = tmp_path / "projects" / "board"
+    folder.mkdir(parents=True)
+    (folder / "job.py").write_text(BOARD)
+    return code.load(folder)
+
+
+def test_view_links_a_pocket_to_its_setting(tmp_path):
+    cp = board(tmp_path)
+    f, = code.view(cp)["layers"][0]["features"]  # the pocket without a setting is not linked
+    assert (f["id"], f["setting"], f["depth"], f["floor"], f["at"]) == ("plate/left", "left", 6.0, 6.0, [25, 50])
+    code.set_params(cp, {"left": 7.5})
+    again, = code.view(cp)["layers"][0]["features"]
+    assert (again["id"], again["depth"], again["floor"]) == ("plate/left", 7.5, 4.5)
+
+
+def test_depth_labels_follow_the_setting_into_the_exported_svg(tmp_path):
+    cp = board(tmp_path)
+    code.set_params(cp, {"left": 7.5})
+    r = code.export(cp)
+    assert any(f.endswith("01-plate-depth-labels.svg") for l in code.view(cp)["report"]["layers"] for f in l["files"])
+    name = next(f for f in r["files"] if f.endswith("-depth-labels.svg"))
+    assert name in r["report"]["layers"][0]["files"]
+    text = (cp.folder / name).read_text()
+    assert 'id="depth-left" data-depth-mm="7.5" data-text="7.5 mm"' in text
+    assert 'id="depth-right" data-depth-mm="3" data-text="3 mm"' in text
+    svg = read_svg(next(cp.out.rglob("*-depth-labels.svg")))
+    assert not svg.cuts and len(svg.fills) == 2  # labels engrave, the milled shapes in the file do not cut
+    nc = next(cp.out.rglob("*.nc")).read_text()
+    assert "Z-7.5" in nc
+
+
+HOLED = BOARD.replace("pockets=pockets,", "pockets=[], holes=pockets,")
+
+
+def test_a_pocket_set_through_stays_linked_and_gets_no_label(tmp_path):
+    (tmp_path / "job.py").write_text(HOLED)
+    cp = code.load(tmp_path)
+    feats = code.view(cp)["layers"][0]["features"]
+    assert feats and all(f["through"] and f["floor"] == 0 and f["setting"] for f in feats)
+    code.export(cp)
+    assert not list(cp.out.rglob("*-depth-labels.svg"))
+    assert "Through cuts that are pockets" in (cp.out / "01-plate" / "SETUP.md").read_text()

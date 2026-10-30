@@ -180,6 +180,9 @@ class Layer:
     back_pockets: list[Pocket] = field(default_factory=list)  # recesses in the back face, drawn seen from the front
     engrave: BaseGeometry | None = None  # areas burned dark into the front face (laser layers)
     machine: str | None = None          # machine id it is made on; None = the stack's machine
+    depth_labels: float = 0.0           # > 0: write an SVG that engraves each pocket's depth, capitals this tall (mm)
+    holes: list[Pocket] = field(default_factory=list)  # pockets set so deep they go through: cut out of `shape` by
+    # the job, listed here to stay linked to their setting and named on the setup sheet
 
     def posed(self, geom: BaseGeometry, s) -> BaseGeometry:
         """`geom` moved with the layer to position s: a number for every motion, or {layer name: position}."""
@@ -252,6 +255,7 @@ class Stack:
     pieces: list[Piece] = field(default_factory=list)  # loose parts, milled with the layers
     hardware: list[str] = field(default_factory=list)  # more parts to buy, one line each
     alignments: list[Alignment] = field(default_factory=list)
+    tools: dict = field(default_factory=dict)  # cutters outside the library, by id, for the plan of the boards
 
     def __post_init__(self):
         if isinstance(self.machine, str):
@@ -513,6 +517,9 @@ class Stack:
                 "Its drawings here are mirrored to match." if flip else
                 "Mill it FRONT FACE UP: the face that is seen in the finished picture.")
         notes = notes or [f"Layer {number} of the stack '{self.name}': see ../STACK.md for the whole picture."]
+        if layer.holes:
+            notes = notes + ["Through cuts that are pockets set deep enough to go through: "
+                             + ", ".join(p.label for p in layer.holes) + "."]
         notes = notes + [face,
                          f"Through cuts go {self.overcut:g} mm into the spoilboard. If the sheet is thicker "
                          f"than {layer.thickness + self.overcut:g} mm, change its thickness in job.py and rebuild."]
@@ -608,6 +615,11 @@ def build_stack_layers(stack: Stack, out_dir: Path, resolved=None) -> StackBuild
         render_pieces(stack.name, stack.pieces, pieces)
     for (k, layer, job, zz, t), built in zip(milled, pending.results()):
         write_layer_svg(layer, job.stock, stack.placement(layer)[1], out_dir / job.name / f"{job.name}.svg")
+        labels = out_dir / job.name / f"{job.name}-depth-labels.svg"
+        labels.unlink(missing_ok=True)
+        if layer.depth_labels > 0 and (layer.pockets or layer.back_pockets):
+            from .laser.labels import write_depth_labels
+            write_depth_labels(layer, job.stock, stack.placement(layer)[1], labels)
         layers.append((layer, built, zz))
         rows[k] = (k + 1, layer, built.job, built.outputs, zz, t)
     bought = stack.bought(planes)

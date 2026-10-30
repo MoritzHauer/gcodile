@@ -412,7 +412,9 @@ def _mill_row(rel, k: int, name: str, label: str, b, machine: str) -> dict:
                                                                     "top view, red = not reached; 3D view"}]
                          if b.milled else [])
             + [{"path": rel(o.preview), "caption": f"{o.nc.name}: toolpath and the stock after it"} for o in b.outputs],
-            "files": [rel(o.nc) for o in b.outputs] + [rel(b.outputs[0].nc.parent / "SETUP.md")] if b.outputs else [],
+            "files": [rel(o.nc) for o in b.outputs] + [rel(f) for f in (b.outputs[0].nc.parent / "SETUP.md",
+                                                                        *b.outputs[0].nc.parent.glob("*-depth-labels.svg"))
+                                                       if f.exists()] if b.outputs else [],
             "minutes": b.minutes, "stock": [b.job.stock.size_x, b.job.stock.size_y, b.job.stock.thickness]}
 
 
@@ -503,6 +505,7 @@ def view(cp: CodeProject) -> dict:
                     "d": path_d(l.shape), "size": _size(l.shape),
                     "pockets": [path_d(pk.shape.intersection(l.shape)) for pk in l.pockets],
                     "back_pockets": [path_d(pk.shape.intersection(l.shape)) for pk in l.back_pockets],
+                    "features": _features(l),
                     "paint": [[path_d(g.intersection(l.shape)), c] for g, c in l.paint]
                     + ([[path_d(l.engrave.intersection(l.shape)), "#3b2618"]] if l.engrave is not None else []),
                     "track": path_d(mo.track()) if type(mo).__name__ == "PinTrack" else None})
@@ -513,7 +516,7 @@ def view(cp: CodeProject) -> dict:
         layers.append({"name": p.name, "plane": 0, "z": 0.0, "thickness": p.stock.thickness, "color": "#e2cfa8",
                        "material": p.stock.material, "machine": p.machine.id, "kind": p.machine.kind, "motion": None,
                        "frames": None, "d": path_d(parts), "size": _size(parts), "pockets": [], "back_pockets": [],
-                       "paint": [], "track": None})
+                       "features": [], "paint": [], "track": None})
     zpath = cp.out / f"{cp.name}-files.zip"
     report = last_report(cp)
     return _jsonable({
@@ -525,6 +528,25 @@ def view(cp: CodeProject) -> dict:
         "notes": list(getattr(p, "notes", [])), "findings": found, "report": report,
         "zip": _rel(cp, zpath) if report and zpath.exists() and zpath.stat().st_mtime >= (cp.out / "report.json").stat().st_mtime
         else None})
+
+
+def _features(l) -> list[dict]:
+    """A layer's pockets that a setting drives, with their current geometry: the app links them to their control."""
+    found = []
+    for face, pockets in (("front", l.pockets), ("back", l.back_pockets)):
+        for pk in pockets:
+            shape = pk.shape.intersection(l.shape)
+            if pk.setting and not shape.is_empty:
+                at = pk.label_at or (lambda c: (c.x, c.y))(shape.representative_point())
+                found.append({"id": f"{l.name}/{pk.label}", "label": pk.label, "setting": pk.setting, "face": face,
+                              "depth": pk.depth, "floor": l.thickness - pk.depth, "size": _size(shape),
+                              "at": [round(float(v), 2) for v in at], "d": path_d(shape)})
+    for pk in (h for h in l.holes if h.setting):
+        at = pk.label_at or (lambda c: (c.x, c.y))(pk.shape.representative_point())
+        found.append({"id": f"{l.name}/{pk.label}", "label": pk.label, "setting": pk.setting, "face": "front", "through": True,
+                      "depth": pk.depth, "floor": 0, "size": _size(pk.shape),
+                      "at": [round(float(v), 2) for v in at], "d": path_d(pk.shape)})
+    return found
 
 
 def _value(q, values: dict):
