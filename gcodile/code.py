@@ -375,17 +375,7 @@ def build(cp: CodeProject) -> dict:
     rel = lambda f: _rel(cp, f)
     rows = []
     if pb.stack:
-        units = [(b.job.name, layer, b, None) for layer, b, _ in pb.stack.layers]
-        units += [(lb.job.name, layer, None, lb) for layer, lb, _ in pb.stack.lasered]
-        for k, (label, layer, b, lb) in enumerate(sorted(units, key=lambda u: u[0])):
-            if b is not None:
-                rows.append(_mill_row(rel, k, layer.name, label, b, project.machine_of(layer).id))
-            else:
-                rows.append({"index": k, "name": layer.name, "label": label, "machine": lb.job.machine.id,
-                             "kind": "laser", "findings": lb.findings,
-                             "previews": [{"path": rel(lb.burn), "caption": "Burn preview (simulated)"}] if lb.burn else [],
-                             "files": [rel(f) for f in laser_files(lb)], "cut_length": lb.cut_length,
-                             "engrave_area": lb.engrave_area, "stock": [*lb.job.size, lb.job.thickness]})
+        rows = stack_rows(rel, project, pb.stack)
         previews = {"stack": rel(pb.stack.preview), "picture": rel(pb.stack.picture)}
         sheet, depth = out / "STACK.md", pb.stack.depth
     else:
@@ -403,6 +393,23 @@ def build(cp: CodeProject) -> dict:
     report = _jsonable(report)
     (out / "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     return report
+
+
+def stack_rows(rel, stack: Stack, sb) -> list[dict]:
+    """The report's rows for a built stack: one per layer, milled or lasered, in folder order."""
+    units = [(b.job.name, layer, b, None) for layer, b, _ in sb.layers]
+    units += [(lb.job.name, layer, None, lb) for layer, lb, _ in sb.lasered]
+    rows = []
+    for k, (label, layer, b, lb) in enumerate(sorted(units, key=lambda u: u[0])):
+        if b is not None:
+            rows.append(_mill_row(rel, k, layer.name, label, b, stack.machine_of(layer).id))
+        else:
+            rows.append({"index": k, "name": layer.name, "label": label, "machine": lb.job.machine.id,
+                         "kind": "laser", "findings": lb.findings,
+                         "previews": [{"path": rel(lb.burn), "caption": "Burn preview (simulated)"}] if lb.burn else [],
+                         "files": [rel(f) for f in laser_files(lb)], "cut_length": lb.cut_length,
+                         "engrave_area": lb.engrave_area, "stock": [*lb.job.size, lb.job.thickness]})
+    return rows
 
 
 def _mill_row(rel, k: int, name: str, label: str, b, machine: str) -> dict:
@@ -493,23 +500,7 @@ def view(cp: CodeProject) -> dict:
     layers, kind = [], None
     if isinstance(p, Stack):
         kind = "stack"
-        z = 0.0
-        for i, plane in enumerate(planes):
-            for l in plane:
-                mo = l.motion
-                layers.append({
-                    "name": l.name, "plane": i, "z": z, "thickness": l.thickness, "color": l.color,
-                    "material": l.material or p.material, "machine": p.machine_of(l).id,
-                    "kind": p.machine_of(l).kind, "motion": type(mo).__name__ if mo else None,
-                    "frames": [[round(v, 4) for v in pose_matrix(mo, t)] for t in np.linspace(0, 1, SAMPLES)] if mo else None,
-                    "d": path_d(l.shape), "size": _size(l.shape),
-                    "pockets": [path_d(pk.shape.intersection(l.shape)) for pk in l.pockets],
-                    "back_pockets": [path_d(pk.shape.intersection(l.shape)) for pk in l.back_pockets],
-                    "features": _features(l),
-                    "paint": [[path_d(g.intersection(l.shape)), c] for g, c in l.paint]
-                    + ([[path_d(l.engrave.intersection(l.shape)), "#3b2618"]] if l.engrave is not None else []),
-                    "track": path_d(mo.track()) if type(mo).__name__ == "PinTrack" else None})
-            z += max(l.thickness for l in plane)
+        layers = layer_views(p, planes)
     elif isinstance(p, Job):
         kind = "job"
         parts = unary_union(p.parts) if p.parts else box(0, 0, p.stock.size_x, p.stock.size_y)
@@ -528,6 +519,29 @@ def view(cp: CodeProject) -> dict:
         "notes": list(getattr(p, "notes", [])), "findings": found, "report": report,
         "zip": _rel(cp, zpath) if report and zpath.exists() and zpath.stat().st_mtime >= (cp.out / "report.json").stat().st_mtime
         else None})
+
+
+def layer_views(p: Stack, planes) -> list[dict]:
+    """The resolved layers for the app's views: SVG path data (picture coordinates, Y up), plane and depth,
+    and their motion as pose matrices."""
+    layers, z = [], 0.0
+    for i, plane in enumerate(planes):
+        for l in plane:
+            mo = l.motion
+            layers.append({
+                "name": l.name, "plane": i, "z": z, "thickness": l.thickness, "color": l.color,
+                "material": l.material or p.material, "machine": p.machine_of(l).id,
+                "kind": p.machine_of(l).kind, "motion": type(mo).__name__ if mo else None,
+                "frames": [[round(v, 4) for v in pose_matrix(mo, t)] for t in np.linspace(0, 1, SAMPLES)] if mo else None,
+                "d": path_d(l.shape), "size": _size(l.shape),
+                "pockets": [path_d(pk.shape.intersection(l.shape)) for pk in l.pockets],
+                "back_pockets": [path_d(pk.shape.intersection(l.shape)) for pk in l.back_pockets],
+                "features": _features(l),
+                "paint": [[path_d(g.intersection(l.shape)), c] for g, c in l.paint]
+                + ([[path_d(l.engrave.intersection(l.shape)), "#3b2618"]] if l.engrave is not None else []),
+                "track": path_d(mo.track()) if type(mo).__name__ == "PinTrack" else None})
+        z += max(l.thickness for l in plane)
+    return layers
 
 
 def _features(l) -> list[dict]:

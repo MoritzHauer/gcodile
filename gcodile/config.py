@@ -3,9 +3,15 @@
 A machine file has a general part (title, kind, controller, work area) and one
 section per kind: [mill] or [laser]. The toolchain code stays machine-agnostic;
 everything machine-specific lives in these files.
+
+Local settings: values changed in the app's Machine settings tab are kept apart from the profiles, in the
+gitignored `private/settings/` (like the private motifs and projects): `machines/<id>.toml` and
+`tools/<library>.toml` there hold only the changed keys and are laid over the profile when it is loaded, so
+builds, checks and the command line all see the same values. `GCODILE_SETTINGS` names another folder (tests).
 """
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field
 from functools import cache
@@ -14,6 +20,43 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MACHINES_DIR = ROOT / "machines"
 TOOLS_DIR = ROOT / "tools"
+
+
+def settings_dir() -> Path:
+    """Where the local settings are: `private/settings/`, or the folder `GCODILE_SETTINGS` names."""
+    return Path(os.environ.get("GCODILE_SETTINGS") or ROOT / "private" / "settings")
+
+
+def merge(base: dict, over: dict) -> dict:
+    """`base` with the keys of `over` laid over it, tables merged key by key."""
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def _read(path: Path) -> dict:
+    return tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def machine_data(name: str, local: bool = True) -> dict:
+    """A machine profile as TOML data, with the local settings laid over it (`local=False`: as shipped)."""
+    path = MACHINES_DIR / f"{name}.toml"
+    if not path.exists():
+        raise KeyError(f"unknown machine '{name}' (known: {', '.join(machine_ids())})")
+    data = _read(path)
+    return merge(data, _read(settings_dir() / "machines" / f"{name}.toml")) if local else data
+
+
+def tools_data(library: str, local: bool = True) -> dict:
+    """A tool library as TOML data, with the local settings laid over its tools (`local=False`: as shipped)."""
+    data = _read(TOOLS_DIR / f"{library}.toml")
+    if not data:
+        raise KeyError(f"no tool library tools/{library}.toml")
+    if not local:
+        return data
+    over = _read(settings_dir() / "tools" / f"{library}.toml")
+    return {tid: merge(t, over.get(tid, {})) for tid, t in data.items()}  # changes only: no new tools
 
 
 @dataclass(frozen=True)
@@ -124,17 +167,14 @@ def machine_ids() -> list[str]:
 
 
 def load_machine(name: str) -> Machine:
-    path = MACHINES_DIR / f"{name}.toml"
-    if not path.exists():
-        raise KeyError(f"unknown machine '{name}' (known: {', '.join(machine_ids())})")
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    data = machine_data(name)
     mill, laser = data.pop("mill", None), data.pop("laser", None)
     if mill:
         mill = MillSpec(**{k: tuple(v) if isinstance(v, list) else v for k, v in mill.items()})
     if laser:
         laser = LaserSpec(**laser)
     if (data["kind"] == "mill") != (mill is not None):
-        raise ValueError(f"{path.name}: kind '{data['kind']}' needs a matching [{data['kind']}] section")
+        raise ValueError(f"{name}.toml: kind '{data['kind']}' needs a matching [{data['kind']}] section")
     data["work_area"] = tuple(data.get("work_area", ()))
     return Machine(id=name, mill=mill, laser=laser, **data)
 
@@ -153,7 +193,7 @@ def load_materials(library: str = "materials") -> dict[str, Material]:
 
 
 def load_tools(library: str) -> dict[str, Tool]:
-    data = tomllib.loads((TOOLS_DIR / f"{library}.toml").read_text(encoding="utf-8"))
+    data = tools_data(library)
     tools = {}
     for tool_id, t in data.items():
         presets = {m: Preset(**p) for m, p in t.pop("presets", {}).items()}

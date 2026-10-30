@@ -297,6 +297,62 @@ def _polygons(g: BaseGeometry) -> list[Polygon]:
     return [p for part in getattr(g, "geoms", []) for p in _polygons(part)]
 
 
+@dataclass
+class Trace:
+    """Follow lines with the tool centre to a depth: single-stroke text, engraved lines. The groove is as wide as
+    the cutter. An open line is cut back and forth, one depth pass each way, without lifting; a closed one
+    (first point = last point) lap after lap. Nearest line next."""
+    lines: list                  # LineStrings or point lists, mm
+    tool: str
+    depth: float                 # mm below stock top (positive)
+    stepdown: float | None = None
+    feed: float | None = None
+    plunge: float | None = None
+    rpm: int | None = None
+    label: str = "trace"
+
+    def generate(self, job: Job) -> Toolpath:
+        tool = job.tool(self.tool)
+        preset = tool.preset(job.stock.preset)
+        stepdown = self.stepdown or preset.stepdown
+        feed = self.feed or preset.feed
+        plunge = self.plunge or preset.plunge
+        safe = job.machine.mill.safe_z
+        todo = [_densify_open(np.array(getattr(ln, "coords", ln), dtype=float), 0.5) for ln in self.lines]
+        todo = [p for p in todo if len(p) >= 2]
+        if not todo:
+            raise ValueError(f"{self.label}: no line to follow")
+        n_passes = int(np.ceil(self.depth / stepdown - 1e-9))
+        levels = [-self.depth * (i + 1) / n_passes for i in range(n_passes)]
+        moves = [Move(*todo[0][0], safe)]
+        here = todo[0][0]
+        while todo:
+            # the nearest line, entered at its nearer end
+            j = min(range(len(todo)), key=lambda i: min(np.linalg.norm(todo[i][0] - here),
+                                                       np.linalg.norm(todo[i][-1] - here)))
+            pts = todo.pop(j)
+            if np.linalg.norm(pts[-1] - here) < np.linalg.norm(pts[0] - here):
+                pts = pts[::-1]
+            closed = np.allclose(pts[0], pts[-1])
+            moves += [Move(*pts[0], safe), Move(*pts[0], RETRACT), Move(*pts[0], 0.0, plunge)]
+            for z in levels:
+                moves.append(Move(*pts[0], z, plunge))
+                moves += [Move(float(x), float(y), z, feed) for x, y in pts[1:]]
+                if not closed:
+                    pts = pts[::-1]
+            here = np.array([moves[-1].x, moves[-1].y])
+            moves.append(Move(*here, safe))
+        return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)
+
+
+def _densify_open(pts: np.ndarray, max_step: float) -> np.ndarray:
+    out = [pts[:1]]
+    for a, b in zip(pts[:-1], pts[1:]):
+        n = max(1, int(np.ceil(np.linalg.norm(b - a) / max_step)))
+        out.append(a + (b - a) * np.arange(1, n + 1)[:, None] / n)
+    return np.vstack(out)
+
+
 def _lap(pts: np.ndarray, z_from: float, z_to: float, ramp_length: float,
          feed: float, plunge: float) -> list[Move]:
     """One closed lap from pts[0], ramping from z_from to z_to over the first `ramp_length` mm.

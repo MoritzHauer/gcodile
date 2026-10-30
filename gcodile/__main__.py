@@ -7,6 +7,7 @@
   gcodile app [projects/<name>] [--port 8765]                     # image and code projects in the browser
   gcodile workflow <step> <project> ...                           # the image workflow's steps from the shell
   gcodile code <step> <project> ...                               # a code project's settings and redrawn objects
+  gcodile plate <step> <project> ...                              # a plate: objects, colours = operations, files
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import code, gcode, sim
+from . import code, gcode, plate, plate_layers, sim
 from . import workflow as wf
 from .check import check
 from .config import Stock, load_machine, load_tools, machine_ids
@@ -183,6 +184,147 @@ def _code_parser(sub) -> None:
     proj(cs.add_parser("files", help="the machine files, setup sheets, plan and a zip"))
 
 
+def _plate_parser(sub) -> None:
+    c = sub.add_parser("plate", help="a plate: icons, letters and shapes on one board, one operation per colour "
+                                     "(same as `gcodile app`)",
+                       description="Every colour is one operation for the whole plate (pocket, top level, engrave line, "
+                                   "hole, cut out, laser fill, laser line, laser cut, off), like LightBurn's "
+                                   "layers. Laser colours go to a LightBurn layer in a hand-off SVG. With mode=layers the plate is a "
+                                   "layered piece: several sheets back to front, moving parts, one stack. Steps: new, "
+                                   "show, set, colour, add-colour, remove-colour, place, object, object-remove, "
+                                   "layer-add, layer, layer-remove, simulate, export.")
+    cs = c.add_subparsers(dest="step", required=True)
+    proj = lambda p: p.add_argument("project", type=Path, help="plate folder, e.g. projects/sign or private/sign")
+    pairs = lambda p, what: p.add_argument("values", nargs="*", metavar="KEY=VALUE", help=what)
+    p = cs.add_parser("new", help="start a plate (an outline 10 mm inside the stock comes with it)")
+    proj(p)
+    p.add_argument("--name")
+    p.add_argument("--machine", help="a mill profile (default shapeoko-3-xxl)")
+    p.add_argument("--width", type=float, help="stock X in mm (default 300)")
+    p.add_argument("--length", type=float, help="stock Y in mm (default 200)")
+    p.add_argument("--material", help="from tools/materials.toml (default multiplex)")
+    p.add_argument("--thickness", type=float, help="nominal thickness in mm (default 8)")
+    p.add_argument("--no-outline", action="store_true", help="no cut-out outline")
+    proj(cs.add_parser("show", help="the plate, its colours, objects, job steps and what the checks find"))
+    p = cs.add_parser("set", help="plate settings, e.g. measured=8.15 width=250 cut_tool=flat-4mm-2f feed=")
+    proj(p)
+    pairs(p, "name, machine, width, length, material, thickness, measured, cut_tool, stepdown, feed, plunge, "
+             "overcut, tab_spacing (empty = the tool's preset), laser_machine (empty = the first LightBurn laser), "
+             "order (mill-first, laser-first), squared, marks (yes/no), mode (plate, layers)")
+    p = cs.add_parser("colour", help="a colour's operation, e.g. C02 op=mill-pocket depth=3")
+    proj(p)
+    p.add_argument("id")
+    pairs(p, f"op ({', '.join(plate.OPS)}), depth, rgb, name, tool, output, layer (a LightBurn layer for a "
+             f"laser colour: {', '.join(plate.LAYERS)}; empty = by its mode)")
+    p = cs.add_parser("add-colour", help="one more colour")
+    proj(p)
+    pairs(p, "op, depth, rgb, name")
+    p = cs.add_parser("remove-colour", help="take an unused colour away")
+    proj(p)
+    p.add_argument("id")
+    p = cs.add_parser("place", help="place a motif or icon (shared/star, phosphor/cat), text (text:Hello) or a "
+                                    "shape (shape:circle)")
+    proj(p)
+    p.add_argument("source")
+    pairs(p, "x, y (centre, mm), scale, rotate, mirror, colour, size (text cap height), font (sans, stencil, "
+             "stroke), width, height, radius, layer (layered mode: its id, default the first)")
+    p = cs.add_parser("import", help="put an SVG of your own on the plate, split by its colours")
+    proj(p)
+    p.add_argument("svg", type=Path)
+    pairs(p, "x, y, scale, rotate, mirror, colour (for its largest colour)")
+    p = cs.add_parser("object", help="change a placed object, e.g. star x=80 y=120 colour=C03, or logo "
+                                     "part:#ff0000=C04 (that colour of its SVG goes to colour C04)")
+    proj(p)
+    p.add_argument("id")
+    pairs(p, "x, y, scale, rotate, mirror, colour, size, width, height, radius, text, font, part:<rgb>, layer")
+    p = cs.add_parser("object-remove", help="take a placed object away")
+    proj(p)
+    p.add_argument("id")
+    layer_keys = ("name, thickness, measured, material (empty = the plate's), laser, beside (yes/no: same plane as "
+                  "the layer before), index (0 = back), motion (rotary, linear, pintrack, none); rotary: x, y, axle, "
+                  "seat (a layer id); linear: dx, dy; pintrack: path (20,40 80,52 140,40), start, spacing, travel, "
+                  "pin, depth (empty = a slot), seat")
+    p = cs.add_parser("layer-add", help="layered mode: one more layer in front (switches the plate to layers)")
+    proj(p)
+    pairs(p, layer_keys)
+    p = cs.add_parser("layer", help="layered mode: change a layer, e.g. L2 thickness=4 motion=rotary seat=L1")
+    proj(p)
+    p.add_argument("id")
+    pairs(p, layer_keys)
+    p = cs.add_parser("layer-remove", help="layered mode: take an empty layer away")
+    proj(p)
+    p.add_argument("id")
+    proj(cs.add_parser("simulate", help="build the files, check and simulate them"))
+    proj(cs.add_parser("export", help="the machine files, setup sheet, plan and a zip"))
+
+
+def _values(items: list[str]) -> dict:
+    """KEY=VALUE pairs from the command line: yes/no as booleans, an empty value as None."""
+    out = {}
+    for item in items:
+        if "=" not in item:
+            raise wf.WorkflowError(f"KEY=VALUE expected: {item}")
+        k, v = item.split("=", 1)
+        low = v.strip().lower()
+        out[k.strip()] = (True if low in ("true", "yes", "on") else False if low in ("false", "no", "off")
+                          else None if low in ("", "none") else v)
+    return out
+
+
+def _plate(a) -> int:
+    by = "cli"
+    if a.step == "new":
+        p = plate.create(a.project, name=a.name, machine=a.machine, width=a.width, length=a.length,
+                         material=a.material, thickness=a.thickness, outline=not a.no_outline, by=by)
+        print(plate.summary(p))
+        return 0
+    p = plate.load(a.project)
+    if a.step == "show":
+        print(plate.summary(p))
+        return 0
+    if a.step == "set":
+        r = plate.set_plate(p, by=by, **_values(a.values))
+    elif a.step == "colour":
+        r = plate.set_colour(p, a.id, by=by, **_values(a.values))
+    elif a.step == "add-colour":
+        r = plate.add_colour(p, by=by, **_values(a.values))
+    elif a.step == "remove-colour":
+        r = plate.remove_colour(p, a.id, by=by)
+    elif a.step == "place":
+        r = plate.add_object(p, a.source, by=by, **_values(a.values))
+    elif a.step == "import":
+        r = plate.import_svg(p, a.svg.name, a.svg.read_text(encoding="utf-8", errors="replace"), by=by,
+                             **_values(a.values))
+    elif a.step == "object":
+        r = plate.set_object(p, a.id, by=by, **_values(a.values))
+    elif a.step == "object-remove":
+        r = plate.remove_object(p, a.id, by=by)
+    elif a.step == "layer-add":
+        r = plate_layers.add_layer(p, by=by, **_values(a.values))
+    elif a.step == "layer":
+        r = plate_layers.set_layer(p, a.id, by=by, **_values(a.values))
+    elif a.step == "layer-remove":
+        r = plate_layers.remove_layer(p, a.id, by=by)
+    else:
+        r = (plate.simulate if a.step == "simulate" else plate.export)(p, by=by)
+        rep = r["report"]
+        for f in rep["findings"]:
+            if f["level"] != "INFO":
+                print(f"  [{f['level']}] {f['text']}")
+        for row in rep["layers"]:
+            for f in row["findings"]:
+                if f["level"] != "INFO":
+                    print(f"  {row['label']}: [{f['level']}] {f['text']}")
+        print(f"{a.step}: {r['message']}")
+        print(f"Setup sheet: {p.folder / rep['project_md']}")
+        for m in rep["machines"]:
+            print(f"Plan {m['machine']}: {p.folder / m['plan']}")
+        return 1 if rep["errors"] else 0
+    print(f"{a.step}: {r['message']}")
+    print(plate.summary(p))
+    return 0
+
+
 def _code(a) -> int:
     by = "cli"
     cp = code.load(a.project)
@@ -343,6 +485,7 @@ def main(argv=None) -> int:
     s.add_argument("--no-browser", action="store_true", help="do not open a browser")
     _workflow_parser(sub)
     _code_parser(sub)
+    _plate_parser(sub)
     a = ap.parse_args(argv)
 
     if a.cmd == "machines":
@@ -351,9 +494,9 @@ def main(argv=None) -> int:
             area = " x ".join(f"{v:g}" for v in mm.work_area) or "?"
             print(f"{mid:20} {mm.kind:6} {area:>16} mm  {mm.title}")
         return 0
-    if a.cmd in ("workflow", "code"):
+    if a.cmd in ("workflow", "code", "plate"):
         try:
-            return (_workflow if a.cmd == "workflow" else _code)(a)
+            return {"workflow": _workflow, "code": _code, "plate": _plate}[a.cmd](a)
         except wf.WorkflowError as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
@@ -370,6 +513,14 @@ def main(argv=None) -> int:
         except KeyboardInterrupt:
             pass
         return 0
+    if a.cmd == "build" and plate.is_plate(a.project):
+        if a.sheet:
+            print("--sheet is not used for plates: the stock is the plate")
+        try:
+            return _plate(argparse.Namespace(step="export", project=a.project))
+        except wf.WorkflowError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
     if a.cmd == "build" and not (a.project / "job.py").exists() and (a.project / wf.STATE).exists():
         if a.sheet:
             print("--sheet is not used for workflow projects: their boards come from tools/materials.toml")

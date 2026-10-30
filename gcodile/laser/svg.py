@@ -74,6 +74,7 @@ class SvgFile:
     warnings: list[str] = field(default_factory=list)   # things the laser software may treat differently
     notes: list[str] = field(default_factory=list)
     white: int = 0                                       # white fills (hide things only in image mode)
+    knockouts: list[tuple[int, list[SubPath]]] = field(default_factory=list)  # white fills: len(fills) then, subpaths
 
     def engrave(self) -> BaseGeometry:
         """Filled engrave areas as polygons (even-odd within each element)."""
@@ -165,6 +166,7 @@ def _walk(el, m, style, f: SvgFile, cut_color: str) -> None:
                 continue
             if fill == "#ffffff":
                 f.white += 1
+                f.knockouts.append((len(f.fills), subs))
             elif fill and tag not in ("line", "polyline"):
                 f.fills.append((subs, fill))
             if stroke:

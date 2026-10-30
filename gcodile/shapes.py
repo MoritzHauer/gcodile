@@ -9,8 +9,10 @@ import numpy as np
 from matplotlib.font_manager import FontProperties
 from matplotlib.path import Path as MplPath
 from matplotlib.textpath import TextPath
+from functools import lru_cache
+
 from shapely import affinity
-from shapely.geometry import Polygon
+from shapely.geometry import LineString, MultiLineString, Polygon
 from shapely.geometry.base import BaseGeometry
 
 
@@ -120,3 +122,47 @@ def _flatten(path: MplPath, step: float) -> list[np.ndarray]:
     if len(cur) > 2:
         rings.append(np.array(cur))
     return rings
+
+
+def stroke_text(s: str, height: float, font: str) -> MultiLineString:
+    """Single-stroke text as lines (a Hershey .jhf font): capital letters `height` mm tall, baseline at Y0,
+    starting at X0. For a groove the width of the cutter, or a laser line; nothing to fill."""
+    glyphs = _jhf(font)
+    scale = height / 21.0  # Hershey roman: capitals span 21 units
+    lines, x = [], 0.0
+    for ch in s:
+        left, right, strokes = glyphs.get(ord(ch), glyphs[ord("?")])
+        lines += [LineString([((x + px - left) * scale, -py * scale) for px, py in st]) for st in strokes]
+        x += right - left
+    if not lines:
+        raise ValueError(f"text {s!r} has no strokes")
+    return MultiLineString(lines)
+
+
+@lru_cache(maxsize=4)
+def _jhf(path: str) -> dict[int, tuple[int, int, list[list[tuple[int, int]]]]]:
+    """A .jhf font: char code -> (left, right, strokes); glyphs are in ASCII order from the space.
+    Coordinates are letters, value = letter - 'R' (Y down, baseline at 9); " R" lifts the pen."""
+    records, cur, want = [], "", 0
+    for raw in open(path, encoding="ascii").read().splitlines():
+        if not cur:
+            cur, want = raw, 8 + 2 * int(raw[5:8])
+        else:
+            cur += raw
+        if len(cur) >= want:
+            records.append(cur[:want])
+            cur = ""
+    out = {}
+    for code, rec in enumerate(records, start=32):
+        left, right = ord(rec[8]) - 82, ord(rec[9]) - 82
+        strokes, st = [], []
+        for i in range(10, len(rec), 2):
+            if rec[i:i + 2] == " R":
+                strokes, st = strokes + [st] if len(st) > 1 else strokes, []
+            else:
+                st.append((ord(rec[i]) - 82, ord(rec[i + 1]) - 82 - 9))
+        if len(st) > 1:
+            strokes.append(st)
+        out[code] = (left, right, strokes)
+    return out
+

@@ -212,6 +212,8 @@ def load(folder: Path | str) -> Project:
     if not path.exists():
         raise WorkflowError(f"{folder} has no {STATE}: start one with `gcodile workflow new {folder} --image ...`")
     d = json.loads(path.read_text(encoding="utf-8"))
+    if d.get("kind") == "plate":
+        raise WorkflowError(f"{folder} is a plate project: open it with gcodile.plate (`gcodile workflow show` does)")
     _known(Project, d, STATE, skip={"folder"})
     return Project(
         folder=folder, name=d.get("name") or folder.name, image=d.get("image"),
@@ -1695,12 +1697,20 @@ def _project_ref(folder: Path) -> str:
         return str(folder)
 
 
+def _kind_of(state: Path) -> str:
+    try:
+        return json.loads(state.read_text(encoding="utf-8")).get("kind") or "image"
+    except (ValueError, OSError, AttributeError):
+        return "image"
+
+
 def projects(root: Path = ROOT) -> list[dict]:
     """Image (workflow) projects under projects/ and private/."""
     out = []
     for where in ROOTS:
         for state in sorted((root / where).glob(f"*/{STATE}")):
-            if not (state.parent / "job.py").exists():  # a job.py makes it a code project (gcodile.code)
+            # a job.py makes it a code project (gcodile.code); "kind": "plate" a plate project (gcodile.plate)
+            if not (state.parent / "job.py").exists() and _kind_of(state) != "plate":
                 out.append({"folder": f"{where}/{state.parent.name}", "name": state.parent.name,
                             "private": where == "private", "kind": "image"})
     return out

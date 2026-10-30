@@ -1,0 +1,244 @@
+{
+ "sets": {
+  "game-icons": {
+   "title": "game-icons.net",
+   "licence": "CC BY 3.0",
+   "url": "https://game-icons.net",
+   "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "Icons from game-icons.net by {authors}, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "phosphor": {
+   "title": "Phosphor Icons (fill)",
+   "licence": "MIT",
+   "url": "https://phosphoricons.com",
+   "licence_url": "https://opensource.org/licenses/MIT",
+   "attribution": ""
+  }
+ },
+ "icons": {
+  "game-icons/anchor": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/anchor.svg"
+  },
+  "game-icons/sailboat": {
+   "author": "Delapouite",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/delapouite/sailboat.svg"
+  },
+  "game-icons/owl": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/owl.svg"
+  },
+  "game-icons/cat": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/cat.svg"
+  },
+  "game-icons/rabbit": {
+   "author": "Delapouite",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/delapouite/rabbit.svg"
+  },
+  "game-icons/bee": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/bee.svg"
+  },
+  "game-icons/butterfly": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/butterfly.svg"
+  },
+  "game-icons/pine-tree": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/pine-tree.svg"
+  },
+  "game-icons/oak-leaf": {
+   "author": "Delapouite",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/delapouite/oak-leaf.svg"
+  },
+  "game-icons/maple-leaf": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/maple-leaf.svg"
+  },
+  "game-icons/rose": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/rose.svg"
+  },
+  "game-icons/sun": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/sun.svg"
+  },
+  "game-icons/moon": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/moon.svg"
+  },
+  "game-icons/crown": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/crown.svg"
+  },
+  "game-icons/key": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/key.svg"
+  },
+  "game-icons/house": {
+   "author": "Delapouite",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/delapouite/house.svg"
+  },
+  "game-icons/castle": {
+   "author": "Delapouite",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/delapouite/castle.svg"
+  },
+  "game-icons/rocket": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/rocket.svg"
+  },
+  "game-icons/gears": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/gears.svg"
+  },
+  "game-icons/mushroom": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/mushroom.svg"
+  },
+  "game-icons/carrot": {
+   "author": "Delapouite",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/delapouite/carrot.svg"
+  },
+  "game-icons/coffee-cup": {
+   "author": "Delapouite",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/delapouite/coffee-cup.svg"
+  },
+  "game-icons/paw-print": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/paw-print.svg"
+  },
+  "game-icons/guitar": {
+   "author": "Lorc",
+   "source": "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc/guitar.svg"
+  },
+  "phosphor/anchor": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/anchor-fill.svg"
+  },
+  "phosphor/sailboat": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/sailboat-fill.svg"
+  },
+  "phosphor/fish": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/fish-fill.svg"
+  },
+  "phosphor/bird": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/bird-fill.svg"
+  },
+  "phosphor/cat": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/cat-fill.svg"
+  },
+  "phosphor/dog": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/dog-fill.svg"
+  },
+  "phosphor/rabbit": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/rabbit-fill.svg"
+  },
+  "phosphor/horse": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/horse-fill.svg"
+  },
+  "phosphor/butterfly": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/butterfly-fill.svg"
+  },
+  "phosphor/tree": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/tree-fill.svg"
+  },
+  "phosphor/flower": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/flower-fill.svg"
+  },
+  "phosphor/sun": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/sun-fill.svg"
+  },
+  "phosphor/moon": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/moon-fill.svg"
+  },
+  "phosphor/cloud": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/cloud-fill.svg"
+  },
+  "phosphor/lightning": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/lightning-fill.svg"
+  },
+  "phosphor/star": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/star-fill.svg"
+  },
+  "phosphor/heart": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/heart-fill.svg"
+  },
+  "phosphor/crown": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/crown-fill.svg"
+  },
+  "phosphor/key": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/key-fill.svg"
+  },
+  "phosphor/house": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/house-fill.svg"
+  },
+  "phosphor/rocket": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/rocket-fill.svg"
+  },
+  "phosphor/hammer": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/hammer-fill.svg"
+  },
+  "phosphor/wrench": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/wrench-fill.svg"
+  },
+  "phosphor/skull": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/skull-fill.svg"
+  },
+  "phosphor/carrot": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/carrot-fill.svg"
+  },
+  "phosphor/bicycle": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/bicycle-fill.svg"
+  },
+  "phosphor/car": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/car-fill.svg"
+  },
+  "phosphor/train": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/train-fill.svg"
+  },
+  "phosphor/paw-print": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/paw-print-fill.svg"
+  },
+  "phosphor/snowflake": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/snowflake-fill.svg"
+  },
+  "phosphor/note": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/note-fill.svg"
+  },
+  "phosphor/guitar": {
+   "author": "Phosphor Icons",
+   "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/fill/guitar-fill.svg"
+  }
+ }
+}

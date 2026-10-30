@@ -105,12 +105,72 @@ button.motif{display:flex;flex-direction:column;align-items:center;gap:2px;backg
   padding:4px 6px;font-size:12px;min-width:64px}
 button.motif.on{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 35%,transparent)}
 table.objects input[type=number]{width:5.2em}table.objects select{max-width:9em}
+
+/* plate workbench: one wide screen, the steps run across the top */
+nav.steps.row{flex-direction:row;flex-wrap:wrap;position:static;padding:8px 16px 0;max-width:1680px;margin:0 auto}
+.single{max-width:1500px;margin:0 auto;padding:12px 16px 40px}
+.bench{display:grid;grid-template-columns:240px minmax(0,1fr) 430px;gap:12px;max-width:1680px;margin:0 auto;padding:10px 16px 40px}
+@media (max-width:1180px){.bench{grid-template-columns:220px minmax(0,1fr)}.bench .right{grid-column:1/-1}}
+@media (max-width:760px){.bench{grid-template-columns:1fr}}
+.bench .card{padding:10px 12px;margin:0 0 12px}.bench .card h3{display:flex;align-items:center;gap:8px}
+.bench .card h3 .grow{flex:1}
+.tabs{display:flex;gap:2px;margin:0 0 6px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tabs button{background:none;border:none;color:var(--mute);border-bottom:2px solid transparent;border-radius:0;padding:3px 7px;font-size:13px}
+.tabs button.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+.lib{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.lib button{display:flex;flex-direction:column;align-items:center;gap:1px;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  padding:4px 2px;font-size:11.5px;cursor:grab;min-width:0}
+.lib button:hover{border-color:var(--acc)}.lib svg{width:38px;height:38px}
+.mini{display:grid;gap:6px;font-size:13px}.mini label{display:flex;flex-direction:column;gap:1px;color:var(--mute);font-size:12.5px}
+.mini .two{display:grid;grid-template-columns:1fr 1fr;gap:6px}.mini input,.mini select{width:100%}
+.toolbar{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:0 0 6px}
+.toolbar .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.toolbar button.ico{background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:2px 8px;font-size:13px;min-width:30px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:none;border-radius:0;background:var(--panel);color:var(--ink);padding:3px 10px;font-size:13px}
+.seg button.on{background:var(--acc);color:var(--acc-ink)}
+.stage{position:relative;background:color-mix(in srgb,var(--line) 45%,var(--bg));border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  height:min(62vh,600px);min-height:320px;perspective:1600px}
+.stage svg.plate{width:100%;height:100%;display:block;transition:transform .5s;touch-action:none}
+.stage.three svg.plate{transform:rotateX(52deg) rotateZ(-18deg) scale(.86);filter:drop-shadow(4px 14px 10px rgba(0,0,0,.35))}
+.stage .obj{cursor:move}.stage .obj:hover .hit{stroke:#1f6feb88}
+.stage .coords{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--mute);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:1px 6px;border-radius:5px}
+.stage .note{position:absolute;right:10px;top:8px;font-size:12px;color:var(--mute);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:2px 8px;border-radius:5px}
+table.cuts{font-size:13px}table.cuts td{padding:4px 3px}table.cuts td.op{min-width:9.5em}
+table.cuts td.op select{display:block;width:100%;font-size:13px;padding:2px 4px;margin-top:2px}
+table.cuts input[type=number]{width:3.6em;padding:2px 4px;font-size:13px}table.cuts input.cname{width:5em;padding:2px 4px;font-size:12.5px}
+table.cuts tr.sel{background:color-mix(in srgb,var(--sel) 9%,transparent)}table.cuts tr.off td:not(:first-child){opacity:.45}
+.mach{font-size:11px;padding:0 5px;border-radius:4px;font-weight:600;letter-spacing:.03em;background:#e8d6c3;color:#5a3412}
+.mach.laser{background:#f7d4d4;color:#7a1b1b}.mach.assembly{background:#dfe6d3;color:#33461b}
+table.lys{font-size:12.5px;width:100%}table.lys td{padding:3px 2px;vertical-align:middle}table.lys tr.on{background:color-mix(in srgb,var(--sel) 10%,transparent)}
+table.lys input[type=number]{width:3em;padding:2px 3px;font-size:12.5px}table.lys input.lname{width:100%;min-width:3em;padding:2px 3px;font-size:12.5px}
+table.lys button{padding:0 5px;font-size:12px}
+.stage .stack3d-wrap{height:100%;display:flex;flex-direction:column;gap:6px;padding:8px;box-sizing:border-box;overflow:auto}
+.stage .stack3d-wrap .card{margin:0}.stage .stack3d-wrap .scene{height:360px}.mach.none{background:var(--line);color:var(--mute)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mach{background:#4a3424;color:#f1d9bf}}
+.depthchips{display:flex;gap:3px;margin-top:2px}.depthchips button{padding:0 5px;font-size:11px;background:transparent;color:var(--mute);border-color:var(--line)}
+.depthchips button.on{color:var(--acc);border-color:var(--acc)}
+.props{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 8px;font-size:12.5px}
+.props label{display:flex;flex-direction:column;gap:1px;color:var(--mute)}.props input,.props select{width:100%}
+.props label.wide{grid-column:span 2}
+.findings button{text-indent:0;margin:2px 4px 0 0}
+.setup{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.setup h4{margin:0 0 4px;font-size:14px;display:flex;gap:6px;align-items:center}
+.setup ol{margin:4px 0;padding-left:0;list-style:none;font-size:13.5px;counter-reset:s}
+.setup li{display:flex;gap:7px;align-items:baseline;padding:3px 0;border-bottom:1px dotted var(--line);counter-increment:s}
+.setup li::before{content:counter(s);width:18px;height:18px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:11px;
+  display:inline-flex;align-items:center;justify-content:center;flex:none}
+.setup .files code{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:12.5px}
+/* machine settings */
+table.settings td{font-size:13.5px}table.settings tr.set td:first-child code{color:var(--acc);font-weight:600}
+table.settings input[type=number]{width:7em}
 </style></head>
 <body>
 <header>
   <h1>gcodile <small id="kind">app</small></h1>
   <select id="proj" aria-label="Project"></select>
   <button class="alt small" id="newbtn" type="button">New project</button>
+  <button class="alt small" id="setbtn" type="button">Machine settings</button>
   <span class="grow"></span>
   <span id="status"></span>
 </header>
@@ -122,16 +182,21 @@ table.objects input[type=number]{width:5.2em}table.objects select{max-width:9em}
 const STEPS = {image: [["image", "1 Image and shapes"], ["layers", "2 Layers"], ["material", "3 Material"],
   ["process", "4 Process"], ["simulate", "5 Simulate and check"], ["export", "6 Machine files"]],
   code: [["design", "1 Design and settings"], ["objects", "2 Redraw objects"], ["simulate", "3 Simulate and check"],
-  ["export", "4 Machine files"]]};
-const steps = () => STEPS[S.v && S.v.kind === "code" ? "code" : "image"];
+  ["export", "4 Machine files"]],
+  plate: [["bench", "1 Workbench"], ["simulate", "2 Simulate and check"], ["export", "3 Machine files"]]};
+for (const k in STEPS) STEPS[k].push(["settings", "Machine settings"]);
+const kind = () => S.v && (S.v.kind === "code" || S.v.kind === "plate") ? S.v.kind : "image";
+const steps = () => STEPS[kind()];
 const isCode = () => S.v && S.v.kind === "code";
+const isPlate = () => S.v && S.v.kind === "plate";
 const stepTitle = k => steps().find(([x]) => x === k)[1];
 const ROLE_TEXT = {sheet: "sheet: cut out", top: "top level: stays, the rest of the sheet is pocketed (mill)",
   pocket: "pocket (mill)", engrave: "engrave"};
 const PALETTE = ["#d4a373", "#6d9dc5", "#e07a5f", "#81b29a", "#9b8ac4", "#f2cc8f", "#3d5a80", "#c97b84", "#7f9c4f", "#8d6e63"];
 const ENGRAVED = "#4a2e1c";
 const S = {ref: null, v: null, step: "image", sel: new Set(), colorBy: "picture", rx: 16, ry: -26, spread: 0.5,
-  pos: {}, xray: false, auto: true, redraw: null, pocket: null};
+  pos: {}, xray: false, auto: true, redraw: null, settings: null, stab: null,
+  pview: "design", psel: null, pcol: null, libtab: "icons", fine: true, player: null, pocket: null};
 try { S.auto = localStorage.getItem("gcodile.auto") !== "0"; } catch (e) { /* no storage: keep the default */ }
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -169,7 +234,7 @@ async function loadProjects() {
   const r = await call("/api/projects");
   const sel = $("#proj");
   sel.innerHTML = `<option value="">Open a project…</option>` + r.projects.map(p =>
-    `<option value="${esc(p.folder)}">${esc(p.folder)}${p.kind === "code" ? " (job.py)" : ""}${p.private ? " (private)" : ""}</option>`).join("");
+    `<option value="${esc(p.folder)}">${esc(p.folder)}${p.kind === "code" ? " (job.py)" : p.kind === "plate" ? " (plate)" : ""}${p.private ? " (private)" : ""}</option>`).join("");
   if (S.ref) sel.value = S.ref;
   return r.projects;
 }
@@ -177,6 +242,7 @@ async function openProject(ref) {
   if (!ref) { S.ref = null; S.v = null; render(); return; }
   await busy("Opening…", async () => {
     S.v = await call("/api/view?project=" + encodeURIComponent(ref)); S.ref = ref; S.sel.clear(); S.pos = {}; S.pocket = null;
+    S.psel = null; S.pcol = null;
     if (!steps().some(([k]) => k === S.step)) S.step = steps()[0][0];
     $("#proj").value = ref; syncUrl(); render();
   });
@@ -191,18 +257,25 @@ const file = p => `/files/${S.ref}/${p}`.replace(/\/+/g, "/") + `?t=${encodeURIC
 // ---------------------------------------------------------------- frame
 function render() {
   const root = $("#root");
+  if (!S.v && S.step === "settings") {  // no project open: the settings alone
+    root.innerHTML = `<div class="single"><main id="main"></main></div>`; stepSettings($("#main"));
+    $("#status").innerHTML = ""; $("#kind").textContent = "machine settings"; return;
+  }
   if (!S.v) { root.innerHTML = welcome(); bindWelcome(); $("#status").innerHTML = ""; $("#kind").textContent = "app"; return; }
-  root.innerHTML = `<div class="layout"><nav class="steps">${steps().map(([k, t]) =>
-    `<button type="button" data-step="${k}" class="${S.step === k ? "on" : ""}"><span class="dot ${stepState(k)}"></span>${t}</button>`).join("")}
-    <div class="hist"><b>Decisions</b>${(S.v.state.history || []).slice().reverse().map(h =>
-      `<div>${esc(h.at.slice(5, 16).replace("T", " "))} <b>${esc(h.step)}</b> ${esc(h.change)} <i>(${esc(h.by)})</i></div>`).join("")}</div>
-    </nav><main id="main"></main></div>`;
+  const nav = steps().map(([k, t]) =>
+    `<button type="button" data-step="${k}" class="${S.step === k ? "on" : ""}"><span class="dot ${stepState(k)}"></span>${t}</button>`).join("");
+  root.innerHTML = isPlate() ? `<nav class="steps row">${nav}</nav><main id="main" class="${S.step === "bench" ? "" : "single"}"></main>`
+    : `<div class="layout"><nav class="steps">${nav}${historyList()}</nav><main id="main"></main></div>`;
   root.querySelectorAll("nav.steps button").forEach(b => b.onclick = () => { S.step = b.dataset.step; syncUrl(); render(); scrollTo(0, 0); });
   const main = $("#main");
   ({image: stepImage, layers: stepLayers, material: stepMaterial, process: stepProcess, simulate: stepSimulate,
-    export: stepExport, design: stepDesign, objects: stepObjects})[S.step](main);
+    export: stepExport, design: stepDesign, objects: stepObjects, bench: stepBench, settings: stepSettings})[S.step](main);
   $("#status").innerHTML = statusChip();
-  $("#kind").textContent = isCode() ? "code project" : "image workflow";
+  $("#kind").textContent = isPlate() ? "plate workbench" : isCode() ? "code project" : "image workflow";
+}
+function historyList() {
+  return `<div class="hist"><b>Decisions</b>${(S.v.state.history || []).slice().reverse().map(h =>
+    `<div>${esc(h.at.slice(5, 16).replace("T", " "))} <b>${esc(h.step)}</b> ${esc(h.change)} <i>(${esc(h.by)})</i></div>`).join("")}</div>`;
 }
 function statusChip() {
   const rep = S.v.report, quick = allQuick();
@@ -212,12 +285,14 @@ function statusChip() {
   return (e ? `<span class="chip err">${plural(e, "problem")}</span> ` : w ? `<span class="chip warn">${plural(w, "warning")}</span> ` : "")
     + `<span class="chip mute">${rep ? "changed since the last simulation" : "not simulated yet"}</span>`;
 }
-const allQuick = () => isCode() ? S.v.findings : S.v.findings.concat(...S.v.layers.map(l => l.findings));
+const allQuick = () => isCode() || isPlate() ? S.v.findings : S.v.findings.concat(...S.v.layers.map(l => l.findings));
 const worst = fs => fs.some(f => f.level === "ERROR") ? "err" : fs.some(f => f.level === "WARNING") ? "warn" : "ok";
 function stepState(k) {
   const v = S.v, rep = v.report;
   if (k === "simulate") return !rep ? "" : rep.stale ? "warn" : rep.errors ? "err" : rep.warnings ? "warn" : "ok";
   if (k === "export") return rep && !rep.stale && !rep.errors ? "ok" : "";
+  if (k === "settings") return "";
+  if (isPlate()) return worst(v.findings);
   if (isCode()) {
     if (k === "design") return worst(v.findings);
     return v.objects.some(o => o.redrawn) ? worst(v.findings.filter(f => /redrawn/.test(f.text))) : "";
@@ -270,12 +345,14 @@ function layerBody(l) {  // an image project's layer: sheet, pocketed area, two 
   return pathEl(l.sheet, color, `stroke="#0006" stroke-width="${t.width / 900}"`)
     + pathEl(l.pocket, darken(color, 0.78)) + l.top.map(([d, c]) => pathEl(d, c)).join("") + pathEl(l.engrave, ENGRAVED);
 }
+// the resolved stack of a code project or a layered plate: picture frame and layers (SVG path data, Y up, motion frames)
+const stackSrc = () => isPlate() ? {frame: S.v.layered.frame, layers: S.v.layered.stack} : {frame: S.v.frame, layers: S.v.layers};
 function stackModel() {
   // the sheets for the 3D view: picture frame (mm, Y up) and per sheet its depth, plane and SVG body
-  if (isCode()) {
-    const [x0, y0, x1, y1] = S.v.frame;
-    return {x0, y0, w: x1 - x0, h: y1 - y0, depth: S.v.layers.reduce((m, l) => Math.max(m, l.z + l.thickness), 0),
-      layers: S.v.layers.map(l => ({z: l.z, k: l.plane, body: codeLayer(l, false)}))};
+  if (isCode() || (isPlate() && S.v.layered)) {
+    const src = stackSrc(), [x0, y0, x1, y1] = src.frame;
+    return {x0, y0, w: x1 - x0, h: y1 - y0, depth: src.layers.reduce((m, l) => Math.max(m, l.z + l.thickness), 0),
+      layers: src.layers.map(l => ({z: l.z, k: l.plane, body: codeLayer(l, false)}))};
   }
   const t = S.v.trace;
   if (!t) return {x0: 0, y0: 0, w: 1, h: 1, depth: 0, layers: []};
@@ -332,6 +409,8 @@ function welcome() {
     <p class="lead"><b>Image projects</b> go step by step from an image to layers and machine files: every step shows what
     the tools suggest; you decide, change it, run it again and see the result. The project is a folder with a readable
     <code>project.json</code>: an agent can open and continue it with <code>gcodile workflow</code> or Python.</p>
+    <p class="lead"><b>Plates</b> are icons, letters and shapes on one board, one operation per colour, like LightBurn's
+    layers: the workbench places them, sets each colour's operation and depth, and shows the job steps.</p>
     <p class="lead"><b>Code projects</b> are a <code>job.py</code>: here you change the settings it declares, redraw its
     named objects in Inkscape, run the motion, simulate, check and export. The changes go to <code>params.json</code>
     next to it (also with <code>gcodile code</code>); job.py itself is never changed.</p>
@@ -340,22 +419,29 @@ function welcome() {
     <div class="form"><label>Name<input id="nname" placeholder="e.g. waves" pattern="[A-Za-z0-9._-]+"></label>
       <label>Where<select id="nwhere"><option value="projects">projects/ (shared)</option>
         <option value="private">private/ (gifts, names: never committed)</option></select></label>
-      <label>Picture width, mm<input id="nwidth" type="number" value="200" min="10"></label></div>
+      <label>Kind<select id="nkind"><option value="image">image project</option><option value="plate">plate</option></select></label>
+      <label><span id="nwlabel">Picture width, mm</span><input id="nwidth" type="number" value="200" min="10"></label>
+      <label id="nlen" hidden>Plate length (Y), mm<input id="nlength" type="number" value="200" min="10"></label></div>
     <div class="btns"><button type="button" id="ncreate">Create</button></div></div>`;
 }
 async function bindWelcome() {
   const ps = await loadProjects();
   $("#plist").innerHTML = ps.length ? ps.map(p => `<div><a href="?project=${encodeURIComponent(p.folder)}" data-open="${esc(p.folder)}">${esc(p.folder)}</a>
-    <small>${p.kind === "code" ? "code project (job.py)" : "image project"}</small></div>`).join("")
+    <small>${p.kind === "code" ? "code project (job.py)" : p.kind === "plate" ? "plate" : "image project"}</small></div>`).join("")
     : "No projects yet.";
   document.querySelectorAll("[data-open]").forEach(a => a.onclick = e => { e.preventDefault(); openProject(a.dataset.open); });
-  $("#ncreate").onclick = () => newProject($("#nwhere").value + "/" + $("#nname").value.trim(), +$("#nwidth").value);
+  $("#nkind").onchange = () => { const plate = $("#nkind").value === "plate";
+    $("#nlen").hidden = !plate; $("#nwlabel").textContent = plate ? "Plate width (X), mm" : "Picture width, mm";
+    $("#nwidth").value = plate ? 300 : 200; };
+  $("#ncreate").onclick = () => newProject($("#nwhere").value + "/" + $("#nname").value.trim(), +$("#nwidth").value,
+    $("#nkind").value === "plate" ? {kind: "plate", length: +$("#nlength").value} : {});
 }
-async function newProject(ref, width) {
+async function newProject(ref, width, more = {}) {
   await busy("Creating…", async () => {
     const r = await call("/api/new", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({folder: ref, width})});
-    S.ref = ref; S.v = r.view; S.step = "image"; await loadProjects(); syncUrl(); render(); toast(r.result.message);
+      body: JSON.stringify({folder: ref, width, ...more})});
+    S.ref = ref; S.v = r.view; S.step = steps()[0][0]; S.psel = null; S.pcol = null;
+    await loadProjects(); syncUrl(); render(); toast(r.result.message);
   });
 }
 
@@ -643,7 +729,7 @@ function stepSimulate(main) {
   const plans = rep ? rep.machines.map(m => `<div class="card"><h3>${esc(m.title)} <small>(${m.machine})</small></h3>
       <p>${m.boards.map(b => `${b.count} x ${esc(b.material)} board ${b.board.join(" x ")} mm${b.in_stock ? "" : ` <span class="chip warn">not in stock</span>`}`).join("; ")}.
       ${m.kind === "mill" ? `Milling <b>${fmt(m.minutes, 1)} min</b> (ESTIMATE), ${m.tool_changes} tool changes.` : `Cut ${fmt(m.cut_length)} mm.`}
-      <a href="${file(m.plan)}" target="_blank">PLAN.md</a>${m.viewer ? ` · <a href="${file(m.viewer)}" target="_blank">viewer.html (everything for the mill, with pictures)</a>` : ""}</p>
+      <a href="${file(m.plan)}" target="_blank">${esc(m.plan.split("/").pop())}</a>${m.viewer ? ` · <a href="${file(m.viewer)}" target="_blank">viewer.html (everything for the mill, with pictures)</a>` : ""}</p>
       <div class="figs">${m.loads.map(ld => `<figure>${ld.preview ? `<a href="${file(ld.preview)}" target="_blank"><img loading="lazy" src="${file(ld.preview)}" alt=""></a>` : ""}
         <figcaption><b>Sheet load ${esc(ld.name)}</b> (${esc(ld.material)}): ${ld.parts.map(esc).join(", ")} ${chips(ld.findings)}</figcaption>
         ${findings(ld.findings)}</figure>`).join("")}</div>${findings(m.findings)}</div>`).join("") : "";
@@ -654,7 +740,7 @@ function stepSimulate(main) {
     <small>Takes from a few seconds to a minute.</small></div>
   ${banner}${rep && rep.findings.length ? `<div class="card">${findings(rep.findings, true)}</div>` : ""}
   ${rep && rep.previews.stack ? `<div class="card"><h3>Front and exploded view</h3><figure><a href="${file(rep.previews.stack)}" target="_blank"><img src="${file(rep.previews.stack)}" alt="stack preview" style="max-height:560px"></a></figure></div>` : ""}
-  ${rep ? `<h3>Layers</h3>${layerCards}<h3>Plans: boards and sheet loads</h3>${plans}` : stack3d()}`;
+  ${rep ? `<h3>${isPlate() ? "Machine files" : "Layers"}</h3>${layerCards}<h3>Plans: boards and sheet loads</h3>${plans}` : isPlate() ? "" : stack3d()}`;
   $("#dosim").onclick = () => run("simulate", {}, "Simulating: G-code, milled result, laser files, burn preview, nesting…");
   bindStack();
 }
@@ -673,22 +759,22 @@ function stepExport(main) {
       ${m.loads.map(ld => `<tr><td>${esc(ld.name)}<br><small>${esc(ld.material)}</small></td><td>${ld.parts.map(esc).join(", ")}</td>
         <td>${ld.files.map(f => `<a href="${file(f)}" target="_blank">${esc(f.split("/").pop())}</a>`).join("<br>")} ${chips(ld.findings)}</td></tr>`).join("")}
       </tbody></table>
-      <p><a href="${file(m.plan)}" target="_blank">PLAN.md</a>${m.viewer ? ` · <a href="${file(m.viewer)}" target="_blank">viewer.html</a>` : ""}</p></div>`).join("") : "";
+      <p><a href="${file(m.plan)}" target="_blank">${esc(m.plan.split("/").pop())}</a>${m.viewer ? ` · <a href="${file(m.viewer)}" target="_blank">viewer.html</a>` : ""}</p></div>`).join("") : "";
   const labels = rep ? rep.layers.flatMap(row => row.files.filter(f => f.endsWith("-depth-labels.svg"))) : [];
   main.innerHTML = `<h2>${stepTitle("export")}</h2>
   <p class="lead">G-code for each mill sheet load (one file per cutter), an SVG for each laser sheet load (red = cut,
-  black = engrave), setup sheets, plans and ${isCode() ? "STACK.md" : "PROJECT.md"}. Files with an ERROR on their setup sheet do not run.</p>
+  black = engrave), setup sheets, plans and ${isPlate() ? "SETUP.md" : isCode() ? "STACK.md" : "PROJECT.md"}. Files with an ERROR on their setup sheet do not run.</p>
   <div class="btns" style="margin:0 0 12px"><button type="button" id="doexport">${rep && !rep.stale ? "Export" : "Simulate and export"}</button>
     ${zip ? `<a href="${file(zip)}">Download all files (zip)</a>` : ""}
     <small>The files are also on disk in <code>${esc(S.ref)}/out/</code>.</small></div>
   ${rep ? (rep.stale ? `<div class="banner warn">The project changed since the last simulation: export builds it again.</div>`
-    : rep.errors ? `<div class="banner err"><b>${rep.errors} errors: do not run.</b> Fix them ${isCode() ? "in the design" : "in steps 2-4"} and simulate again.</div>` : "") : ""}
+    : rep.errors ? `<div class="banner err"><b>${rep.errors} errors: do not run.</b> Fix them ${isPlate() ? "on the workbench" : isCode() ? "in the design" : "in steps 2-4"} and simulate again.</div>` : "") : ""}
   ${machines}
   ${labels.length ? `<div class="card files"><h3>Laser: pocket depths</h3><p class="mute">Engrave the group depth-labels on the milled top face.</p>
     <p>${labels.map(f => `<a href="${file(f)}" target="_blank">${esc(f.split("/").pop())}</a>`).join(" · ")}</p></div>` : ""}
-  <div class="card"><h3>${rep ? esc(rep.project_md.split("/").pop()) : isCode() ? "STACK.md" : "PROJECT.md"}</h3><pre id="projmd" class="mute">${rep ? "Loading…" : "Not built yet."}</pre></div>`;
+  <div class="card"><h3>${rep && rep.project_md ? esc(rep.project_md.split("/").pop()) : isPlate() ? "SETUP.md" : isCode() ? "STACK.md" : "PROJECT.md"}</h3><pre id="projmd" class="mute">${rep ? "Loading…" : "Not built yet."}</pre></div>`;
   $("#doexport").onclick = () => run("export", {}, "Exporting…");
-  if (rep) fetch(file(rep.project_md)).then(r => r.text()).then(t => { const p = $("#projmd"); if (p) { p.textContent = t; p.classList.remove("mute"); } });
+  if (rep && rep.project_md) fetch(file(rep.project_md)).then(r => r.text()).then(t => { const p = $("#projmd"); if (p) { p.textContent = t; p.classList.remove("mute"); } });
 }
 
 // ---------------------------------------------------------------- code projects (job.py)
@@ -698,7 +784,7 @@ function pose(l) {
   return `matrix(${f.join(" ")})`;
 }
 function codeLayer(l, link) {  // one sheet: outline, paint, pockets (back-face pockets dashed), at its motion position
-  const w = (S.v.frame[2] - S.v.frame[0]) / 900, a = S.xray ? ` fill-opacity=".45"` : "";
+  const fr = stackSrc().frame, w = (fr[2] - fr[0]) / 900, a = S.xray ? ` fill-opacity=".45"` : "";
   const body = pathEl(l.d, l.color, `stroke="#0008" stroke-width="${w * 1.2}"${a}`)
     + l.paint.map(([d, c]) => pathEl(d, c, a)).join("")
     + l.pockets.map(d => pathEl(d, darken(l.color, 0.8), `stroke="#0006" stroke-width="${w}"${a}`)).join("")
@@ -737,10 +823,10 @@ function linkFeatures(main) {  // sketch and settings point at each other: point
   main.addEventListener("keydown", e => { if (e.key === "Escape" && S.pocket) { const id = S.pocket; pick(null); const p = $(`.feature[data-feature="${CSS.escape(id)}"]`); if (p) p.focus(); } });
 }
 function frontSvg() {
-  const [x0, y0, x1, y1] = S.v.frame;
+  const src = stackSrc(), [x0, y0, x1, y1] = src.frame;
   let body = "";
-  [...new Set(S.v.layers.map(l => l.plane))].forEach((i, k) => {
-    const ls = S.v.layers.filter(l => l.plane === i);
+  [...new Set(src.layers.map(l => l.plane))].forEach((i, k) => {
+    const ls = src.layers.filter(l => l.plane === i);
     if (k && !S.xray) body += ls.map(l => `<g transform="translate(1.5 -1.5)"><g transform="${pose(l)}">${pathEl(l.d, "#000", 'fill-opacity=".28"')}</g></g>`).join("");
     body += ls.map(l => codeLayer(l, true)).join("");
   });
@@ -943,12 +1029,518 @@ function bindObjects(main) {
   };
 }
 
+// ---------------------------------------------------------------- plate projects: the workbench
+const pcolour = id => S.v.colours.find(c => c.id === id);
+const pobject = id => S.v.objects.find(o => o.id === id);
+const LINE_OPS = ["mill-cut", "mill-hole", "mill-groove", "laser-line", "laser-cut"];
+const BURN = "#4a2c17";  // what the laser leaves on wood
+function lighten(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  return "#" + [n >> 16, (n >> 8) & 255, n & 255].map(x => Math.round(x + (255 - x) * f).toString(16).padStart(2, "0")).join("");
+}
+// layered mode: the plate is several sheets back to front; objects sit on one layer each, the active one is edited
+const layered = () => isPlate() && S.v.layered;
+function activeLayer() {
+  const ls = S.v.layered.layers;
+  if (!ls.some(l => l.id === S.player)) S.player = ls[ls.length - 1].id;
+  return S.player;
+}
+const objLayer = o => S.v.layered.layers.some(l => l.id === o.layer) ? o.layer : S.v.layered.layers[0].id;
+const playerOf = id => S.v.layered.layers.find(l => l.id === id);
+function currentColour() {
+  const v = S.v;
+  if (!S.pcol || !pcolour(S.pcol)) S.pcol = (v.colours.find(c => c.op === "mill-pocket") || v.colours[0] || {}).id;
+  return S.pcol;
+}
+function plateSvg() {
+  const v = S.v, st = v.stock, W = st.width, H = st.length, M = 14, design = S.pview === "design", L = layered();
+  const ly = L ? playerOf(activeLayer()) : null;
+  const cutter = (v.library.tools.find(t => t.id === v.state.mill.cut_tool) || {diameter: 4}).diameter;
+  let body = `<rect class="bg" x="0" y="0" width="${W}" height="${H}" fill="${st.color}" stroke="#0005" stroke-width=".4"/>`;
+  if (design) {
+    for (let x = 10; x < W; x += 10) body += `<path d="M${x},0V${H}" stroke="#00000012" stroke-width=".3" pointer-events="none"/>`;
+    for (let y = 10; y < H; y += 10) body += `<path d="M0,${y}H${W}" stroke="#00000012" stroke-width=".3" pointer-events="none"/>`;
+    const area = o => o.dims[0] * o.dims[1];
+    const other = o => L && objLayer(o) !== ly.id;  // on another layer: shown faded, not editable here
+    for (const o of v.objects.filter(o => o.d).sort((a, b) => other(b) - other(a) || area(b) - area(a))) {
+      // one path per colour of the object (an SVG with several colours, single-stroke letters as wide as the cutter)
+      let solid = false;
+      const paths = (o.pieces && o.pieces.length ? o.pieces : [{colour: o.colour, d: o.d}]).map(pc => {
+        const c = pcolour(pc.colour), op = c ? c.op : "off", off = !c || !c.output || op === "off";
+        const line = LINE_OPS.includes(op) && !pc.lines;
+        if (!off && !line) solid = true;
+        const fill = off || line ? "none" : lighten(c.rgb, op === "mill-raise" ? 0.55 : 0.3);
+        const dash = off ? `stroke-dasharray="2 1.5"` : op === "mill-raise" ? `stroke-dasharray="3 1"` : "";
+        return `<path d="${pc.d}" fill="${fill}" fill-rule="evenodd" stroke="${off ? "#888" : c.rgb}" stroke-width="${line ? 0.8 : 0.35}" ${dash}/>`;
+      }).join("");
+      const c = pcolour(o.colour);
+      if (other(o)) { body += `<g opacity=".22" pointer-events="none">${paths}</g>`; continue; }
+      body += `<g class="obj" data-id="${esc(o.id)}">${paths}<path class="hit" d="${o.d}" fill="${solid ? "transparent" : "none"}" fill-rule="evenodd"
+        stroke="transparent" stroke-width="3" pointer-events="${solid ? "all" : "stroke"}"><title>${esc(o.id)}: ${esc(c ? c.label : "no colour")}</title></path></g>`;
+      if (S.fine && o.fine) body += `<path d="${o.fine}" fill="url(#hatch)" stroke="#b3261e" stroke-width=".4" pointer-events="none"/>`;
+    }
+    const o = pobject(S.psel);
+    if (o && o.bounds) {
+      const [x0, y0, x1, y1] = o.bounds;
+      body += `<rect x="${x0 - 1.5}" y="${y0 - 1.5}" width="${x1 - x0 + 3}" height="${y1 - y0 + 3}" fill="none" stroke="#1f6feb"
+        stroke-width=".5" stroke-dasharray="2 1.2" pointer-events="none"/>`;
+    }
+  } else {
+    const r = L ? v.layered.results[ly.id] : v.result, grey = "#5d6266";
+    if (r.cut) body = `<rect class="bg" x="0" y="0" width="${W}" height="${H}" fill="${grey}"/>` + pathEl(r.part, st.color, `stroke="#0006" stroke-width=".3"`);
+    for (const p of r.pockets) body += pathEl(p.d, darken(st.color, Math.max(0.5, 0.92 - p.depth * 0.06)), `stroke="${darken(st.color, 0.6)}" stroke-width=".3"`);
+    for (const g of r.grooves) body += `<path d="${g.d}" fill="none" stroke="${darken(st.color, 0.62)}" stroke-width="${cutter}" stroke-linejoin="round"/>`;
+    for (const t of r.traces || []) body += pathEl(t.d, darken(st.color, 0.62));
+    for (const h of r.holes) body += pathEl(h.d, grey);
+    for (const l of r.lasers || []) body += pathEl(l.d, l.mode === "cut" ? grey : BURN, l.mode === "fill" ? `opacity=".85"` : "");
+  }
+  // the alignment marks A and B: in the waste, milled or burnt, where the laser lines up on the mill (or the other way round)
+  for (const k of (L ? [] : v.result.marks || [])) {
+    const a = v.result.mark_arm, ring = v.result.mark_ring, col = design ? "#b3261e" : BURN;
+    body += `<g pointer-events="none"><circle cx="${k.x}" cy="${k.y}" r="${ring}" fill="${!design && v.state.laser.order !== "laser-first" ? darken(st.color, 0.7) : "none"}"
+      stroke="${col}" stroke-width=".35"/><path d="M${k.x - a},${k.y}H${k.x + a}M${k.x},${k.y - a}V${k.y + a}" stroke="${col}" stroke-width=".35"/>
+      <text x="${k.x + a + 1}" y="${-k.y - a}" transform="scale(1,-1)" font-size="4" fill="${col}">${k.name}</text><title>alignment mark ${k.name}</title></g>`;
+  }
+  const marks = design ? `<g pointer-events="none"><path d="M0,0H14M0,0V-14" stroke="#b3261e" stroke-width=".8"/><circle r="1.6" fill="#b3261e"/>
+      <text x="16" y="1.6" font-size="5" fill="#b3261e">X</text><text x="-1.6" y="-16" font-size="5" fill="#b3261e">Y</text>
+      <text x="${W}" y="${-H - 4}" font-size="5" fill="#6f6458" text-anchor="end">${L ? `frame ${fmt(W)} x ${fmt(H)} mm · layer ${esc(ly.name)}, ${ly.used} mm`
+        : `stock ${fmt(W)} x ${fmt(H)} x ${st.thickness} mm${st.measured ? ` (${st.measured} measured)` : ""}`}</text></g>` : "";
+  return `<svg class="plate" id="plate" xmlns="http://www.w3.org/2000/svg" viewBox="${-M} ${-H - M} ${W + 2 * M} ${H + 2 * M}">
+    <defs><pattern id="hatch" width="2.2" height="2.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <path d="M0,0V2.2" stroke="#b3261e" stroke-width=".5" opacity=".6"/></pattern></defs>
+    <g id="pg" transform="scale(1,-1)">${body}</g>${marks}</svg>`;
+}
+function plateCard() {
+  const v = S.v, st = v.stock, m = v.state.mill, lib = v.library;
+  const mat = lib.materials.find(x => x.id === st.material) || {thicknesses: [], sheet: []};
+  const opt = (list, cur) => list.map(([k, t]) => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(t)}</option>`).join("");
+  const tool = lib.tools.find(t => t.id === m.cut_tool), L = layered();
+  return `<div class="card"><h3>Plate</h3><div class="mini">
+    <label>Mode<select data-pset="mode">${opt([["plate", "One plate"], ["layers", "Layered piece: sheets back to front, moving parts"]], v.state.mode)}</select></label>
+    <label>Mill<select data-pset="machine">${opt(lib.machines.filter(x => x.kind === "mill").map(x => [x.id, x.title]), v.machine.id)}</select></label>
+    <label>Material<select data-pset="material">${opt(lib.materials.map(x => [x.id, x.title]), st.material)}</select></label>
+    ${L ? "" : `<div class="two"><label>Thickness, mm<input type="number" step="0.5" min="1" list="thicks" data-pset="thickness" value="${st.thickness}"></label>
+      <label>Measured, mm<input type="number" step="0.05" min="0.5" data-pset="measured" value="${st.measured ?? ""}" placeholder="measure it"
+        title="Measure the board: through cuts follow the measured thickness"></label></div>
+    <datalist id="thicks">${mat.thicknesses.map(t => `<option value="${t}">`).join("")}</datalist>`}
+    <div class="two"><label>${L ? "Frame" : "Stock"} X, mm<input type="number" min="1" data-pset="width" value="${st.width}"></label>
+      <label>${L ? "Frame" : "Stock"} Y, mm<input type="number" min="1" data-pset="length" value="${st.length}"></label></div>
+    ${L ? `<small>The frame is the picture all layers share (X0 Y0 front-left). Each layer is cut from its own piece of board;
+      PLAN.md nests them. A layer without an outline of its own has the back layer's.</small>` : `<small>${st.in_stock ? `${st.thickness} mm in stock` : `<span class="chip warn">not in stock</span>`}${mat.sheet.length ? `, from a ${mat.sheet.join(" x ")} mm board` : ""}.
+      Through cuts: <b>${fmt(st.through, 2)} mm</b> (${st.measured ? "measured" : "nominal"} ${st.used} + ${m.overcut} overcut).</small>`}
+    ${st.verify ? `<small><span class="chip warn">VERIFY</span> ${esc(st.verify.replace(/^VERIFY:\s*/, ""))}</small>` : ""}
+    <label>Cutter<select data-pset="cut_tool">${opt(lib.tools.map(t => [t.id, `${t.id}${t.owned ? " (owned)" : ""}`]), m.cut_tool)}</select></label>
+    <details><summary>Overcut, tabs, feeds</summary><div class="mini" style="margin-top:6px">
+      <div class="two"><label>Overcut, mm<input type="number" step="0.1" min="0" data-pset="overcut" value="${m.overcut}"
+        title="into the spoilboard on through cuts; at most ${v.machine.max_spoilboard_cut} mm on this mill"></label>
+        <label>Tab every, mm<input type="number" step="10" min="20" data-pset="tab_spacing" value="${m.tab_spacing}"></label></div>
+      <div class="two"><label>Feed<input type="number" min="1" data-pset="feed" value="${m.feed ?? ""}" placeholder="preset"></label>
+        <label>Plunge<input type="number" min="1" data-pset="plunge" value="${m.plunge ?? ""}" placeholder="preset"></label></div>
+      <label>Stepdown, mm<input type="number" step="0.5" min="0.1" data-pset="stepdown" value="${m.stepdown ?? ""}" placeholder="preset"></label>
+      <small>Empty: the cutter's preset from tools/mill.toml${tool ? ` (${esc(tool.id)})` : ""}. Values above it are warned about.</small></div></details>
+  </div></div>`;
+}
+const MOTION_TEXT = {"": "fixed", rotary: "turns on an axle", linear: "slides", pintrack: "rides a track on two pins"};
+const MOTION_MARK = {"": "", rotary: "⟳", linear: "↔", pintrack: "⤳"};
+function layersCard() {
+  if (!layered()) return "";
+  const v = S.v, L = v.layered, cur = activeLayer(), ly = playerOf(cur), n = L.layers.length;
+  const opt = (list, val) => list.map(([k, t]) => `<option value="${esc(k)}" ${k === val ? "selected" : ""}>${esc(t)}</option>`).join("");
+  const rows = L.layers.slice().reverse().map(l => { const k = L.layers.indexOf(l); return `<tr class="${l.id === cur ? "on" : ""}">
+    <td><input type="radio" name="player" data-lpick="${l.id}" ${l.id === cur ? "checked" : ""} title="edit this layer: new objects go onto it"></td>
+    <td><input class="lname" data-lset="${l.id}" data-k="name" value="${esc(l.name)}" title="${l.id}, plane ${l.plane + 1}"></td>
+    <td><input type="number" step="0.5" min="1" data-lset="${l.id}" data-k="thickness" value="${l.thickness}" title="nominal thickness, mm"></td>
+    <td title="cut on the laser"><input type="checkbox" data-lset="${l.id}" data-k="laser" ${l.laser ? "checked" : ""}></td>
+    <td title="in the same plane as the layer behind it (a disc turning in its frame)"><input type="checkbox" data-lset="${l.id}" data-k="beside" ${l.beside ? "checked" : ""} ${k ? "" : "disabled"}></td>
+    <td title="${l.motion.kind ? `${l.motion.kind}: ${MOTION_TEXT[l.motion.kind]}` : "fixed"}">${MOTION_MARK[l.motion.kind || ""]}</td>
+    <td class="mute" title="objects on it">${l.count}</td></tr>`; }).join("");
+  const k = L.layers.indexOf(ly);
+  const mo = ly.motion, others = L.layers.filter(l => l.id !== ly.id && l.plane !== ly.plane);
+  const num = (k, label, step = 1, ph = "") => `<label>${label}<input type="number" step="${step}" data-lset="${ly.id}" data-k="${k}" value="${mo[k] ?? ""}" placeholder="${ph}"></label>`;
+  const seat = `<label>Seat<select data-lset="${ly.id}" data-k="seat">${opt([["", "–"], ...others.map(l => [l.id, `${l.name} (${l.id})`])], mo.seat || "")}</select></label>`;
+  const params = mo.kind === "rotary" ? `<div class="two">${num("x", "Axle X, mm")}${num("y", "Axle Y, mm")}</div><div class="two">${num("axle", "Dowel, mm", 0.5)}${seat}</div>
+      <small>The axle is glued into the seat (another plane); the layer turns on it. The other layers in its plane get the swept cut-out.</small>`
+    : mo.kind === "linear" ? `<div class="two">${num("dx", "Travel X, mm")}${num("dy", "Travel Y, mm")}</div><small>The other layers in its plane get the cut-out it slides through.</small>`
+    : mo.kind === "pintrack" ? `<label>Track: points x,y in mm<input data-lset="${ly.id}" data-k="path" value="${esc((mo.path || []).map(p => p.join(",")).join(" "))}"></label>
+      <div class="two">${num("start", "First pin at, mm")}${num("spacing", "Pins apart, mm")}</div><div class="two">${num("travel", "Travel, mm")}${num("pin", "Pin dowel, mm", 0.5)}</div>
+      <div class="two">${num("depth", "Groove depth, mm", 0.5, "slot through")}${seat}</div>
+      <small>Two pins in the layer ride a track in the seat (just behind or in front): a groove, or a slot when empty.</small>` : "";
+  return `<div class="card"><h3>Layers <span class="grow"></span><small>front on top</small></h3>
+    <div class="scroll"><table class="lys"><thead><tr><th></th><th>Layer</th><th>mm</th><th title="laser">L</th><th title="beside the layer behind">=</th><th title="moves"></th><th title="objects">#</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    <div class="mini" style="margin-top:6px"><div style="display:flex;gap:4px;align-items:center"><b style="font-size:13px;flex:1">${esc(ly.name)}</b>
+      <button type="button" class="alt small" data-lmove="${ly.id}" data-to="${k + 1}" ${k < n - 1 ? "" : "disabled"} title="one to the front">↑ front</button>
+      <button type="button" class="alt small" data-lmove="${ly.id}" data-to="${k - 1}" ${k ? "" : "disabled"} title="one to the back">↓ back</button>
+      ${n > 1 && !ly.count ? `<button type="button" class="alt small" data-ldel="${ly.id}" title="remove the empty layer">Remove</button>` : ""}</div>
+      <div class="two"><label>Measured, mm<input type="number" step="0.05" min="0.5" data-lset="${ly.id}" data-k="measured" value="${ly.measured ?? ""}" placeholder="measure it"></label>
+        <label>Material<select data-lset="${ly.id}" data-k="material">${opt([["", "the plate's"], ...v.library.materials.map(x => [x.id, x.title])], ly.material)}</select></label></div>
+      <small>${ly.through ? `Through cuts ${fmt(ly.through, 2)} mm. ` : ""}${ly.cut ? "" : ly.id === L.layers[0].id ? "No outline: the layer is the whole frame. " : "No outline: the layer has the back layer's. "}${ly.laser ? "Cut on the laser: laser cuts and the cut-out colour make its outline, laser fills and lines are engraved." : ""}</small>
+      <label>Moves<select data-lset="${ly.id}" data-k="motion">${opt(Object.entries(MOTION_TEXT).map(([k, t]) => [k, k ? `${k}: ${t}` : t]), mo.kind || "")}</select></label>
+      ${params}
+      <button type="button" class="alt small" id="laddl">Add a layer in front</button></div></div>`;
+}
+function libraryCard() {
+  const v = S.v, lib = v.library, tab = S.libtab;
+  const tabs = [["icons", "Icons"], ["letters", "Letters"], ["shapes", "Shapes"]].map(([k, t]) =>
+    `<button type="button" data-libtab="${k}" class="${k === tab ? "on" : ""}">${t}</button>`).join("");
+  let body = "";
+  const libs = [["shared", "Shared (tools/motifs): drawn for the 4 mm cutter", ""],
+    ["private", "Private (private/motifs, never committed)", ""],
+    ...Object.entries(lib.sets || {}).map(([k, s]) => [k, s.title, s.licence])];
+  if (tab === "icons") body = `<div class="mini" style="margin-bottom:6px"><input id="plibq" type="search" placeholder="search icons" value="${esc(S.libq || "")}">
+      <label style="flex-direction:row;align-items:center;gap:5px"><input type="checkbox" id="plibfit" ${S.libfit ? "checked" : ""} style="width:auto">
+        only what fits the cutter at its drawn size</label></div>` + libs.map(([l, title, licence]) => {
+    const ms = lib.motifs.filter(m => m.library === l);
+    if (!ms.length && l !== "private" && l !== "shared") return "";
+    return `<div data-libgroup><small>${esc(title)}${licence ? ` <span class="chip">${esc(licence)}</span>` : ""}</small>
+      <div class="lib" style="margin:3px 0 8px">${ms.map(m => `<button type="button" draggable="true" data-place="${esc(m.id)}" data-name="${esc(m.name)}"
+        data-fits="${m.fits ? 1 : 0}" title="${esc(m.id)}${m.size ? `, ${m.size[0]} x ${m.size[1]} mm` : ""}${m.fits ? "" : ", too fine for the cutter at this size (scale it up)"}${m.licence ? `, ${esc(m.licence)}` : ""}: click to place in the middle, or drag onto the plate">${motifThumb(m)}<span>${esc(m.name)}${m.fits ? "" : " ⚠"}</span></button>`).join("")
+        || `<span class="mute" style="grid-column:1/-1;font-size:12.5px">none yet</span>`}</div></div>`;
+  }).join("") + `<div class="mini"><button type="button" class="alt small" id="pimport">Import an SVG…</button><input type="file" id="pimportf" accept=".svg,image/svg+xml" hidden>
+      <small>An SVG of your own goes into the project (objects/). Each of its colours goes to a plate colour: the largest
+      to the marked one, the others to the colour with the same rgb, or to a new colour that is off until you give it an operation.</small>
+      ${v.credits && v.credits.length ? `<small style="overflow-wrap:anywhere">${v.credits.map(esc).join("<br>")} (also on SETUP.md)</small>` : ""}</div>`;
+  const fonts = {sans: "Bold sans: pocket the letters, or let them stand up", stencil: "Stencil: bridges keep the middles when letters are cut through",
+    stroke: "Single stroke: a groove as wide as the cutter, for small text"};
+  if (tab === "letters") body = `<div class="mini"><label>Text<input id="ptext" placeholder="e.g. WORKSHOP"></label>
+      <div class="two"><label>Cap height, mm<input id="psize" type="number" min="2" step="1" value="20"></label>
+      <label>Font<select id="pfont">${(lib.fonts || ["sans"]).map(f => `<option value="${f}" ${f === (S.pfont || "sans") ? "selected" : ""}>${f}</option>`).join("")}</select></label></div>
+      <small id="pfonthint">${esc(fonts[S.pfont || "sans"] || "")}</small>
+      <button type="button" id="pplacetext">Place the text</button>
+      <small>Letters for a pocket want about 14 mm cap height or more with the 4 mm cutter (ESTIMATE): the checks hatch
+      what is too fine and offer a fix. Single-stroke letters go much smaller.</small></div>`;
+  if (tab === "shapes") body = `<div class="lib">${lib.shapes.map(k => `<button type="button" draggable="true" data-place="shape:${k}"
+      title="click to place in the middle, or drag onto the plate"><svg viewBox="-12 -12 24 24">${{rect: `<rect x="-9" y="-6" width="18" height="12" rx="2"/>`,
+      circle: `<circle r="8"/>`, ellipse: `<ellipse rx="10" ry="6"/>`, hexagon: `<path d="M9,0L4.5,7.8L-4.5,7.8L-9,0L-4.5,-7.8L4.5,-7.8Z"/>`,
+      slot: `<rect x="-10" y="-4" width="20" height="8" rx="4"/>`}[k] || ""}</svg><span>${k}</span></button>`).join("")}</div>
+      <div class="mini" style="margin-top:6px"><div class="two"><label>Width, mm<input id="pw" type="number" min="1" value="40"></label>
+      <label>Height, mm<input id="ph" type="number" min="1" value="40"></label></div>
+      <small>A circle or hexagon of the hole colour makes a hole; one of the cut-out colour inside the outline does too.</small></div>`;
+  return `<div class="card"><h3>Library</h3><div class="tabs">${tabs}</div>${body}
+    <p class="mute" style="font-size:12px;margin:6px 0 0">New objects get the colour marked ● in the colour table.</p></div>`;
+}
+function coloursCard() {
+  const v = S.v, cur = currentColour(), selObj = pobject(S.psel);
+  const groups = [["mill", "Mill"], ["laser", "Laser (LightBurn)"], ["", "Other"]];
+  const opSel = c => `<select data-cop="${c.id}">${groups.map(([m, g]) => `<optgroup label="${g}">${v.library.ops.filter(o => o.machine === m)
+    .map(o => `<option value="${o.id}" ${o.id === c.op ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+  const depth = c => c.depth_kind === "through" ? `<span title="thickness + overcut">${fmt(c.computed, 2)}</span> <small>through</small>`
+    : c.depth_kind === "depth" ? `<input type="number" step="0.5" min="0.1" data-cdepth="${c.id}" value="${c.depth ?? ""}">
+      <div class="depthchips">${v.library.depths.map(d => `<button type="button" data-cd="${c.id}" data-v="${d}" class="${d === c.depth ? "on" : ""}">${d}</button>`).join("")}</div>`
+    : c.mode ? `<select data-clayer="${c.id}" title="the LightBurn layer: its power and speed are set in LightBurn">${v.library.layers.map(l =>
+      `<option value="${l.id}" ${l.id === c.layer_used ? "selected" : ""}>layer ${l.id}</option>`).join("")}</select>
+      <span class="sw" style="display:inline-block;width:12px;height:12px;vertical-align:middle;border:1px solid #0004;background:${(v.library.layers.find(l => l.id === c.layer_used) || {}).rgb || "#fff"}"></span>
+      <small>${c.mode === "fill" ? "Fill" : c.mode === "cut" ? "cut" : "Line"}</small>` : "";
+  const used = selObj ? new Set([selObj.colour, ...Object.values(selObj.parts || {})]) : new Set();
+  const rows = v.colours.map(c => `<tr class="${used.has(c.id) ? "sel" : ""} ${c.output ? "" : "off"}">
+    <td><input type="checkbox" data-cout="${c.id}" ${c.output ? "checked" : ""} title="make this colour (off: kept in the design, not made)"></td>
+    <td style="white-space:nowrap"><input type="radio" name="pcol" data-cpick="${c.id}" ${c.id === cur ? "checked" : ""} title="new objects get this colour">
+      <input type="color" data-crgb="${c.id}" value="${c.rgb}" title="${c.rgb}" style="width:22px;height:20px;vertical-align:middle"></td>
+    <td><input class="cname" data-cname="${c.id}" value="${esc(c.name)}" title="${c.id}"></td>
+    <td class="op"><span class="mach ${c.machine || "none"}">${c.machine ? c.machine.toUpperCase() : "OFF"}</span>${opSel(c)}</td>
+    <td>${depth(c)}</td>
+    <td class="mute" style="text-align:right">${c.count || "–"}${c.count ? "" : ` <button type="button" class="alt small" data-cdel="${c.id}" title="remove the colour">✕</button>`}</td></tr>`).join("");
+  return `<div class="card"><h3>Colours = settings <span class="grow"></span><small>like LightBurn's layers</small></h3>
+    <div class="scroll"><table class="cuts"><thead><tr><th></th><th>●</th><th>Colour</th><th>Operation</th><th>Depth, mm / layer</th><th title="objects">#</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    <div class="btns" style="margin-top:6px"><button type="button" class="alt small" id="caddcol">Add a colour</button></div>
+    <p class="mute" style="font-size:12px;margin:6px 0 0">Every colour is one operation for the whole plate. To treat one object
+    differently, give it another colour. Through cuts go thickness + overcut deep; the cut-out colour combines its shapes
+    even-odd, so a shape inside the outline is a hole. Laser colours land on a LightBurn layer; power and speed are set there.</p></div>`;
+}
+function laserCard() {
+  const v = S.v, L = v.state.laser, lib = v.library;
+  const opt = (list, cur) => list.map(([k, t]) => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(t)}</option>`).join("");
+  if (layered()) return v.layered.layers.some(l => l.laser) ? `<div class="card"><h3>Laser <span class="grow"></span><small>for the laser layers</small></h3><div class="mini">
+    <label>Laser<select data-pset="laser_machine">${opt([["", lib.lasers.length ? "the first laser" : "none"], ...lib.lasers.map(x => [x.id, x.title])], L.machine)}</select></label>
+    <small>A laser layer gets an SVG: red hairlines cut, black engraved. Power and speed are set in the laser software.</small></div></div>` : "";
+  if (!v.laser.used && !v.colours.some(c => c.machine === "laser")) return "";
+  const first = L.order === "laser-first";
+  return `<div class="card"><h3>Laser <span class="grow"></span><small>hand-off to LightBurn</small></h3><div class="mini">
+    <label>Laser<select data-pset="laser_machine">${opt([["", lib.lasers.length ? `first that takes LightBurn files` : "none"],
+      ...lib.lasers.map(x => [x.id, x.title])], L.machine)}</select></label>
+    ${v.laser.both ? `<label>Order<select data-pset="order">${opt([["mill-first", "Mill first, then the laser"], ["laser-first", "Laser first, then the mill"]], L.order)}</select></label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" data-pset="marks" ${L.marks ? "checked" : ""} style="width:auto">
+      alignment marks A and B in the waste</label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" data-pset="squared" ${L.squared ? "checked" : ""} style="width:auto">
+      the board has a squared edge</label>
+    <small>${first ? "The laser burns the marks; the mill zeroes on mark A. Needs a squared edge."
+      : L.marks ? "The mill cuts shallow marks; LightBurn's Print and Cut lines up on them, the plate still in the board."
+      : "Without marks the laser is placed by the board's corner."}</small>` : `<small>Only the laser works this plate.</small>`}
+  </div></div>`;
+}
+function selectionCard() {
+  const v = S.v, o = pobject(S.psel);
+  if (!o) return `<div class="card"><h3>Selection</h3><p class="mute" style="margin:0;font-size:13.5px">Click an object on the plate,
+    or place one from the library. Drag it to move it (1 mm steps).</p></div>`;
+  const num = (k, label, step, extra = "") => `<label>${label}<input type="number" step="${step}" data-oset="${k}" value="${o[k]}" ${extra}></label>`;
+  const text = o.source.startsWith("text:"), shape = o.source.startsWith("shape:");
+  const colourOpts = cur => v.colours.map(c => `<option value="${c.id}" ${c.id === cur ? "selected" : ""}>${esc(c.name || c.id)}: ${esc(c.label.toLowerCase())}${c.computed ? ` ${fmt(c.computed, 2)} mm` : ""}</option>`).join("");
+  const svgCols = (o.svg_colours || []).length > 1 ? `<h4 style="margin:8px 0 3px;font-size:13px">Colours in this SVG</h4>
+    <table class="cuts"><tbody>${o.svg_colours.map(sc => `<tr><td><span class="sw" style="display:inline-block;width:14px;height:14px;border:1px solid #0004;background:${esc(sc.rgb)}"></span>
+      <code>${esc(sc.rgb)}</code></td><td>→</td><td><select data-opart="${esc(sc.rgb)}">${colourOpts(sc.colour)}</select></td></tr>`).join("")}</tbody></table>
+    <small class="mute">Each colour of the SVG is made as the plate colour it goes to.</small>` : "";
+  return `<div class="card"><h3>${esc(o.id)} <span class="grow"></span><small>${esc(o.source)}</small></h3>
+    ${o.error ? `<div class="banner err">${esc(o.error)}</div>` : ""}
+    <div class="props">${num("x", "X (centre), mm", 1)}${num("y", "Y (centre), mm", 1)}
+      <label>Width<input value="${fmt(o.dims[0], 1)}" disabled></label><label>Height<input value="${fmt(o.dims[1], 1)}" disabled></label>
+      ${num("scale", "Scale", 0.05, 'min="0.01"')}${num("rotate", "Turn, °", 5)}
+      <label>Mirror<input type="checkbox" data-oset="mirror" ${o.mirror ? "checked" : ""} style="width:auto;margin:6px 0"></label>
+      <label>Colour<select data-oset="colour">${colourOpts(o.colour)}</select></label>
+      ${layered() ? `<label>Layer<select data-oset="layer">${v.layered.layers.map(l => `<option value="${l.id}" ${l.id === objLayer(o) ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>` : ""}
+      ${text ? `<label class="wide">Text<input data-oset="text" value="${esc(o.source.slice(5))}"></label>${num("size", "Cap height, mm", 1, 'min="0.5"')}
+        <label>Font<select data-oset="font">${(v.library.fonts || ["sans"]).map(f => `<option value="${f}" ${f === o.font ? "selected" : ""}>${f}</option>`).join("")}</select></label>` : ""}
+      ${shape ? `${num("width", "Shape width", 1, 'min="0.5"')}${["circle", "hexagon"].includes(o.source.slice(6)) ? "" : num("height", "Shape height", 1, 'min="0.5"')}
+        ${o.source === "shape:rect" ? num("radius", "Corner radius", 1, 'min="0"') : ""}` : ""}
+    </div>${svgCols}
+    <div class="btns"><button type="button" class="alt small" id="odel">Remove ${esc(o.id)}</button></div></div>`;
+}
+function checksCard() {
+  const v = S.v, loud = v.findings.filter(f => f.level !== "INFO");
+  const fixes = v.fixes.map((fx, i) => `<button type="button" class="alt small" data-fix="${i}">${esc(fx.text)}</button>`).join("");
+  return `<div class="card"><h3>Checks <span class="grow"></span>${chips(v.findings)}</h3>
+    ${findings(v.findings) || `<p class="mute" style="margin:0;font-size:13.5px">No problems found so far.</p>`}
+    ${fixes ? `<div class="btns" style="margin-top:4px">${fixes}</div>` : ""}
+    <small>${loud.length ? "" : "Quick checks only: "}"Simulate and check" writes the files and reads them back.</small></div>`;
+}
+function stepsCard() {
+  const v = S.v;
+  const setups = v.steps.map((s, k) => `<div class="setup"><h4><span class="mach ${s.kind}">${s.kind.toUpperCase()}</span>
+    Setup ${k + 1}: ${esc(s.title)}</h4><ol>${s.steps.map(t => `<li>${esc(t)}</li>`).join("")}</ol>
+    <div class="files">Files: ${s.files.map(f => `<code>${esc(f)}</code>`).join(" ")} · SETUP.md</div></div>`).join("");
+  return `<div class="card" style="margin-top:12px"><h3>Job steps <span class="grow"></span>
+    <button type="button" class="small" data-go="simulate">Simulate and check</button></h3>
+    ${setups || `<p class="mute" style="margin:0">Nothing to make yet: place objects and give their colours an operation.</p>`}
+    <p class="mute" style="font-size:12.5px;margin:6px 0 0">${layered() ? `One setup per layer, back to front, each from its own piece
+    (PLAN.md also nests them on boards); what the motions need (cut-outs, axle holes, pin holes, tracks) is worked out. STACK.md has the assembly.`
+    : `One file per cutter; pockets shallow to deep, then grooves and holes, the
+    outline with its tabs last, so the plate stays whole until the end.`}</p></div>`;
+}
+function stepBench(main) {
+  const v = S.v;
+  main.innerHTML = `<div class="bench">
+  <aside>${plateCard()}${layersCard()}${laserCard()}${libraryCard()}<div class="card">${historyList()}</div></aside>
+  <section>
+    <div class="toolbar">
+      <button class="ico" type="button" data-turn="15" title="Turn the selection 15° left">⟲</button>
+      <button class="ico" type="button" data-turn="-15" title="Turn the selection 15° right">⟳</button>
+      <button class="ico" type="button" id="tmirror" title="Mirror the selection left-right">⇋</button>
+      <button class="ico" type="button" id="tcentre" title="Centre the selection on the plate">⊕</button>
+      <span class="sep"></span>
+      <span class="seg">${[["design", "Design"], ["result", "Result"], ["three", "3D"]].map(([k, t]) =>
+        `<button type="button" data-pview="${k}" class="${S.pview === k ? "on" : ""}">${t}</button>`).join("")}</span>
+      <span class="sep"></span>
+      <label class="mute" style="font-size:13px"><input type="checkbox" id="tfine" ${S.fine ? "checked" : ""}> too fine for the cutter</label>
+    </div>
+    ${S.pview === "three" && layered() ? stackStage() : `<div class="stage ${S.pview === "three" ? "three" : ""}" id="stage">${plateSvg()}
+      <div class="coords" id="pcoords">X0 Y0 = front-left stock corner · Z0 = stock top</div>
+      <div class="note">${S.pview === "design" ? "colours = operations · red hatch = too fine for the cutter" + (layered() ? " · other layers faded" : "")
+        : "worked out from the colours: pockets darker by depth, grey = cut through, brown = burnt. The simulation shows the real result"}</div></div>`}
+    ${stepsCard()}
+  </section>
+  <aside class="right">${coloursCard()}${selectionCard()}${checksCard()}</aside></div>`;
+  bindBench(main);
+}
+function stackStage() {  // layered mode, 3D: the stack with what the motions derive, and its moving layers at a position
+  const L = S.v.layered, moving = L.stack.filter(l => l.frames);
+  if (!L.stack.length) return `<div class="card"><p class="mute" style="margin:0">The stack cannot be made yet: see the checks.</p></div>`;
+  return `${stack3d()}<div class="motion">${moving.map(l => `<label class="mute">${esc(l.name)} (${esc(l.motion)})
+      <input type="range" min="0" max="1" step="0.01" value="${S.pos[l.name] || 0}" data-pos="${esc(l.name)}"></label>`).join("")}
+    <label class="mute"><input type="checkbox" id="xray" ${S.xray ? "checked" : ""}> see through: pins, tracks, pockets</label></div>`;
+}
+function placeObject(source, x, y) {
+  const args = {source, colour: currentColour()};
+  if (layered()) args.layer = activeLayer();
+  if (x != null) Object.assign(args, {x, y});
+  if (source.startsWith("text:")) Object.assign(args, {size: +$("#psize").value || 20, font: $("#pfont").value});
+  if (source.startsWith("shape:")) Object.assign(args, {width: +(($("#pw") || {}).value || 40), height: +(($("#ph") || {}).value || 40)});
+  return run("add_object", args, "Placing…").then(r => { if (r && r.result) { S.psel = r.result.id; render(); } });
+}
+function bindBench(main) {
+  const v = S.v, o = pobject(S.psel);
+  bindGo(main);
+  main.querySelectorAll("[data-pset]").forEach(e => e.onchange = () =>
+    run("plate", {[e.dataset.pset]: e.type === "checkbox" ? e.checked : e.type === "number" ? (e.value === "" ? null : +e.value) : e.value}, "Working…"));
+  main.querySelectorAll("[data-libtab]").forEach(b => b.onclick = () => { S.libtab = b.dataset.libtab; render(); });
+  main.querySelectorAll("[data-place]").forEach(b => {
+    b.onclick = () => placeObject(b.dataset.place);
+    b.ondragstart = e => e.dataTransfer.setData("text/plain", b.dataset.place);
+  });
+  const pt = $("#pplacetext");
+  if (pt) pt.onclick = () => { const t = $("#ptext").value.trim(); if (t) placeObject("text:" + t); else toast("Type the text first", true); };
+  const pf = $("#pfont");
+  if (pf) pf.onchange = () => { S.pfont = pf.value; $("#pfonthint").textContent = {sans: "Bold sans: pocket the letters, or let them stand up",
+    stencil: "Stencil: bridges keep the middles when letters are cut through", stroke: "Single stroke: a groove as wide as the cutter, for small text"}[pf.value] || ""; };
+  // the icon search filters in place, so the field keeps its focus
+  const filterLib = () => {
+    const q = (S.libq || "").toLowerCase();
+    main.querySelectorAll("[data-libgroup]").forEach(grp => {
+      let n = 0;
+      grp.querySelectorAll("[data-place]").forEach(b => { b.hidden = (q && !b.dataset.name.includes(q)) || (S.libfit && b.dataset.fits === "0"); n += !b.hidden; });
+      grp.hidden = (q || S.libfit) && !n;
+    });
+  };
+  const lq = $("#plibq");
+  if (lq) { lq.oninput = () => { S.libq = lq.value; filterLib(); }; $("#plibfit").onchange = e => { S.libfit = e.target.checked; filterLib(); }; filterLib(); }
+  const imp = $("#pimport");
+  if (imp) {
+    imp.onclick = () => $("#pimportf").click();
+    $("#pimportf").onchange = e => { const f = e.target.files[0]; if (!f) return;
+      f.text().then(svg => run("import_svg", {name: f.name, svg, colour: currentColour()}, "Importing…"))
+        .then(r => { if (r && r.result) { S.psel = r.result.id; render(); } }); };
+  }
+  // colours
+  main.querySelectorAll("[data-cop]").forEach(e => e.onchange = () => run("colour", {id: e.dataset.cop, op: e.value}));
+  main.querySelectorAll("[data-cdepth]").forEach(e => e.onchange = () => run("colour", {id: e.dataset.cdepth, depth: e.value === "" ? null : +e.value}));
+  main.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => run("colour", {id: b.dataset.cd, depth: +b.dataset.v}));
+  main.querySelectorAll("[data-clayer]").forEach(e => e.onchange = () => run("colour", {id: e.dataset.clayer, layer: e.value}));
+  main.querySelectorAll("[data-cout]").forEach(e => e.onchange = () => run("colour", {id: e.dataset.cout, output: e.checked}));
+  main.querySelectorAll("[data-crgb]").forEach(e => e.onchange = () => run("colour", {id: e.dataset.crgb, rgb: e.value}));
+  main.querySelectorAll("[data-cname]").forEach(e => e.onchange = () => run("colour", {id: e.dataset.cname, name: e.value}));
+  main.querySelectorAll("[data-cpick]").forEach(e => e.onchange = () => { S.pcol = e.dataset.cpick; });
+  main.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => run("remove_colour", {id: b.dataset.cdel}));
+  $("#caddcol").onclick = () => run("add_colour", {rgb: PALETTE[v.colours.length % PALETTE.length]}).then(r => { if (r && r.result) { S.pcol = r.result.id; render(); } });
+  // the selection
+  main.querySelectorAll("[data-oset]").forEach(e => e.onchange = () => {
+    if (e.dataset.oset === "layer") S.player = e.value;  // the object stays selected on its new layer
+    run("set_object", {id: S.psel, [e.dataset.oset]: e.type === "checkbox" ? e.checked : e.type === "number" ? +e.value : e.value}, "Placing…");
+  });
+  main.querySelectorAll("[data-opart]").forEach(e => e.onchange = () => run("set_object", {id: S.psel, ["part:" + e.dataset.opart]: e.value}));
+  const del = $("#odel");
+  if (del) del.onclick = () => { const id = S.psel; S.psel = null; run("remove_object", {id}); };
+  main.querySelectorAll("[data-turn]").forEach(b => b.onclick = () => o ? run("set_object", {id: o.id, rotate: o.rotate + +b.dataset.turn}, "Turning…") : toast("Select an object first", true));
+  $("#tmirror").onclick = () => o ? run("set_object", {id: o.id, mirror: !o.mirror}) : toast("Select an object first", true);
+  $("#tcentre").onclick = () => o ? run("set_object", {id: o.id, x: v.stock.width / 2, y: v.stock.length / 2}) : toast("Select an object first", true);
+  main.querySelectorAll("[data-fix]").forEach(b => b.onclick = () => { const fx = v.fixes[+b.dataset.fix]; run(fx.op, fx.args, "Fixing…"); });
+  main.querySelectorAll("[data-pview]").forEach(b => b.onclick = () => { S.pview = b.dataset.pview; render(); });
+  // layers
+  main.querySelectorAll("[data-lpick]").forEach(e => e.onchange = () => { S.player = e.dataset.lpick; S.psel = null; render(); });
+  main.querySelectorAll("[data-lset]").forEach(e => e.onchange = () => run("set_layer", {id: e.dataset.lset,
+    [e.dataset.k]: e.type === "checkbox" ? e.checked : e.type === "number" ? (e.value === "" ? null : +e.value) : e.value}));
+  main.querySelectorAll("[data-lmove]").forEach(b => b.onclick = () => run("set_layer", {id: b.dataset.lmove, index: +b.dataset.to}));
+  main.querySelectorAll("[data-ldel]").forEach(b => b.onclick = () => run("remove_layer", {id: b.dataset.ldel}));
+  const addl = $("#laddl");
+  if (addl) addl.onclick = () => run("add_layer", {}, "Adding a layer…").then(r => { if (r && r.result) { S.player = r.result.id; S.psel = null; render(); } });
+  $("#tfine").onchange = e => { S.fine = e.target.checked; render(); };
+  bindPlate();
+}
+function bindPlate() {
+  const svg = $("#plate"), g = $("#pg"), stage = $("#stage");
+  if (!svg) {  // layered mode, 3D: the stack
+    document.querySelectorAll("[data-pos]").forEach(r => r.oninput = () => { S.pos[r.dataset.pos] = +r.value; if (S.redraw) S.redraw(); });
+    const x = $("#xray");
+    if (x) x.onchange = e => { S.xray = e.target.checked; if (S.redraw) S.redraw(); };
+    bindStack();
+    return;
+  }
+  const at = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(g.getScreenCTM().inverse()); };
+  let drag = null;
+  svg.querySelectorAll(".obj").forEach(el => el.onpointerdown = e => {
+    if (S.pview !== "design" || e.button) return;
+    const p = at(e);
+    drag = {el, id: el.dataset.id, x0: p.x, y0: p.y, dx: 0, dy: 0};
+    svg.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation();
+  });
+  svg.onpointerdown = e => { if (S.pview === "design" && S.psel && e.target.classList.contains("bg")) { S.psel = null; render(); } };
+  svg.onpointermove = e => {
+    const p = at(e), st = S.v.stock;
+    if (p.x >= 0 && p.x <= st.width && p.y >= 0 && p.y <= st.length)
+      $("#pcoords").textContent = `X ${p.x.toFixed(1)}  Y ${p.y.toFixed(1)} mm · X0 Y0 = front-left stock corner · Z0 = stock top`;
+    if (!drag) return;
+    drag.dx = Math.round(p.x - drag.x0); drag.dy = Math.round(p.y - drag.y0);
+    drag.el.setAttribute("transform", `translate(${drag.dx},${drag.dy})`);
+  };
+  svg.onpointerup = () => {
+    if (!drag) return;
+    const d = drag, o = pobject(d.id); drag = null; S.psel = d.id;
+    if (d.dx || d.dy) run("set_object", {id: d.id, x: o.x + d.dx, y: o.y + d.dy}, "Moving…"); else render();
+  };
+  stage.ondragover = e => e.preventDefault();
+  stage.ondrop = e => {
+    e.preventDefault();
+    const src = e.dataTransfer.getData("text/plain");
+    if (!src || S.pview !== "design") return;
+    const p = at(e);
+    placeObject(src, Math.round(p.x), Math.round(p.y));
+  };
+}
+
+// ---------------------------------------------------------------- machine settings (all projects)
+const showVal = v => Array.isArray(v) ? (v.length ? v.join(v.length > 3 ? ", " : " x ") : "–") : typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
+function settingInput(f, scope, name) {
+  const a = `data-sscope="${scope}" data-sname="${esc(name)}" data-skey="${esc(f.key)}" aria-label="${esc(f.key)}"`;
+  if (f.type === "bool") return `<input type="checkbox" ${a} ${f.value ? "checked" : ""}>`;
+  if (f.type === "number") return `<input type="number" step="any" min="0" ${a} value="${f.value}">`;
+  if (f.type === "list") return `<input ${a} value="${esc(f.value.join(f.value.length > 3 ? ", " : " x "))}" style="width:12em">`;
+  return `<input ${a} value="${esc(f.value)}" style="width:13em">`;
+}
+function settingRows(fields, scope, name) {
+  return fields.map(f => `<tr class="${f.local ? "set" : ""}"><td><code>${esc(f.key)}</code></td>
+    <td style="white-space:nowrap">${settingInput(f, scope, name)}
+      ${f.raised ? `<span class="chip warn" title="above the shipped library: every build that uses it warns">raised</span>` : ""}</td>
+    <td class="mute" style="white-space:nowrap">${f.local ? `shipped: ${esc(showVal(f.base))}
+      <button type="button" class="alt small" data-sreset data-sscope="${scope}" data-sname="${esc(name)}" data-skey="${esc(f.key)}">reset</button>` : "as shipped"}</td>
+    <td><small>${f.flag ? `<span class="chip warn">${f.flag}</span> ` : ""}${esc(f.flag && f.note.trim() === f.flag ? "" : f.note)}</small></td></tr>`).join("");
+}
+const SET_HEAD = `<thead><tr><th>Setting</th><th>Value</th><th>Shipped</th><th>Note in the profile</th></tr></thead>`;
+async function stepSettings(main) {
+  if (!S.settings) {
+    main.innerHTML = `<h2>Machine settings</h2><p class="lead">Loading…</p>`;
+    try { S.settings = await call("/api/settings"); } catch (e) { toast(e.message, true); return; }
+  }
+  const st = S.settings, tabs = [...st.machines.map(m => [m.id, m.title]), ...Object.keys(st.tools).map(l => [`tools:${l}`, `Cutters (tools/${l}.toml)`])];
+  if (!tabs.some(([k]) => k === S.stab)) S.stab = (S.v && S.v.machine && S.v.machine.id) || tabs[0][0];
+  let body = "";
+  if (S.stab.startsWith("tools:")) {
+    const lib = S.stab.slice(6);
+    body = st.tools[lib].map(t => `<div class="card"><h3>${esc(t.id)} ${t.fields.some(f => f.key === "owned" && f.value) ? `<span class="chip ok">owned</span>` : ""}
+      ${t.fields.some(f => f.local) ? `<span class="chip warn">changed locally</span>` : ""}</h3>
+      <div class="scroll"><table class="settings">${SET_HEAD}<tbody>${settingRows(t.fields, "tool", `${t.id}@${lib}`)}</tbody></table></div></div>`).join("");
+  } else {
+    const m = st.machines.find(x => x.id === S.stab);
+    body = `<div class="card"><h3>${esc(m.title)} <small>(${m.kind}, machines/${esc(m.id)}.toml${m.docs ? `, how to run it: ${esc(m.docs)}` : ""})</small></h3>
+      <div class="scroll"><table class="settings">${SET_HEAD}<tbody>${settingRows(m.fields, "machine", m.id)}</tbody></table></div></div>`
+      + (m.handoff ? `<div class="card"><h3>LightBurn layers</h3>
+      <p class="mute" style="margin:0 0 6px">The toolchain hands this laser an SVG for LightBurn. Each colour in it lands on its own LightBurn
+      layer; power, speed and passes are set there, per material, not here.</p>
+      <table><thead><tr><th>Colour in the SVG</th><th>LightBurn layer</th><th>Mode</th><th>What</th></tr></thead><tbody>
+      ${m.handoff.map(h => `<tr><td><span class="sw" style="background:${h.colour}"></span>${h.colour}</td><td>${esc(h.layer)}</td><td>${esc(h.mode)}</td><td>${esc(h.what)}</td></tr>`).join("")}
+      </tbody></table></div>` : "");
+  }
+  main.innerHTML = `<h2>Machine settings</h2>
+  <p class="lead">The machine profiles and the cutter library, as shipped in <code>machines/</code> and <code>tools/</code>, with your
+  local changes on top. A change is kept in <code>${esc(st.folder)}</code> (gitignored, only the changed values) and every build,
+  check and command uses it. <b>VERIFY</b> and <b>ESTIMATE</b> mark values nobody has measured yet. Feeds or speeds above the shipped
+  library are allowed, but every build that uses them warns.</p>
+  <div class="tabs" style="margin-bottom:10px">${tabs.map(([k, t]) => `<button type="button" data-stab="${esc(k)}" class="${k === S.stab ? "on" : ""}">${esc(t)}</button>`).join("")}</div>
+  ${body}`;
+  main.querySelectorAll("[data-stab]").forEach(b => b.onclick = () => { S.stab = b.dataset.stab; render(); });
+  const send = async change => {
+    await busy("Saving…", async () => {
+      S.settings = await call("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(change)});
+      if (S.ref) S.v = await call("/api/view?project=" + encodeURIComponent(S.ref));
+      toast(change.reset ? `${change.key}: back to the shipped value` : `${change.key} saved locally`);
+    });
+    render();
+  };
+  main.querySelectorAll("input[data-skey]").forEach(e => e.onchange = () => {
+    const change = {scope: e.dataset.sscope, name: e.dataset.sname, key: e.dataset.skey};
+    if (e.type === "checkbox") change.value = e.checked;
+    else if (e.type === "number" && e.value === "") change.reset = true;
+    else change.value = e.type === "number" ? +e.value : e.value;
+    send(change);
+  });
+  main.querySelectorAll("[data-sreset]").forEach(b => b.onclick = () =>
+    send({scope: b.dataset.sscope, name: b.dataset.sname, key: b.dataset.skey, reset: true}));
+}
+
 // ---------------------------------------------------------------- start
 $("#proj").onchange = e => openProject(e.target.value);
-$("#newbtn").onclick = () => { S.ref = null; S.v = null; syncUrl(); render(); };
+$("#newbtn").onclick = () => { S.ref = null; S.v = null; S.step = "image"; $("#proj").value = ""; syncUrl(); render(); };
+$("#setbtn").onclick = () => { S.step = "settings"; syncUrl(); render(); scrollTo(0, 0); };
 (async () => {
   const u = new URL(location.href), ref = u.searchParams.get("project");
-  if ([...STEPS.image, ...STEPS.code].some(([k]) => k === location.hash.slice(1))) S.step = location.hash.slice(1);
+  if (Object.values(STEPS).flat().some(([k]) => k === location.hash.slice(1))) S.step = location.hash.slice(1);
   await loadProjects();
   if (ref) await openProject(ref); else render();
 })();

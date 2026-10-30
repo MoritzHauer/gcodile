@@ -92,6 +92,21 @@ def test_rotary_derives_clearance_and_axle_holes():
     assert not [f for f in found if f.level != "INFO"]
 
 
+def test_bore_just_over_the_cutter_is_cut_through(tmp_path):
+    """An 8 mm axle: the disc's 8.4 mm bore leaves a 0.2 mm core, too small a lap for tabs; it goes through."""
+    disc = Point(60, 50).buffer(35, quad_segs=64)
+    stack = Stack("t", "shapeoko-3-xxl", [Layer("back", 6, PLATE),
+                                          Layer("disc", 4, disc, motion=Rotary((60, 50), axle=8, seat="back"))],
+                  **CUTS)
+    planes, _ = stack.resolve()
+    job, _ = stack.layer_job(planes[1][0], 2)
+    [out] = build(job, tmp_path)
+    h, x, y = carve(out, job.stock)
+    ring = shapely.contains_xy(stack.to_stock(planes[1][0], Point(60, 50).buffer(4.1).difference(
+        Point(60, 50).buffer(0.5))), x, y)
+    assert np.all(h[ring] <= -4)
+
+
 def test_stack_warns_about_bad_planes():
     big = Point(60, 50).buffer(70)
     _, found = Stack("t", "shapeoko-3-xxl", [

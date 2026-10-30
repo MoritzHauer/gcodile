@@ -10,3 +10,6 @@ A motif is any SVG in mm. Its filled areas and closed outlines (any colour) make
 The motifs here are drawn for the 4 mm cutter at scale 1: corners rounded, nothing narrower than about 6 mm. Smaller
 on the mill means losing detail (the checks say so); on the laser they can be much smaller.
 Add one: `gcodile workflow motif-add shared <name> file.svg` (or `private`), or upload it in the app.
+
+On a plate, a motif's colours can become different operations (see [docs/plates.md](../../docs/plates.md)). The
+bundled icon sets in `tools/icons/` are read-only; their licences are recorded there.

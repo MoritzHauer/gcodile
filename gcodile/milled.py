@@ -28,7 +28,7 @@ import shapely
 from matplotlib.colors import LightSource, to_rgb
 from PIL import Image
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-from shapely.geometry import MultiPolygon, Polygon, box
+from shapely.geometry import MultiLineString, MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -83,8 +83,10 @@ class Milled:
 
 def design_of(job: Job) -> list[tuple[str, BaseGeometry, float, float, str]]:
     """(kind, shape, depth, cutter radius, label) for each operation, in job coordinates.
-    Kinds: "outline" (outside profile), "hole" (inside profile), "pocket". Other ops are skipped."""
-    from .ops import Pocket, Profile
+    Kinds: "outline" (outside profile), "hole" (inside profile), "pocket" (also a groove: a profile on the line,
+    or a traced line).
+    Other ops are skipped."""
+    from .ops import Pocket, Profile, Trace
     out = []
     for op in job.operations:
         op = op.as_drawn() if hasattr(op, "as_drawn") else op
@@ -93,6 +95,11 @@ def design_of(job: Job) -> list[tuple[str, BaseGeometry, float, float, str]]:
             out.append(("pocket", op.shape, op.depth, r, op.label))
         elif isinstance(op, Profile) and op.side in ("outside", "inside"):
             out.append(("outline" if op.side == "outside" else "hole", op.shape, op.depth, r, op.label))
+        elif isinstance(op, Profile) and op.side == "on":  # a groove: the cutter's width along the line, to a depth
+            out.append(("pocket", op.shape.exterior.buffer(r), op.depth, r, op.label))
+        elif isinstance(op, Trace):  # single-stroke lines: the cutter's width along them
+            lines = MultiLineString([list(getattr(ln, "coords", ln)) for ln in op.lines])
+            out.append(("pocket", lines.buffer(r), op.depth, r, op.label))
     return out
 
 

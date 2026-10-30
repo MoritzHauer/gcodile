@@ -506,8 +506,12 @@ class Stack:
         for q in parts:
             for n, ring in enumerate(q.interiors, 1):
                 hole = Polygon(ring)
-                slug = not hole.buffer(-2 * r - 0.1).is_empty  # the cutter leaves a loose core
-                ops.append(Profile(hole, side="inside", tabs=self._tabs(hole, layer) if slug else None,
+                tabs = self._tabs(hole, layer)
+                # tabs only hold a loose core the cutter leaves, and only where they leave most of the lap free
+                # (around a bore just over the cutter's size they would cover all of it: it never cuts through)
+                slug = (not hole.buffer(-2 * r - 0.1).is_empty
+                        and tabs.count * (tabs.width + 2 * r) < hole.buffer(-r).length / 2)
+                ops.append(Profile(hole, side="inside", tabs=tabs if slug else None,
                                    label=f"{layer.name}: hole {n}", **cut))
         for n, q in enumerate(parts, 1):
             outer = Polygon(q.exterior)

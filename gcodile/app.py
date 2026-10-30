@@ -1,16 +1,21 @@
 """Local web app: `gcodile app` serves app.html and a JSON API on 127.0.0.1.
 
-Two kinds of projects, each over its one operation layer: image projects (project.json) over gcodile.workflow,
-code projects (job.py) over gcodile.code. Every request opens the project folder, runs one function and returns
+Three kinds of projects, each over its one operation layer: image projects (project.json) over gcodile.workflow,
+code projects (job.py) over gcodile.code, plate projects (project.json with "kind": "plate") over gcodile.plate. Every request opens the project folder, runs one function and returns
 its result together with the project's view. The page only shows that view and sends the user's decisions back,
 so everything it can do, an agent can do with the same functions or the CLI.
 
   GET  /                                  the app
-  GET  /api/projects                      image and code projects under projects/ and private/
+  GET  /api/projects                      image, code and plate projects under projects/ and private/
   GET  /api/view?project=projects/<name>  everything the app shows for a project
   POST /api/new      {"folder": "projects/<name>", "width": 200}             a new image project
+                     {"folder": ..., "kind": "plate", "width": 300, "length": 200, "material": ..., "thickness": 8}
+                                                                            a new plate project
   POST /api/image?project=...&name=photo.jpg   (body: the image file)       image project, step 1
-  POST /api/run      {"project": "...", "op": "<operation>", "args": {...}}  one operation (OPS, CODE_OPS)
+  POST /api/run      {"project": "...", "op": "<operation>", "args": {...}}  one operation (OPS, CODE_OPS, PLATE_OPS)
+  GET  /api/settings                                                        the machine settings (gcodile.settings)
+  POST /api/settings {"scope": "machine"|"tool", "name": ..., "key": ..., "value": ..., "reset": false}
+                                                                            change one setting locally, or reset it
   GET  /api/object?project=...&name=<object>                                an object (code project) or a layer
                                                                             (image project: index or name) as SVG
   POST /api/object?project=...&name=<object>&file=edited.svg  (body: SVG)   load it redrawn
@@ -32,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import code
+from . import code, plate, plate_layers, settings
 from . import workflow as wf
 from .config import ROOT
 
@@ -50,6 +55,14 @@ CODE_OPS = {  # operation -> gcodile.code function, for code projects
     "set": code.set_params, "reset": code.reset_params, "revert": code.revert_object,
     "simulate": code.simulate, "export": code.export,
 }
+PLATE_OPS = {  # operation -> gcodile.plate function, for plate projects
+    "plate": plate.set_plate, "colour": plate.set_colour, "add_colour": plate.add_colour,
+    "remove_colour": plate.remove_colour, "add_object": plate.add_object, "set_object": plate.set_object,
+    "remove_object": plate.remove_object, "add_layer": plate_layers.add_layer, "set_layer": plate_layers.set_layer,
+    "remove_layer": plate_layers.remove_layer, "import_svg": plate.import_svg, "simulate": plate.simulate,
+    "export": plate.export,
+}
+KINDS = {"image": (wf, OPS), "code": (code, CODE_OPS), "plate": (plate, PLATE_OPS)}
 MAX_SVG = 20 * 1024 * 1024
 TEXT = {".md", ".nc", ".json", ".txt", ".svg", ".html"}
 
@@ -70,27 +83,43 @@ class App:
         with self.lock:
             return self._view(ref)
 
+    @staticmethod
+    def kind(folder: Path) -> str:
+        return "code" if code.is_code(folder) else "plate" if plate.is_plate(folder) else "image"
+
     def _view(self, ref: str) -> dict:
         folder = self.folder(ref)
-        v = code.view(code.load(folder)) if code.is_code(folder) else wf.view(wf.load(folder))
+        layer = KINDS[self.kind(folder)][0]
+        v = layer.view(layer.load(folder))
         v["folder"] = ref
         return v
 
     def run(self, ref: str, op: str, args: dict) -> dict:
         folder = self.folder(ref)
-        is_code = code.is_code(folder)
-        ops = CODE_OPS if is_code else OPS
+        layer, ops = KINDS[self.kind(folder)]
         if op not in ops:
             raise wf.WorkflowError(f"unknown operation '{op}' ({', '.join(ops)})")
         with self.lock:
-            p = code.load(folder) if is_code else wf.load(folder)
-            result = ops[op](p, **{**args, "by": "app"})
+            result = ops[op](layer.load(folder), **{**args, "by": "app"})
             return {"result": result, "view": self._view(ref)}
+
+    def settings(self, change: dict | None = None) -> dict:
+        """The machine settings, after one change if one is given."""
+        with self.lock:
+            if change is None:
+                return settings.overview()
+            unknown = set(change) - {"scope", "name", "key", "value", "reset"}
+            if unknown:
+                raise wf.WorkflowError(f"unknown settings fields: {', '.join(sorted(unknown))}")
+            return settings.change(change.get("scope"), change.get("name"), change.get("key"), change.get("value"),
+                                   bool(change.get("reset")))
 
     def object_svg(self, ref: str, name: str) -> tuple[bytes, str]:
         """The SVG and a file name: a code project's object, or an image project's layer."""
         with self.lock:
             folder = self.folder(ref)
+            if plate.is_plate(folder):
+                raise wf.WorkflowError("a plate project has no layers or redrawable objects")
             if not code.is_code(folder):
                 p = wf.load(folder)
                 return wf.layer_svg(p, name).encode(), wf.slug(p.layer(name).name)
@@ -108,16 +137,26 @@ class App:
         with self.lock:
             folder = self.folder(ref)
             source = Path(source).name if source else None
+            if plate.is_plate(folder):
+                raise wf.WorkflowError("a plate project has no layers or redrawable objects")
             if code.is_code(folder):
                 result = code.import_object(code.load(folder), name, data, by="app", source=source)
             else:
                 result = wf.import_layer(wf.load(folder), name, data, by="app", source=source)
             return {"result": result, "view": self._view(ref)}
 
-    def new(self, ref: str, width: float | None = None) -> dict:
+    def new(self, ref: str, width: float | None = None, kind: str = "image", **stock) -> dict:
         with self.lock:
-            wf.create(self.folder(ref), width=width, by="app")
-            return {"result": {"step": "new", "message": f"new project {ref}"}, "view": self._view(ref)}
+            if kind == "plate":
+                unknown = set(stock) - {"length", "material", "thickness", "machine"}
+                if unknown:
+                    raise wf.WorkflowError(f"unknown plate fields: {', '.join(sorted(unknown))}")
+                plate.create(self.folder(ref), width=width, by="app", **stock)
+            elif kind == "image":
+                wf.create(self.folder(ref), width=width, by="app")
+            else:
+                raise wf.WorkflowError(f"no project kind {kind!r} (image or plate)")
+            return {"result": {"step": "new", "message": f"new {kind} project {ref}"}, "view": self._view(ref)}
 
     def image(self, ref: str, name: str, data: bytes) -> dict:
         suffix = Path(name).suffix.lower()
@@ -126,7 +165,10 @@ class App:
         with self.lock, tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / f"upload{suffix}"
             src.write_bytes(data)
-            p = wf.load(self.folder(ref))
+            folder = self.folder(ref)
+            if plate.is_plate(folder):
+                raise wf.WorkflowError("a plate project takes motifs, text and shapes, not an image")
+            p = wf.load(folder)
             result = wf.set_image(p, src, by="app", name=Path(name).name)
             return {"result": result, "view": self._view(ref)}
 
@@ -177,7 +219,8 @@ def handler(app: App):
             if url.path == "/":
                 return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             if url.path == "/api/projects":
-                return self.guard(lambda: {"projects": sorted(wf.projects(app.root) + code.projects(app.root),
+                return self.guard(lambda: {"projects": sorted(wf.projects(app.root) + code.projects(app.root)
+                                                              + plate.projects(app.root),
                                                               key=lambda p: (p["private"], p["folder"]))})
             if url.path == "/api/object":
                 try:
@@ -192,6 +235,8 @@ def handler(app: App):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if url.path == "/api/settings":
+                return self.guard(app.settings)
             if url.path == "/api/view":
                 return self.guard(lambda: app.view(q.get("project")))
             if url.path.startswith("/files/"):
@@ -230,7 +275,10 @@ def handler(app: App):
             if url.path == "/api/run":
                 return self.guard(lambda: app.run(data.get("project"), data.get("op"), data.get("args") or {}))
             if url.path == "/api/new":
-                return self.guard(lambda: app.new(data.get("folder"), data.get("width")))
+                return self.guard(lambda: app.new(data.pop("folder", None), data.pop("width", None),
+                                                  data.pop("kind", "image"), **data))
+            if url.path == "/api/settings":
+                return self.guard(lambda: app.settings(data))
             self.reply({"error": "not found"}, 404)
 
     return Handler

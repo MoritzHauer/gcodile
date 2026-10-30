@@ -25,6 +25,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/gcodile build projects/heart     # build a project
 .venv/bin/gcodile app projects/waves       # the image workflow in the browser (127.0.0.1)
 .venv/bin/gcodile app projects/fish        # a code project in the browser: settings, redraw objects, motion
+.venv/bin/gcodile app                      # "New project" -> plate: icons and letters on a board, colours = operations
 .venv/bin/python -m pytest -q
 ```
 
@@ -104,14 +105,34 @@ Values and drawings are kept next to `job.py` in `params.json` (with a history o
 and from Python (`gcodile.code`), and `gcodile build` uses them too.
 See [docs/code-projects.md](docs/code-projects.md). It also says how to make an existing project adjustable.
 
+## Plates: the workbench
+
+A plate is one board with icons, letters and shapes on it (a door sign, a name plate). The app's workbench works
+like LightBurn's layers: every colour is one operation for the whole plate (pocket, top level, engrave line, hole,
+cut out with tabs, laser fill, laser line, laser cut, off) with its depth or LightBurn layer. Place objects from the
+library by click or drag, move them on the plate, and see the result, the checks (with one-click fixes for letters too fine for the cutter) and the job steps in order.
+Import your own SVG, and each of its colours becomes a plate colour. Bundled icon sets (game-icons.net, Phosphor; offline,
+licences in `tools/icons/`) and three fonts (bold sans, stencil, single stroke) are built in.
+Through cuts follow the measured board thickness. The same operations run from the shell (`gcodile plate
+new|show|set|colour|place|object|simulate|export`) and from Python (`gcodile.plate`), and `gcodile build` builds a
+plate. Laser colours go to LightBurn in a hand-off SVG, one colour per layer; with both machines, alignment marks in
+the waste line the laser up on the mill (mill first) or the mill on the laser (laser first, squared board).
+Mode "Layered piece" stacks several plates back to front with moving parts (turning, sliding, riding a track),
+on the same stack as layered code projects: one setup per layer, the axles, pins and tracks worked out.
+See [docs/plates.md](docs/plates.md).
+
+The **Machine settings** tab shows and changes the machine profiles and the cutter library, with their VERIFY and
+ESTIMATE marks, and the LightBurn layer of each laser colour. Changes are a gitignored local overlay in
+`private/settings/`; the shipped files stay as they are, and a feed above the library warns on every build.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow.py`), code projects' settings and redrawn objects (`params.py`, `code.py`) and the web app for both (`app.py`, `app.html`) |
+| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow.py`), code projects' settings and redrawn objects (`params.py`, `code.py`), plates (`plate.py`), local machine settings (`settings.py`) and the web app for all of them (`app.py`, `app.html`) |
 | `gcodile/laser/` | Laser: hand-off SVG for LightBurn and its reader, checker, burn simulation, laser jobs and nesting |
 | `machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
-| `tools/` | `mill.toml`: cutters (feeds, speeds, which ones the owner has); `materials.toml`: sheet materials and thicknesses in stock, board size |
+| `tools/` | `mill.toml`: cutters (feeds, speeds, which ones the owner has); `materials.toml`: sheet materials and thicknesses in stock, board size; `motifs/`: the shared motif library; `icons/` and `fonts/`: bundled icon sets and fonts with their licences (`fetch_bundled.py`) |
 | `projects/<name>/` | One project = `job.py` (with `params.json` and `overrides/` once something is adjusted), or `project.json` for a workflow project; `out/` is generated locally and gitignored (only the heart example is committed) |
 | `private/<name>/` | Personal projects (gifts, names, dates), built the same way; the whole folder is gitignored |
 | `laser/` | Standalone laser tools imported from the Workshop folder: checker, burn simulator, web UI, generators; their output goes to the gitignored `laser/out/` ([laser/README.md](laser/README.md)) |

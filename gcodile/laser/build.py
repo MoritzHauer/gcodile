@@ -133,14 +133,16 @@ def _burn(f: SvgFile, engrave: BaseGeometry, s: BurnSettings, window: tuple[floa
     return design, burn_line(np.asarray(img, dtype=np.float32), s.beam, s.max_power, s)[0]
 
 
-def render_burn(f: SvgFile, s: BurnSettings, path: Path, crop: float = 12.0) -> tuple[float | None, float | None]:
+def render_burn(f: SvgFile, s: BurnSettings, path: Path, crop: float = 12.0,
+                engrave: BaseGeometry | None = None) -> tuple[float | None, float | None]:
     """The sheet after the job: wood, engraving burnt in, cut parts outlined, cut-away areas show the bed.
     The whole sheet is drawn at a preview resolution; the numbers come from a `crop` mm square on the edge of
     the largest engraving at the model's own resolution (s.res), as laser_sim.py computes them.
+    `engrave`: what burns, if not the file's filled areas (lines traced at beam width, say).
     Returns (similarity, black) of the engraving, or (None, None) without engraving."""
     w, h = f.width, f.height
     a = replace(s, res=preview_res(w, h, 25.4 / s.dpi))
-    engrave = f.engrave()
+    engrave = f.engrave() if engrave is None else engrave
     design, dose = _burn(f, engrave, a, (0, 0, w, h))
     b, rgb = to_wood(dose, s.burn)
     # the parts in wood colour, the rest of the sheet dimmed, what drops out of holes shows the bed
