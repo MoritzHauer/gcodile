@@ -1,15 +1,16 @@
 # How to adjust a code project
 
-A code project is a folder with a `job.py` that builds a `Job` or a `Stack`. You can change it in three ways.
-The first two leave `job.py` as it is:
+A code project is a folder with a `job.py` that builds a `Job` or a `Stack`. You can change it in four ways.
+The first three leave `job.py` as it is:
 
 | You want to | Do this | Kept in |
 |---|---|---|
 | change a number, a text or a choice the design is built from ("the water line a bit higher") | a **setting** | `params.json` |
+| choose a cutter and its rpm, feed, plunge and stepdown | **Cutter and speeds** | `params.json` (`machining`) |
 | redraw one shape ("move some lines of the fish") | a **named object**, redrawn in Inkscape | `overrides/<name>.svg` |
 | change how it is built | edit `job.py` | `job.py` |
 
-After either change, job.py runs again with the new values and shapes. So everything derived from them is made
+After a setting, cutter or drawing change, job.py runs again with the new values and shapes. So everything derived from them is made
 again: cut-outs for moving layers, pin holes, tracks, pockets, G-code, the checks and the previews.
 The example is [projects/fish](../projects/fish/job.py): a fish that rides two pins in a wavy track behind a
 framed window. It has six settings and three objects (`fish`, `track`, `window`).
@@ -41,6 +42,32 @@ The Decisions list shows every change and who made it (`app`, `cli`, `python` or
 | Design and settings | A setting that breaks the mechanism | A redrawn fish |
 |---|---|---|
 | ![design](images/app-code-design.jpg) | ![warning](images/app-code-setting-warns.jpg) | ![redrawn](images/app-code-objects-redrawn.jpg) |
+
+### Cutter and speeds
+
+On **Design and settings**, the **Cutter and speeds** card has one row per mill cutter used by job.py.
+Choose a library cutter (owned cutters are marked **(owned)**), or one defined by the job. Set rpm,
+feed (mm/min), plunge (mm/min) and maximum stepdown (mm). Empty fields keep the job's own values;
+where job.py leaves a value unset, the selected cutter's library preset applies. Placeholders show the
+values in use. **Clear overrides** restores the whole row to job.py's settings. Laser-only jobs have no card.
+
+Changes persist after reload, appear in Decisions, and rerun job.py. The choices apply to every operation
+using that original cutter, including pockets, outlines, layer files and nested sheet files. Selecting a
+cutter changes its diameter for planning, offsets, simulations and checks before files are made. The G-code
+header and setup sheets show the rpm in use, including when the spindle is set by hand.
+
+The library preset is never edited by a project override. Feed, plunge and stepdown above it still warn;
+machine feed limits, spindle limits and flute length checks still report errors.
+
+The state is keyed by the cutter id **as declared by job.py**, even when another cutter is selected:
+
+```json
+{"machining": {"flat-4mm-2f": {"tool": "flat-6mm-2f", "rpm": 18000, "feed": 1000, "plunge": 250, "stepdown": 4}}}
+```
+
+Only explicitly set fields are stored. Existing params.json files without `machining` keep their behavior.
+Python callers use `code.set_machining(cp, "flat-4mm-2f", values={...}, by="python")`; an empty
+`values` object clears that row. There is no machining CLI command.
 
 ### Pockets with their own depth
 

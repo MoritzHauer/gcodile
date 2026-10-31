@@ -143,6 +143,7 @@ class PlateMill:
     stepdown: float | None = None       # None: the tool's preset for the material
     feed: float | None = None
     plunge: float | None = None
+    rpm: int | None = None
     overcut: float = 0.8                # mm into the spoilboard on through cuts
     tab_spacing: float = 150.0          # mm of outline per holding tab (at least 2)
 
@@ -330,8 +331,11 @@ def _set_plate(p: Plate, changes: dict) -> list[str]:
             if v not in load_tools(load_machine(p.machine).mill.tools):
                 raise WorkflowError(f"unknown tool {v!r}")
             p.mill.cut_tool = v
-        elif k in ("stepdown", "feed", "plunge"):
-            setattr(p.mill, k, _num(k, v, 0.01, none=True))
+        elif k in ("stepdown", "feed", "plunge", "rpm"):
+            n = _num(k, v, 0.01, none=True)
+            if k == "rpm" and n is not None and not n.is_integer():
+                raise WorkflowError("rpm must be an integer")
+            setattr(p.mill, k, int(n) if k == "rpm" and n is not None else n)
         elif k in ("overcut", "tab_spacing"):
             setattr(p.mill, k, _num(k, v, 0.0 if k == "overcut" else 20.0))
         elif k == "laser_machine":
@@ -991,7 +995,7 @@ def job(p: Plate, res: Resolved | None = None) -> Job:
     res = res or resolve(p)
     machine = load_machine(p.machine)
     tools = load_tools(machine.mill.tools)
-    feeds = dict(stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge)
+    feeds = dict(stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm)
     ops = []  # (tool rank, operation rank, depth, op)
 
     def add(c: Colour, kind: str, op, depth: float):

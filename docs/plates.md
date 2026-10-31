@@ -13,7 +13,7 @@ the checks and the job steps in order.
 
 | Part | What it does |
 |---|---|
-| **Plate** (left) | Mill, material, nominal and **measured** thickness, stock size, cutter. Under "Overcut, tabs, feeds": the overcut into the spoilboard, the tab spacing and feeds (empty = the cutter's preset). |
+| **Plate** (left) | Mill, material, nominal and **measured** thickness, stock size, cutter. Under "Overcut, tabs, feeds": the overcut into the spoilboard, the tab spacing, rpm, feed, plunge and stepdown (empty = the cutter's preset). |
 | **Laser** (left) | Shown once a colour is a laser operation: the laser (the first that takes LightBurn files, or one you pick), and when both machines work the plate the order, the alignment marks and whether the board has a squared edge. See "Mill and laser" below. |
 | **Library** (left) | Icons (the motif libraries `tools/motifs/` and `private/motifs/`, and the bundled icon sets, with a search and a "fits the cutter" filter), "Import an SVG…", letters (a font and the cap height in mm) and shapes (rectangle, circle, ellipse, hexagon, slot). Click one to place it in the middle, or drag it onto the plate. A new object gets the colour marked ● in the colour table. |
 | **Plate view** (middle) | Design: the objects in their colours, on a 10 mm grid, with the origin. Drag an object to move it (1 mm steps). Red hatching shows details narrower than the cutter, which are lost. Result: what the colours mill, worked out from the shapes. 3D: the same, tilted. |
@@ -171,3 +171,14 @@ A change is kept as a **local settings overlay**, the same way the app keeps oth
   is allowed, because the owner set it on purpose, but every build that uses it warns.
 
 To make a change for everybody, edit the shipped file in a commit instead.
+
+### Project spindle speed
+
+Under **Overcut, tabs, feeds**, set **RPM** alongside the feeds. An empty RPM uses the selected cutter's
+library preset. The value is saved in the project's mill settings and applies to every mill operation,
+including alignment marks and files for layers and nested sheets. The G-code header and setup sheets
+state the rpm actually used. Existing projects without this field keep the library rpm.
+
+These project settings leave the library unchanged. Above-preset feed, plunge and stepdown warnings and
+machine spindle/feed limits and flute length errors remain active. Image projects offer the same RPM
+field in the **Process** step's mill settings.

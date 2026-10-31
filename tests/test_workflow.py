@@ -357,3 +357,28 @@ def test_a_traced_shape_becomes_an_object_to_move(project):
     assert str(disc.id) not in p.shapes and not (p.folder / "objects" / f"{oid}.svg").exists()
     back = {x.index: x for x in wf.resolve(p)}[layer.index].geom["sheet"]
     assert back.symmetric_difference(layer.geom["sheet"]).area < 2                 # follows its level again
+
+
+def test_image_rpm_and_all_speeds_reach_layer_and_sheet_files(tmp_path):
+    p = wf.create(tmp_path / "speeds", picture(tmp_path / "image.png"), width=70)
+    path = p.folder / wf.STATE
+    legacy = json.loads(path.read_text())
+    legacy["mill"].pop("rpm")
+    path.write_text(json.dumps(legacy))
+    p = wf.load(p.folder)
+    assert p.mill.rpm is None                       # existing project, field absent
+    wf.suggest(p, "layers", count=1)
+    for i in range(len(p.layers)):
+        wf.set_layer(p, i, machine="shapeoko-3-xxl", thickness=6)
+    wf.set_settings(p, mill=dict(cut_tool="flat-6mm-2f", rpm=18000, feed=950, plunge=240, stepdown=2))
+    p = wf.load(p.folder)
+    assert p.mill.rpm == 18000
+    wf.build(p)
+    files = list(p.out.rglob("*.nc"))
+    assert files and any("sheets" in f.parts for f in files)
+    for nc in files:
+        text = nc.read_text()
+        assert "18000 rpm" in text and "D=6 mm" in text and "F950" in text and "F240" in text
+        assert "18000" in (nc.parent / "SETUP.md").read_text()
+    wf.set_settings(p, mill={"rpm": ""})
+    assert wf.load(p.folder).mill.rpm is None

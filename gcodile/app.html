@@ -671,7 +671,7 @@ function stepProcess(main) {
     margin: "margin, mm", beam: "beam, mm", dpi: "line interval, dpi", power: "power, 0..1 (relative)",
     burn: "burn factor", min_gap: "min. gap between cuts, mm"};
   const m = st.mill, la = st.laser, num = (grp, k, val, step = 0.1) =>
-    `<label>${UNIT[k] || k}<input type="number" data-grp="${grp}" data-k="${k}" value="${val}" step="${step}"></label>`;
+    `<label>${UNIT[k] || k}<input type="number" data-grp="${grp}" data-k="${k}" value="${val ?? ""}" step="${step}"></label>`;
   const cut = lib.tools.find(t => t.id === m.cut_tool);
   const pre = cut ? Object.entries(cut.presets).map(([k, x]) => `${k}: ${x.stepdown} mm, ${x.feed} mm/min, plunge ${x.plunge}`).join("; ") : "";
   main.innerHTML = `<h2>4 Process</h2>
@@ -686,7 +686,7 @@ function stepProcess(main) {
       <div class="suggest">The defaults are the cautious first-run values (2.5 mm stepdown, 800 mm/min, plunge 300), below the
         library${pre ? ` (${m.cut_tool}, ${pre})` : ""}. Above the library only on purpose.</div>
       <div class="form"><label>Cut tool<select data-grp="mill" data-k="cut_tool">${toolOpts(m.cut_tool)}</select></label>
-        ${num("mill", "stepdown", m.stepdown)}${num("mill", "feed", m.feed, 10)}${num("mill", "plunge", m.plunge, 10)}
+        ${num("mill", "stepdown", m.stepdown)}${num("mill", "feed", m.feed, 10)}${num("mill", "plunge", m.plunge, 10)}${num("mill", "rpm", m.rpm, 100)}
         ${num("mill", "overcut", m.overcut)}${num("mill", "margin", m.margin, 1)}
         <label class="check"><input type="checkbox" data-grp="mill" data-k="round" ${m.round ? "checked" : ""}> round sheets to the cutter</label></div></div>
     <div class="card"><h3>Laser settings</h3>
@@ -704,7 +704,7 @@ function stepProcess(main) {
     run("layer", {layer: +s.dataset.i, [s.dataset.f]: s.type === "number" ? +s.value : s.value}));
   main.querySelectorAll("[data-sugproc]").forEach(b => b.onclick = () => run("layer", {layer: +b.dataset.sugproc, ...v.suggestions.process[+b.dataset.sugproc]}));
   main.querySelectorAll("[data-grp]").forEach(s => s.onchange = () =>
-    run("settings", {[s.dataset.grp]: {[s.dataset.k]: s.type === "checkbox" ? s.checked : s.type === "number" ? +s.value : s.value}}));
+    run("settings", {[s.dataset.grp]: {[s.dataset.k]: s.type === "checkbox" ? s.checked : s.type === "number" ? (s.value === "" ? null : +s.value) : s.value}}));
   $("#sugproc").onclick = () => run("suggest", {step: "process"});
   $("#sugset").onclick = () => run("suggest", {step: "settings"});
   bindStack();
@@ -853,6 +853,18 @@ function paramField(q) {
   return `<div class="param ${q.set ? "set" : ""}" ${features().some(f => f.setting === q.name) ? `data-setting="${n}"` : ""}><label for="p-${n}"><b>${n}</b>${unit}</label><div class="pin">${input}</div>
     <small>${esc(q.help)}${range}${q.set ? ` · job.py: ${esc(q.default)} <button type="button" class="alt small" data-reset="${n}">reset</button>` : ""}</small></div>`;
 }
+function machiningCard(rows) {
+  if (!rows?.length) return "";
+  return `<div class="card"><h3>Cutter and speeds</h3>
+    <p class="mute">Empty fields use job.py's values, or the selected cutter's library preset. Placeholders show the values in use.</p>
+    ${rows.map((row, i) => `<div class="form" data-machining="${i}"><label>${esc(row.id)}: cutter
+      <select data-speed="tool"><option value="">job.py (${esc(row.id)})</option>${row.tools.map(t =>
+        `<option value="${esc(t.id)}" ${row.values.tool === t.id ? "selected" : ""}>${esc(t.id)}${t.owned ? " (owned)" : ""}</option>`).join("")}</select></label>
+      ${["rpm", "feed", "plunge", "stepdown"].map(k => `<label>${{rpm: "RPM", feed: "Feed, mm/min", plunge: "Plunge, mm/min", stepdown: "Stepdown, mm"}[k]}
+        <input type="number" min="${k === "stepdown" ? "0.01" : "1"}" step="${k === "stepdown" ? "0.1" : "1"}"
+          data-speed="${k}" value="${row.values[k] ?? ""}" placeholder="${row.effective[k]}"></label>`).join("")}
+      <button type="button" class="alt small" data-speed-reset="${i}">Clear overrides</button></div>`).join("")}</div>`;
+}
 function stepDesign(main) {
   const v = S.v, moving = v.layers.filter(l => l.frames);
   if (!features().some(f => f.id === S.pocket)) S.pocket = null;
@@ -871,11 +883,11 @@ function stepDesign(main) {
         <input type="range" min="0" max="1" step="0.01" value="${S.pos[l.name] || 0}" data-pos="${esc(l.name)}"></label>`).join("")}
         <label class="mute"><input type="checkbox" id="xray" ${S.xray ? "checked" : ""}> see through: pins, tracks, pockets</label></div>
       <div id="pocket-depth">${pocketCard(pickedParam)}</div></div>
-    <div class="card"><h3>Settings</h3>
+    <div>${machiningCard(v.machining)}<div class="card"><h3>Settings</h3>
       ${v.params.length ? `<div class="params">${v.params.filter(q => q !== pickedParam).map(paramField).join("")}</div>`
         : `<p class="mute">job.py declares no settings: <code>param("name", default, "mm", min, max, "what it does")</code> from <code>gcodile.params</code>.</p>`}
       <div class="btns"><label class="mute"><input type="checkbox" id="auto" ${S.auto ? "checked" : ""}> simulate and check the machine files after each change</label>
-        ${v.params.some(q => q.set) ? `<button type="button" class="alt small" id="resetall">All back to job.py's values</button>` : ""}</div></div>
+        ${v.params.some(q => q.set) ? `<button type="button" class="alt small" id="resetall">All back to job.py's values</button>` : ""}</div></div></div>
   </div>
   <div class="card"><h3>Checks of the design</h3><small>Run each time the design changes: what the motion derives and whether it
     works. The simulation (step 3) checks the machine files themselves.</small>${findings(v.findings) || `<p class="mute">Nothing found.</p>`}</div>
@@ -883,6 +895,15 @@ function stepDesign(main) {
     <th>Machine</th><th>Moves</th><th class="num">Size</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${v.notes.length ? `<ul class="mute">${v.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>
   ${v.layers.length ? stack3d() : ""}`;
+  main.querySelectorAll("[data-machining]").forEach(row => {
+    row.querySelectorAll("[data-speed]").forEach(el => el.onchange = () => {
+      const values = Object.fromEntries([...row.querySelectorAll("[data-speed]")].filter(e => e.value !== "").map(e =>
+        [e.dataset.speed, e.type === "number" ? +e.value : e.value]));
+      codeChange("set_machining", {tool: v.machining[+row.dataset.machining].id, values}, "Running job.py…");
+    });
+  });
+  main.querySelectorAll("[data-speed-reset]").forEach(b => b.onclick = () =>
+    codeChange("set_machining", {tool: v.machining[+b.dataset.speedReset].id, values: {}}, "Running job.py…"));
   const redraw = () => { const f = $("#front"); if (f) f.innerHTML = frontSvg(); if (S.redraw && $("#scene")) S.redraw(); };
   main.querySelectorAll("[data-pos]").forEach(r => r.oninput = () => { S.pos[r.dataset.pos] = +r.value; redraw(); });
   $("#xray").onchange = e => { S.xray = e.target.checked; redraw(); };
@@ -1136,6 +1157,7 @@ function plateCard() {
         <label>Tab every, mm<input type="number" step="10" min="20" data-pset="tab_spacing" value="${m.tab_spacing}"></label></div>
       <div class="two"><label>Feed<input type="number" min="1" data-pset="feed" value="${m.feed ?? ""}" placeholder="preset"></label>
         <label>Plunge<input type="number" min="1" data-pset="plunge" value="${m.plunge ?? ""}" placeholder="preset"></label></div>
+      <label>RPM<input type="number" min="1" step="100" data-pset="rpm" value="${m.rpm ?? ""}" placeholder="preset"></label>
       <label>Stepdown, mm<input type="number" step="0.5" min="0.1" data-pset="stepdown" value="${m.stepdown ?? ""}" placeholder="preset"></label>
       <small>Empty: the cutter's preset from tools/mill.toml${tool ? ` (${esc(tool.id)})` : ""}. Values above it are warned about.</small></div></details>
   </div></div>`;

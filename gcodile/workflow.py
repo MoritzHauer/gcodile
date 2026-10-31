@@ -38,6 +38,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import math
 import re
 import shutil
 import zipfile
@@ -135,6 +136,7 @@ class MillSettings:
     stepdown: float = 2.5                   # the heart's cautious first-run values, below the library
     feed: float = 800.0
     plunge: float = 300.0
+    rpm: int | None = None
     overcut: float = 0.8                    # through cuts reach this far into the spoilboard
     margin: float = 15.0                    # stock around each part
     round: bool = True                      # round each sheet to what the cut tool can make
@@ -1101,11 +1103,18 @@ def add_motif(library: str, name: str, svg: str | bytes, by: str = "python") -> 
 
 
 def set_settings(p: Project, mill: dict | None = None, laser: dict | None = None, by: str = "python") -> dict:
-    """Step 4: project settings for the mill (cut tool, stepdown, feed, plunge, overcut, margin, round) and
+    """Step 4: project settings for the mill (cut tool, rpm, stepdown, feed, plunge, overcut, margin, round) and
     the laser (burn preview mode, beam, dpi, power, burn factor; min_gap; margin)."""
     for obj, cls, d in ((p.mill, MillSettings, mill or {}), (p.laser, LaserSettings, laser or {})):
         _known(cls, d, cls.__name__)
         for k, v in d.items():
+            if cls is MillSettings and k == "rpm" and v not in (None, ""):
+                try:
+                    number = float(v)
+                except (TypeError, ValueError):
+                    raise WorkflowError("rpm must be a positive integer") from None
+                if not math.isfinite(number) or number <= 0 or not number.is_integer():
+                    raise WorkflowError("rpm must be a positive integer")
             setattr(obj, k, _cast(cls, k, v))
     changes = {**(mill or {}), **(laser or {})}
     _log(p, "settings", ", ".join(f"{k} {v}" for k, v in changes.items()), by)
@@ -1126,7 +1135,7 @@ def _cast(cls, key: str, v):
         return v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on")
     if kind in ("float", "float | None"):
         return float(v)
-    if kind == "int":
+    if kind in ("int", "int | None"):
         return int(v)
     return v
 
@@ -1325,7 +1334,7 @@ def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, pict
     tools = load_tools(machine.mill.tools)
     out = p.out / mid
     stack = Stack(p.name, machine, [], material="multiplex", cut_tool=p.mill.cut_tool, overcut=p.mill.overcut,
-                  stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, margin=p.mill.margin)
+                  stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm, margin=p.mill.margin)
     parts, todo = [], []
     cut_r = tools[p.mill.cut_tool].radius if p.mill.cut_tool in tools else 2.0
     for r, m in group:
@@ -1342,7 +1351,7 @@ def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, pict
                                                           f"({g.area:.0f} mm²)"))
                 continue
             layer.pockets.append(Pocket(g, tool, depth_, stepdown=p.mill.stepdown, feed=p.mill.feed,
-                                        plunge=p.mill.plunge, label=label))
+                                        plunge=p.mill.plunge, rpm=p.mill.rpm, label=label))
         try:
             job, (dx, dy) = stack.layer_job(layer, r.number)
             for op in job.operations:

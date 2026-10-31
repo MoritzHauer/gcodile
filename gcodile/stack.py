@@ -248,6 +248,7 @@ class Stack:
     stepdown: float | None = None       # for through cuts; None = library preset
     feed: float | None = None
     plunge: float | None = None
+    rpm: int | None = None
     margin: float = 15.0                # stock around each part: room for the tool and screws
     tab_spacing: float = 150.0          # mm of contour per holding tab
     notes: list[str] = field(default_factory=list)
@@ -373,7 +374,7 @@ class Stack:
                 raise ValueError(f"{m.name}: a {mo.depth:g} mm groove leaves less than 0.8 mm of {seat.name} "
                                  f"({seat.thickness:g} mm)")
             pocket = Pocket(track, self.cut_tool, mo.depth, stepdown=self.stepdown, feed=self.feed,
-                            plunge=self.plunge, label=f"track for {m.name}")
+                            plunge=self.plunge, rpm=self.rpm, label=f"track for {m.name}")
             extra[mo.seat][0 if behind else 1].append(pocket)
             what = f"groove {mo.depth:g} mm deep in its {'front' if behind else 'back'} face"
         stick = mo.stick_out(seat)
@@ -495,10 +496,10 @@ class Stack:
         flip = bool(layer.back_pockets)
         stock, m = self.placement(layer)
         move = lambda g: affinity.affine_transform(g, m)
-        tools = load_tools(self.machine.mill.tools)
+        tools = {**load_tools(self.machine.mill.tools), **self.tools}
         r = tools[self.cut_tool].radius
         cut = dict(tool=self.cut_tool, depth=layer.thickness + self.overcut,
-                   stepdown=self.stepdown, feed=self.feed, plunge=self.plunge)
+                   stepdown=self.stepdown, feed=self.feed, plunge=self.plunge, rpm=self.rpm)
         ops: list = [replace(p, shape=move(p.shape.intersection(layer.shape)), label=f"{layer.name}: {p.label}")
                      for p in (layer.back_pockets if flip else layer.pockets)]
         sheet = move(layer.shape)

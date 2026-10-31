@@ -483,3 +483,30 @@ def test_cli_plate_layers(tmp_path, capsys):
     assert main(["plate", "layer-add", str(folder), "name=spare"]) == 0
     assert main(["plate", "layer-remove", str(folder), "L3"]) == 0
     assert "L2 front: plane 2" in capsys.readouterr().out or "L2 front" in plate_layers.summary(plate.load(folder))[1]
+
+
+def test_plate_rpm_and_speeds_persist_and_reach_every_operation(tmp_path):
+    p = plate.create(tmp_path / "speeds", width=65, length=55, thickness=6)
+    path = p.folder / plate.STATE
+    legacy = json.loads(path.read_text())
+    legacy["mill"].pop("rpm")
+    path.write_text(json.dumps(legacy))
+    p = plate.load(p.folder)
+    assert p.mill.rpm is None
+    plate.set_plate(p, cut_tool="flat-6mm-2f", rpm=18000, feed=950, plunge=240, stepdown=2)
+    plate.add_object(p, "shape:circle", x=25, y=25, width=18, colour="C02")
+    plate.add_object(p, "shape:hexagon", x=45, y=30, width=12, colour="C04")
+    p = plate.load(p.folder)
+    assert p.mill.rpm == 18000
+    j = plate.job(p)
+    assert all(op.rpm == 18000 and op.tool == "flat-6mm-2f" for op in j.operations)
+    plate.build(p)
+    for nc in p.out.glob("*.nc"):
+        text = nc.read_text()
+        assert "18000 rpm" in text and "F950" in text and "F240" in text and "D=6 mm" in text
+        assert "Z-1.7" in text                     # 6.8 / 4 passes
+    assert "18000" in (p.out / "SETUP.md").read_text()
+    plate.set_plate(p, rpm="")
+    assert plate.load(p.folder).mill.rpm is None
+    assert all(op.generate(plate.job(p)).rpm == load_tools("mill")["flat-6mm-2f"].preset("wood").rpm
+               for op in plate.job(p).operations)

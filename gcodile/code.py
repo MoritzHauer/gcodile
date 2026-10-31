@@ -23,10 +23,11 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import math
 import re
 import traceback
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -36,7 +37,7 @@ from shapely.ops import unary_union
 
 from . import drawing
 from .check import Finding
-from .config import ROOT, load_tools
+from .config import ROOT, Stock, load_tools
 from .job import Job
 from .params import NAME, ParamError, Session, collecting
 from .project import build_project
@@ -59,6 +60,8 @@ class CodeProject:
     objects: dict = field(default_factory=dict)         # object name -> {"file": overrides/<name>.svg, "from": upload}
     history: list = field(default_factory=list)
 
+    machining: dict = field(default_factory=dict)      # original tool id -> explicit project overrides
+
     @property
     def name(self) -> str:
         return self.folder.name
@@ -68,7 +71,7 @@ class CodeProject:
         return self.folder / "out"
 
     def save(self) -> Path:
-        data = {"values": self.values, "objects": self.objects, "history": self.history[-200:]}
+        data = {"values": self.values, "objects": self.objects, "history": self.history[-200:], "machining": self.machining}
         (self.folder / STATE).write_text(_dump(data) + "\n", encoding="utf-8")
         return self.folder / STATE
 
@@ -83,10 +86,11 @@ def load(folder: Path | str) -> CodeProject:
         raise WorkflowError(f"{folder} has no {JOB}: not a code project")
     path = folder / STATE
     d = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    unknown = set(d) - {"values", "objects", "history"}
+    unknown = set(d) - {"values", "objects", "history", "machining"}
     if unknown:
         raise WorkflowError(f"{STATE}: unknown keys {', '.join(sorted(unknown))}")
-    return CodeProject(folder, dict(d.get("values", {})), dict(d.get("objects", {})), list(d.get("history", [])))
+    return CodeProject(folder, dict(d.get("values", {})), dict(d.get("objects", {})), list(d.get("history", [])),
+                       dict(d.get("machining", {})))
 
 
 def _log(cp: CodeProject, step: str, change: str, by: str) -> None:
@@ -102,6 +106,8 @@ class Loaded:
     project: Job | Stack | None
     session: Session
     error: str | None = None            # job.py failed: the exception and where
+
+    machining: list = field(default_factory=list)
 
     def require(self) -> Job | Stack:
         if self.project is None:
@@ -120,13 +126,14 @@ def run_job(cp: CodeProject) -> Loaded:
     path = cp.folder / JOB
     spec = importlib.util.spec_from_file_location("gcodile_project_" + re.sub(r"\W", "_", cp.name), path)
     mod = importlib.util.module_from_spec(spec)
-    project, error = None, None
+    project, error, machining = None, None, []
     with collecting(session):
         try:
             spec.loader.exec_module(mod)
             project = mod.job()
             if not isinstance(project, (Job, Stack)):
                 raise TypeError(f"job() returned a {type(project).__name__}, not a Job or a Stack")
+            machining = _apply_machining(project, cp.machining)
         except Exception as e:  # report it with the line in job.py, and keep what was declared before
             where = [f for f in traceback.extract_tb(e.__traceback__) if Path(f.filename) == path]
             error = f"{type(e).__name__}: {e}" + (f" (job.py line {where[-1].lineno})" if where else "")
@@ -136,7 +143,7 @@ def run_job(cp: CodeProject) -> Loaded:
     for name in cp.objects:
         if name not in session.objects and project is not None:
             session.problems.append(f"'{name}' is redrawn, but job.py has no object of that name: ignored")
-    return Loaded(project, session, error)
+    return Loaded(project, session, error, machining)
 
 
 def job(folder: Path | str) -> Job | Stack:
@@ -145,6 +152,108 @@ def job(folder: Path | str) -> Job | Stack:
 
 
 # ---------------------------------------------------------------- settings
+
+MACHINING = ("rpm", "feed", "plunge", "stepdown")
+
+
+def _machining_sources(project):
+    """Original cutter ids and representative job defaults, before changing the planning inputs."""
+    if not project.machine.mill:
+        return {}, {}
+    tools = {**load_tools(project.machine.mill.tools), **(project.tools or {})}
+    sources = {}
+    if isinstance(project, Job):
+        for op in project.operations:
+            sources.setdefault(op.tool, (op, project.stock.preset))
+    else:
+        layers = [l for plane in project.planes for l in (plane if isinstance(plane, (tuple, list)) else (plane,))]
+        layers += [l for pc in project.pieces for l in pc.layers]
+        for layer in layers:
+            if project.lasered(layer):
+                continue
+            preset = Stock(1, 1, layer.thickness, layer.material or project.material).preset
+            sources.setdefault(project.cut_tool, (project, preset))
+            for op in layer.pockets + layer.back_pockets + layer.holes:
+                sources.setdefault(op.tool, (op, preset))
+    return sources, tools
+
+
+def _clean_machining(raw, tools):
+    if not isinstance(raw, dict) or set(raw) - {"tool", *MACHINING}:
+        raise WorkflowError("machining accepts only tool, rpm, feed, plunge and stepdown")
+    clean = {}
+    for key, value in raw.items():
+        if value is None or value == "":
+            continue
+        if key == "tool":
+            if value not in tools:
+                raise WorkflowError(f"unknown cutter {value!r}")
+            clean[key] = value
+        else:
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                raise WorkflowError(f"{key} must be a positive number") from None
+            if isinstance(value, bool) or not math.isfinite(number) or number <= 0:
+                raise WorkflowError(f"{key} must be a positive number")
+            if key == "rpm" and not number.is_integer():
+                raise WorkflowError("rpm must be an integer")
+            clean[key] = int(number) if key == "rpm" else number
+    return clean
+
+
+def _apply_machining(project, machining):
+    sources, tools = _machining_sources(project)
+    overrides = {tid: _clean_machining(raw, tools) for tid, raw in machining.items() if tid in sources}
+    rows = []
+    for tid, (source, material) in sources.items():
+        chosen = tools[overrides.get(tid, {}).get("tool", tid)]
+        preset = chosen.preset(material)
+        effective = {key: overrides.get(tid, {}).get(key, getattr(source, key, None)) for key in MACHINING}
+        effective = {key: value if value is not None else getattr(preset, key)
+                     for key, value in effective.items()}
+        rows.append({"id": tid, "tool": chosen.id, "values": machining.get(tid, {}), "effective": effective,
+                     "tools": [{"id": t.id, "owned": t.owned} for t in tools.values()]})
+
+    def operation(op):
+        return replace(op, **overrides[op.tool]) if op.tool in overrides else op
+
+    if isinstance(project, Job):
+        project.operations = [operation(op) for op in project.operations]
+        project.tools = tools
+    else:
+        # Change the cutter before resolve(), layer_job() and nesting compute any geometry.
+        cut = overrides.get(project.cut_tool, {})
+        for key, value in cut.items():
+            setattr(project, "cut_tool" if key == "tool" else key, value)
+        layers = [l for plane in project.planes for l in (plane if isinstance(plane, (tuple, list)) else (plane,))]
+        layers += [l for pc in project.pieces for l in pc.layers]
+        for layer in layers:
+            if project.lasered(layer):
+                continue
+            for attr in ("pockets", "back_pockets", "holes"):
+                setattr(layer, attr, [operation(op) for op in getattr(layer, attr)])
+        project.tools = tools
+    return rows
+
+
+def set_machining(cp: CodeProject, tool: str, values: dict | None = None, by: str = "python") -> dict:
+    """Replace one cutter's explicit overrides. Empty values reset that row to job.py's settings."""
+    loaded = run_job(cp)
+    loaded.require()
+    row = next((row for row in loaded.machining if row["id"] == tool), None)
+    if row is None:
+        raise WorkflowError(f"job.py uses no mill cutter {tool!r}")
+    clean = _clean_machining(values or {}, {t["id"]: t for t in row["tools"]})
+    if clean != cp.machining.get(tool, {}):
+        if clean:
+            cp.machining[tool] = clean
+        else:
+            cp.machining.pop(tool, None)
+        _log(cp, "machining", f"{tool}: {clean or 'job.py values'}", by)
+        cp.save()
+    return {"step": "machining", "message": f"{tool}: cutter and speeds saved"}
+
 
 def set_params(cp: CodeProject, values: dict, by: str = "python") -> dict:
     """Set settings by name. A value equal to the default removes the entry. Refuses unknown names and values
@@ -335,7 +444,7 @@ def check(loaded: Loaded) -> tuple[list, list[Finding]]:
 def _tight_corners(stack: Stack, planes, obj) -> list[Finding]:
     """Inside corners near a redrawn object that the cutter cannot reach: material it leaves, as a closing
     by the cutter radius (through cuts) or an opening (pockets)."""
-    tools = load_tools(stack.machine.mill.tools)
+    tools = {**load_tools(stack.machine.mill.tools), **stack.tools}
     near = obj.override.boundary.buffer(tools[stack.cut_tool].radius + 0.5)
     bits, where = [], set()
     for plane in planes:
@@ -464,9 +573,9 @@ def last_report(cp: CodeProject) -> dict | None:
 
 
 def _state_hash(cp: CodeProject) -> str:
-    """job.py, the values set and the redrawn files: what a build depends on in the project folder."""
+    """job.py, design and machining values, and the redrawn files: what a build depends on in the project folder."""
     h = hashlib.sha1((cp.folder / JOB).read_bytes())
-    h.update(json.dumps([cp.values, sorted(cp.objects)], sort_keys=True, default=str).encode())
+    h.update(json.dumps([cp.values, cp.machining, sorted(cp.objects)], sort_keys=True, default=str).encode())
     for name in sorted(cp.objects):
         path = override_path(cp, name)
         if path.is_file():
@@ -513,7 +622,8 @@ def view(cp: CodeProject) -> dict:
     return _jsonable({
         "kind": "code", "type": kind, "name": getattr(p, "name", cp.name), "error": loaded.error,
         "machine": {"id": p.machine.id, "title": p.machine.title} if p is not None else None,
-        "state": {"values": cp.values, "objects": cp.objects, "history": cp.history[-30:]},
+        "machining": loaded.machining,
+        "state": {"machining": cp.machining, "values": cp.values, "objects": cp.objects, "history": cp.history[-30:]},
         "frame": list(frame(loaded)), "params": params, "objects": objects, "layers": layers,
         "positions": [t if isinstance(t, (int, float)) else dict(t) for t in getattr(p, "positions", ())],
         "notes": list(getattr(p, "notes", [])), "findings": found, "report": report,

@@ -414,3 +414,143 @@ def test_a_pocket_set_through_stays_linked_and_gets_no_label(tmp_path):
     code.export(cp)
     assert not list(cp.out.rglob("*-depth-labels.svg"))
     assert "Through cuts that are pockets" in (cp.out / "01-plate" / "SETUP.md").read_text()
+
+
+MACHINING_JOB = '''
+from shapely.geometry import box, LineString
+from gcodile import Job, Stock, Layer, Stack
+from gcodile.ops import Profile, Pocket, Trace
+
+def job():
+    ops = [Pocket(box(12,12,28,28), "flat-4mm-2f", 3),
+           Trace([LineString([(12,32),(28,32)])], "flat-4mm-2f", 3),
+           Profile(box(8,8,40,40), "flat-4mm-2f", 6, ramp_length=0)]
+    return Job("speeds", "shapeoko-3-xxl", Stock(50,50,6), operations=ops)
+'''
+
+
+def machining_project(tmp_path, stack=False):
+    cp = small(tmp_path, "speeds")
+    text = MACHINING_JOB
+    if stack:
+        text = text[:text.index('    ops =')] + '''    return Stack("speeds", "shapeoko-3-xxl", [Layer("plate", 6, box(0,0,32,32),
+        pockets=[Pocket(box(8,8,24,24), "flat-4mm-2f", 3)])])
+'''
+    (cp.folder / "job.py").write_text(text)
+    return cp
+
+
+@pytest.mark.parametrize("stack", [False, True])
+def test_machining_values_reach_layer_and_sheet_gcode(tmp_path, stack):
+    from gcodile.config import load_tools
+    from gcodile.project import build_project
+    cp = machining_project(tmp_path, stack)
+    (cp.folder / "params.json").write_text('{"values":{},"objects":{},"history":[]}')
+    cp = code.load(cp.folder)
+    assert cp.machining == {}                      # legacy params.json without machining
+    values = dict(tool="flat-6mm-2f", rpm=18000, feed=950, plunge=240, stepdown=2)
+    original = load_tools("mill")
+    code.set_machining(cp, "flat-4mm-2f", values, by="app")
+    cp = code.load(cp.folder)
+    assert cp.machining == {"flat-4mm-2f": values}
+    assert cp.history[-1]["by"] == "app" and cp.history[-1]["step"] == "machining"
+    loaded = code.run_job(cp)
+    assert loaded.error is None
+    assert loaded.machining[0]["effective"] == {k: v for k, v in values.items() if k != "tool"}
+    p = loaded.require()
+    if stack:
+        assert p.cut_tool == "flat-6mm-2f"          # before planning
+    else:
+        assert all(op.tool == "flat-6mm-2f" for op in p.operations)
+    built = build_project(p, cp.out, viewer=False)
+    files = sorted(cp.out.rglob("*.nc"))
+    assert any("sheets" in f.parts for f in files)
+    assert any("sheets" not in f.parts for f in files)
+    for f in files:
+        text = f.read_text()
+        assert "Tool: flat-6mm-2f, D=6 mm" in text
+        assert "18000 rpm" in text and "F950" in text and "F240" in text
+        assert "Z-2" in text or "Z-1.7" in text  # 6.8 / 4 evenly spread for Stack
+        assert "18000" in (f.parent / "SETUP.md").read_text()
+    assert all(o.tool.id == "flat-6mm-2f" for o in built.plan.files)
+    assert load_tools("mill") == original           # overrides never rewrite the preset
+    code.set_machining(cp, "flat-4mm-2f", {k: "" for k in values})
+    assert code.load(cp.folder).machining == {}
+    assert code.run_job(cp).machining[0]["tool"] == "flat-4mm-2f"
+
+
+def test_machining_blank_uses_job_defaults_and_library(tmp_path):
+    cp = small(tmp_path)
+    row = code.view(cp)["machining"][0]
+    assert row["effective"]["feed"] == 800 and row["effective"]["stepdown"] == 2.5
+    code.set_machining(cp, "flat-4mm-2f", {"tool": "flat-6mm-2f", "rpm": ""})
+    row = code.view(cp)["machining"][0]
+    from gcodile.config import load_tools
+    assert row["effective"]["rpm"] == load_tools("mill")["flat-6mm-2f"].preset("wood").rpm
+    assert row["effective"]["feed"] == 800
+    code.set_machining(cp, "flat-4mm-2f")
+    assert code.load(cp.folder).machining == {}
+
+
+@pytest.mark.parametrize("values", [{"rpm": 0}, {"rpm": 1.5}, {"feed": -1}, {"feed": "nan"},
+                                    {"stepdown": "inf"}, {"tool": "missing"}, {"diameter": 6}])
+def test_invalid_machining_is_not_saved(tmp_path, values):
+    cp = machining_project(tmp_path)
+    with pytest.raises(WorkflowError):
+        code.set_machining(cp, "flat-4mm-2f", values)
+    assert cp.machining == {} and cp.history == []
+
+
+def test_machining_keeps_preset_warnings_and_machine_errors(tmp_path):
+    from gcodile.job import build_job
+    cp = machining_project(tmp_path)
+    code.set_machining(cp, "flat-4mm-2f", dict(feed=1500, plunge=600, stepdown=6))
+    built = build_job(code.job(cp.folder), cp.out, view3d=False)
+    texts = [f.text for o in built.outputs for f in o.findings]
+    assert any("above the recommended" in t for t in texts), texts
+    assert any("plunging at" in t for t in texts), texts
+    assert any("deep in one pass" in t for t in texts), texts
+    code.set_machining(cp, "flat-4mm-2f", dict(feed=99999, rpm=99999))
+    built = build_job(code.job(cp.folder), cp.out, view3d=False)
+    texts = [f.text for o in built.outputs for f in o.findings if f.level == "ERROR"]
+    assert any("machine limit" in t for t in texts) and any("spindle range" in t for t in texts)
+
+
+def test_machining_lists_custom_tools_and_each_original_id(tmp_path):
+    cp = machining_project(tmp_path)
+    text = MACHINING_JOB.replace('    return Job(', '''    from dataclasses import replace
+    from gcodile.config import load_tools
+    tools = load_tools("mill")
+    tools["own"] = replace(tools["flat-4mm-2f"], id="own")
+    ops[0].tool = "own"
+    return Job(''').replace('operations=ops)', 'operations=ops, tools=tools)')
+    (cp.folder / "job.py").write_text(text)
+    rows = code.view(cp)["machining"]
+    assert {r["id"] for r in rows} == {"own", "flat-4mm-2f"}
+    assert "own" in {t["id"] for t in rows[0]["tools"]}
+    code.set_machining(cp, "own", {"tool": "flat-6mm-2f", "feed": 900})
+    ops = code.job(cp.folder).operations
+    assert ops[0].tool == "flat-6mm-2f" and ops[-1].tool == "flat-4mm-2f"
+
+
+def test_machining_change_marks_existing_export_stale(tmp_path):
+    cp = machining_project(tmp_path)
+    cp.out.mkdir()
+    (cp.out / "report.json").write_text(json.dumps({"state": code._state_hash(cp), "redrawn": []}))
+    assert not code.last_report(cp)["stale"]
+    from gcodile.app import App
+    app = App(tmp_path)
+    response = app.run("projects/speeds", "set_machining", {"tool": "flat-4mm-2f", "values": {"feed": 900}})
+    assert response["view"]["report"]["stale"]
+    assert code.load(cp.folder).machining == {"flat-4mm-2f": {"feed": 900}}
+
+
+def test_laser_only_stack_has_no_machining_card(tmp_path):
+    cp = machining_project(tmp_path, stack=True)
+    text = (cp.folder / "job.py").read_text().replace('pockets=[Pocket(box(8,8,24,24), "flat-4mm-2f", 3)]',
+                                                        'machine="creality-falcon2-22w"')
+    # Use the repository's laser profile rather than depending on a concrete id.
+    from gcodile.config import machine_ids, load_machine
+    text = text.replace("creality-falcon2-22w", next(mid for mid in machine_ids() if load_machine(mid).kind == "laser"))
+    (cp.folder / "job.py").write_text(text)
+    assert code.view(cp)["machining"] == []

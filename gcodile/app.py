@@ -52,7 +52,7 @@ OPS = {  # operation -> workflow function; each takes the project first
     "detach_shape": wf.detach_shape,
 }
 CODE_OPS = {  # operation -> gcodile.code function, for code projects
-    "set": code.set_params, "reset": code.reset_params, "revert": code.revert_object,
+    "set_machining": code.set_machining, "set": code.set_params, "reset": code.reset_params, "revert": code.revert_object,
     "simulate": code.simulate, "export": code.export,
 }
 PLATE_OPS = {  # operation -> gcodile.plate function, for plate projects
