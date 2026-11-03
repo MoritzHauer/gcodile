@@ -1,9 +1,10 @@
 """Local web app: `gcodile app` serves app.html and a JSON API on 127.0.0.1.
 
 Three kinds of projects, each over its one operation layer: image projects (project.json) over gcodile.workflow,
-code projects (job.py) over gcodile.code, plate projects (project.json with "kind": "plate") over gcodile.plate. Every request opens the project folder, runs one function and returns
-its result together with the project's view. The page only shows that view and sends the user's decisions back,
-so everything it can do, an agent can do with the same functions or the CLI.
+code projects (job.py) over gcodile.code, plate projects (project.json with "kind": "plate") over gcodile.plate.
+Every request opens the project folder, runs one function and returns its result together with the project's view.
+The page only shows that view and sends the user's decisions back, so everything it can do, an agent can do with the
+same functions or the CLI.
 
   GET  /                                  the app
   GET  /api/projects                      image, code and plate projects under projects/ and private/
@@ -33,8 +34,10 @@ import re
 import tempfile
 import threading
 import traceback
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any, cast
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import code, plate, plate_layers, settings
@@ -44,25 +47,26 @@ from .config import ROOT
 PAGE = Path(__file__).with_name("app.html")
 MAX_UPLOAD = 50 * 1024 * 1024
 FOLDER = re.compile(r"(projects|private)/[A-Za-z0-9][A-Za-z0-9._-]*")
-OPS = {  # operation -> workflow function; each takes the project first
+OPS: dict[str, Callable[..., dict]] = {  # operation -> workflow function; each takes the project first
     "trace": wf.trace, "suggest": wf.suggest, "layer": wf.set_layer, "add_layer": wf.add_layer,
     "remove_layer": wf.remove_layer, "move_layer": wf.move_layer, "assign": wf.assign, "reset_shapes": wf.reset_shapes,
     "settings": wf.set_settings, "simulate": wf.simulate, "export": wf.export, "revert_layer": wf.revert_layer,
     "add_object": wf.add_object, "set_object": wf.set_object, "remove_object": wf.remove_object,
     "detach_shape": wf.detach_shape,
 }
-CODE_OPS = {  # operation -> gcodile.code function, for code projects
+CODE_OPS: dict[str, Callable[..., dict]] = {  # operation -> gcodile.code function, for code projects
     "set_machining": code.set_machining, "set": code.set_params, "reset": code.reset_params, "revert": code.revert_object,
     "simulate": code.simulate, "export": code.export,
 }
-PLATE_OPS = {  # operation -> gcodile.plate function, for plate projects
+PLATE_OPS: dict[str, Callable[..., dict]] = {  # operation -> gcodile.plate function, for plate projects
     "plate": plate.set_plate, "colour": plate.set_colour, "add_colour": plate.add_colour,
     "remove_colour": plate.remove_colour, "add_object": plate.add_object, "set_object": plate.set_object,
     "remove_object": plate.remove_object, "add_layer": plate_layers.add_layer, "set_layer": plate_layers.set_layer,
     "remove_layer": plate_layers.remove_layer, "import_svg": plate.import_svg, "simulate": plate.simulate,
     "export": plate.export,
 }
-KINDS = {"image": (wf, OPS), "code": (code, CODE_OPS), "plate": (plate, PLATE_OPS)}
+KINDS: dict[str, tuple[Any, dict[str, Callable[..., dict]]]] = {
+    "image": (wf, OPS), "code": (code, CODE_OPS), "plate": (plate, PLATE_OPS)}
 MAX_SVG = 20 * 1024 * 1024
 TEXT = {".md", ".nc", ".json", ".txt", ".svg", ".html"}
 
@@ -111,8 +115,9 @@ class App:
             unknown = set(change) - {"scope", "name", "key", "value", "reset"}
             if unknown:
                 raise wf.WorkflowError(f"unknown settings fields: {', '.join(sorted(unknown))}")
-            return settings.change(change.get("scope"), change.get("name"), change.get("key"), change.get("value"),
-                                   bool(change.get("reset")))
+            # missing fields arrive as None: settings.change refuses them
+            scope, name, key = (cast(str, change.get(k)) for k in ("scope", "name", "key"))
+            return settings.change(scope, name, key, change.get("value"), bool(change.get("reset")))
 
     def object_svg(self, ref: str, name: str) -> tuple[bytes, str]:
         """The SVG and a file name: a code project's object, or an image project's layer."""

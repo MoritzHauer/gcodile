@@ -10,6 +10,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 .venv/bin/gcodile build projects/<name>       # writes .nc, .png, .svg, SETUP.md to projects/<name>/out/
 .venv/bin/gcodile check file.nc --machine <id> --stock 100x95x6 --tool flat-4mm-2f --preview p.png
 .venv/bin/python -m pytest -q
+.venv/bin/ruff check gcodile tests projects && .venv/bin/mypy     # lint and types, as in CI
 ```
 
 ## Design rule: keep the core machine-agnostic
@@ -21,7 +22,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 ## Conventions
 - Units are mm. **X0 Y0 = front-left stock corner, Z0 = stock top.** Negative Z goes into the material.
 - A project is `projects/<name>/job.py` with `job() -> Job` (or a `Stack` for layered projects) that names its machine,
-  or a workflow project: `project.json` from `gcodile app` / `gcodile workflow` (`gcodile/workflow.py`).
+  or a workflow project: `project.json` from `gcodile app` / `gcodile workflow` (`gcodile/workflow/`).
   A job.py declares adjustable values with `param()` and redrawable shapes with `named()` (`gcodile/params.py`).
   Their changes live in `params.json` and `overrides/` next to it (`gcodile code`, the app), never in job.py
   (`docs/code-projects.md`).
@@ -36,7 +37,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 - Never raise a value silently. Feeds, speeds or power above the library only on the owner's explicit request.
 
 ## Before saying "done"
-1. The build shows no `ERROR`, and `pytest` is green.
+1. The build shows no `ERROR`, and `pytest`, `ruff check gcodile tests projects` and `mypy` are green.
 2. **Look at the preview `out/*.png`.** Check shape, size, tabs and position on the stock.
 3. Check that `SETUP.md` names the right machine, stock thickness and tool.
 

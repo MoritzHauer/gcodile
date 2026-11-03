@@ -5,12 +5,12 @@ shapes - or shapes imported from SVG/DXF later - plug in without changes elsewhe
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 from matplotlib.font_manager import FontProperties
 from matplotlib.path import Path as MplPath
 from matplotlib.textpath import TextPath
-from functools import lru_cache
-
 from shapely import affinity
 from shapely.geometry import LineString, MultiLineString, Polygon
 from shapely.geometry.base import BaseGeometry
@@ -48,7 +48,9 @@ def heart(width: float = 75.0) -> Polygon:
     ]
     pts = np.vstack([cubic_bezier(*s)[:-1] for s in segments])
     pts[:, 1] *= -1  # SVG Y down -> machine Y up
-    return fit(Polygon(pts), width=width)
+    heart = fit(Polygon(pts), width=width)
+    assert isinstance(heart, Polygon)  # moved and scaled, still one polygon
+    return heart
 
 
 SMALL_PARTS = 31.7  # mm, diameter of the small-parts cylinder (EN 71-1, 16 CFR 1501): what fits it is a choking hazard
@@ -61,7 +63,7 @@ def min_width(geom: BaseGeometry) -> float:
     position: seen along any direction, it still shows that width across.
     """
     hull = geom.convex_hull
-    if hull.geom_type != "Polygon":
+    if not isinstance(hull, Polygon):
         return 0.0
     pts = np.array(hull.exterior.coords)[:-1]
     best = np.inf
@@ -90,7 +92,7 @@ def text(s: str, height: float, font: str | None = None, step: float = 0.1) -> B
     prop = FontProperties(fname=font) if font else FontProperties(family="DejaVu Sans", weight="bold")
     cap = TextPath((0, 0), "H", size=1, prop=prop).get_extents().height
     path = TextPath((0, 0), s, size=height / cap, prop=prop)
-    geom = Polygon()
+    geom: BaseGeometry = Polygon()
     for ring in _flatten(path, step):
         if len(ring) > 2:
             geom = geom.symmetric_difference(Polygon(ring).buffer(0))  # even-odd fill
@@ -101,7 +103,8 @@ def text(s: str, height: float, font: str | None = None, step: float = 0.1) -> B
 
 def _flatten(path: MplPath, step: float) -> list[np.ndarray]:
     """Closed rings of a matplotlib path, Bezier curves sampled every ~`step` mm."""
-    rings, cur = [], []
+    rings: list[np.ndarray] = []
+    cur: list[np.ndarray] = []
     for verts, code in path.iter_segments(curves=True, simplify=False):
         pts = np.asarray(verts, dtype=float).reshape(-1, 2)
         if code == MplPath.MOVETO:
@@ -144,7 +147,9 @@ def _jhf(path: str) -> dict[int, tuple[int, int, list[list[tuple[int, int]]]]]:
     """A .jhf font: char code -> (left, right, strokes); glyphs are in ASCII order from the space.
     Coordinates are letters, value = letter - 'R' (Y down, baseline at 9); " R" lifts the pen."""
     records, cur, want = [], "", 0
-    for raw in open(path, encoding="ascii").read().splitlines():
+    with open(path, encoding="ascii") as fh:
+        raws = fh.read().splitlines()
+    for raw in raws:
         if not cur:
             cur, want = raw, 8 + 2 * int(raw[5:8])
         else:
@@ -155,10 +160,11 @@ def _jhf(path: str) -> dict[int, tuple[int, int, list[list[tuple[int, int]]]]]:
     out = {}
     for code, rec in enumerate(records, start=32):
         left, right = ord(rec[8]) - 82, ord(rec[9]) - 82
-        strokes, st = [], []
+        strokes: list[list[tuple[int, int]]] = []
+        st: list[tuple[int, int]] = []
         for i in range(10, len(rec), 2):
             if rec[i:i + 2] == " R":
-                strokes, st = strokes + [st] if len(st) > 1 else strokes, []
+                strokes, st = [*strokes, st] if len(st) > 1 else strokes, []
             else:
                 st.append((ord(rec[i]) - 82, ord(rec[i + 1]) - 82 - 9))
         if len(st) > 1:

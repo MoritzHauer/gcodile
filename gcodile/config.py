@@ -16,6 +16,7 @@ import tomllib
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 MACHINES_DIR = ROOT / "machines"
@@ -99,6 +100,18 @@ class Machine:
     mill: MillSpec | None = None
     laser: LaserSpec | None = None
 
+    def as_mill(self) -> MillSpec:
+        """The mill settings; a clear error on a machine of another kind."""
+        if self.mill is None:
+            raise ValueError(f"{self.id} is a {self.kind}, not a mill")
+        return self.mill
+
+    def as_laser(self) -> LaserSpec:
+        """The laser settings; a clear error on a machine of another kind."""
+        if self.laser is None:
+            raise ValueError(f"{self.id} is a {self.kind}, not a laser")
+        return self.laser
+
 
 @dataclass(frozen=True)
 class Stock:
@@ -170,7 +183,8 @@ def load_machine(name: str) -> Machine:
     data = machine_data(name)
     mill, laser = data.pop("mill", None), data.pop("laser", None)
     if mill:
-        mill = MillSpec(**{k: tuple(v) if isinstance(v, list) else v for k, v in mill.items()})
+        spec: dict[str, Any] = {k: tuple(v) if isinstance(v, list) else v for k, v in mill.items()}
+        mill = MillSpec(**spec)
     if laser:
         laser = LaserSpec(**laser)
     if (data["kind"] == "mill") != (mill is not None):
@@ -187,7 +201,7 @@ def load_materials(library: str = "materials") -> dict[str, Material]:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     return {mid: Material(id=mid, title=m["title"], preset=m["preset"],
                           thicknesses=tuple(float(t) for t in m.get("thicknesses", ())),
-                          sheet=tuple(float(v) for v in m["sheet"]), verify=m.get("verify", ""),
+                          sheet=(float(m["sheet"][0]), float(m["sheet"][1])), verify=m.get("verify", ""),
                           color=m.get("color", ""))
             for mid, m in data.items()}
 

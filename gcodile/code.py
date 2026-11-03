@@ -125,6 +125,8 @@ def run_job(cp: CodeProject) -> Loaded:
             session.problems.append(f"object '{name}': the redrawn file cannot be read ({e}): the generated one is used")
     path = cp.folder / JOB
     spec = importlib.util.spec_from_file_location("gcodile_project_" + re.sub(r"\W", "_", cp.name), path)
+    if spec is None or spec.loader is None:
+        raise WorkflowError(f"{path} cannot be loaded as Python")
     mod = importlib.util.module_from_spec(spec)
     project, error, machining = None, None, []
     with collecting(session):
@@ -318,7 +320,7 @@ def object_svg(loaded: Loaded, name: str, geom: BaseGeometry | None = None) -> s
     grey = the picture's layers and other objects (a locked layer, ignored when it is loaded back), blue dashed =
     the generated shape when the object is redrawn."""
     obj = _object(loaded, name)
-    ref = []
+    ref: list[tuple] = []
     p = loaded.project
     if isinstance(p, Stack):
         ref += [(l.shape, f"layer {l.name}", False, None) for plane in p.planes
@@ -421,7 +423,8 @@ def check(loaded: Loaded) -> tuple[list, list[Finding]]:
     errors, refused values, the stack's mechanism checks, and how the redrawn objects fit."""
     found = [Finding("ERROR", f"job.py failed: {loaded.error}")] if loaded.error else []
     found += [Finding("WARNING", t) for t in loaded.session.problems]
-    p, planes = loaded.project, []
+    p = loaded.project
+    planes: list = []
     if isinstance(p, Stack):
         try:
             planes, derived = p.resolve()
@@ -436,7 +439,7 @@ def check(loaded: Loaded) -> tuple[list, list[Finding]]:
         size = (f"{g.area:.0f} mm² (generated {gen.area:.0f})" if obj.kind == "area"
                 else f"{g.length:.0f} mm long (generated {gen.length:.0f})")
         found.append(Finding("INFO", f"{obj.name} is redrawn: {size}, up to {dist:.1f} mm from the generated shape"))
-        if obj.kind == "area" and planes:
+        if obj.kind == "area" and planes and isinstance(p, Stack):
             found += _tight_corners(p, planes, obj)
     return planes, found
 
@@ -444,7 +447,7 @@ def check(loaded: Loaded) -> tuple[list, list[Finding]]:
 def _tight_corners(stack: Stack, planes, obj) -> list[Finding]:
     """Inside corners near a redrawn object that the cutter cannot reach: material it leaves, as a closing
     by the cutter radius (through cuts) or an opening (pockets)."""
-    tools = {**load_tools(stack.machine.mill.tools), **stack.tools}
+    tools = {**load_tools(stack.machine.as_mill().tools), **stack.tools}
     near = obj.override.boundary.buffer(tools[stack.cut_tool].radius + 0.5)
     bits, where = [], set()
     for plane in planes:
@@ -483,11 +486,12 @@ def build(cp: CodeProject) -> dict:
     pb = build_project(project, out)
     rel = lambda f: _rel(cp, f)
     rows = []
-    if pb.stack:
+    if pb.stack and isinstance(project, Stack):
         rows = stack_rows(rel, project, pb.stack)
         previews = {"stack": rel(pb.stack.preview), "picture": rel(pb.stack.picture)}
         sheet, depth = out / "STACK.md", pb.stack.depth
     else:
+        assert isinstance(project, Job) and pb.own is not None
         rows.append(_mill_row(rel, 0, project.name, project.name, pb.own, project.machine.id))
         previews, sheet, depth = {}, out / "SETUP.md", project.stock.thickness
     machine = mill_summary(rel, pb.plan.machine, pb.plan, out, pb.viewer)
@@ -506,7 +510,7 @@ def build(cp: CodeProject) -> dict:
 
 def stack_rows(rel, stack: Stack, sb) -> list[dict]:
     """The report's rows for a built stack: one per layer, milled or lasered, in folder order."""
-    units = [(b.job.name, layer, b, None) for layer, b, _ in sb.layers]
+    units: list[tuple] = [(b.job.name, layer, b, None) for layer, b, _ in sb.layers]
     units += [(lb.job.name, layer, None, lb) for layer, lb, _ in sb.lasered]
     rows = []
     for k, (label, layer, b, lb) in enumerate(sorted(units, key=lambda u: u[0])):
@@ -619,6 +623,7 @@ def view(cp: CodeProject) -> dict:
                        "features": [], "paint": [], "track": None})
     zpath = cp.out / f"{cp.name}-files.zip"
     report = last_report(cp)
+    zipped = report and zpath.exists() and zpath.stat().st_mtime >= (cp.out / "report.json").stat().st_mtime
     return _jsonable({
         "kind": "code", "type": kind, "name": getattr(p, "name", cp.name), "error": loaded.error,
         "machine": {"id": p.machine.id, "title": p.machine.title} if p is not None else None,
@@ -627,8 +632,7 @@ def view(cp: CodeProject) -> dict:
         "frame": list(frame(loaded)), "params": params, "objects": objects, "layers": layers,
         "positions": [t if isinstance(t, (int, float)) else dict(t) for t in getattr(p, "positions", ())],
         "notes": list(getattr(p, "notes", [])), "findings": found, "report": report,
-        "zip": _rel(cp, zpath) if report and zpath.exists() and zpath.stat().st_mtime >= (cp.out / "report.json").stat().st_mtime
-        else None})
+        "zip": _rel(cp, zpath) if zipped else None})
 
 
 def layer_views(p: Stack, planes) -> list[dict]:
@@ -667,8 +671,8 @@ def _features(l) -> list[dict]:
                               "at": [round(float(v), 2) for v in at], "d": path_d(shape)})
     for pk in (h for h in l.holes if h.setting):
         at = pk.label_at or (lambda c: (c.x, c.y))(pk.shape.representative_point())
-        found.append({"id": f"{l.name}/{pk.label}", "label": pk.label, "setting": pk.setting, "face": "front", "through": True,
-                      "depth": pk.depth, "floor": 0, "size": _size(pk.shape),
+        found.append({"id": f"{l.name}/{pk.label}", "label": pk.label, "setting": pk.setting, "face": "front",
+                      "through": True, "depth": pk.depth, "floor": 0, "size": _size(pk.shape),
                       "at": [round(float(v), 2) for v in at], "d": path_d(pk.shape)})
     return found
 

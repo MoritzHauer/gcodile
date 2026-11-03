@@ -80,7 +80,7 @@ class SvgFile:
         """Filled engrave areas as polygons (even-odd within each element)."""
         out = []
         for subs, _ in self.fills:
-            g = Polygon()
+            g: BaseGeometry = Polygon()
             for s in subs:
                 if len(s.points) >= 3:
                     g = g.symmetric_difference(Polygon(s.points).buffer(0))
@@ -89,7 +89,7 @@ class SvgFile:
 
     def parts(self) -> BaseGeometry:
         """The material that stays: closed cut paths, even-odd (outlines with their holes)."""
-        g = Polygon()
+        g: BaseGeometry = Polygon()
         for s in self.cuts:
             if s.closed and len(s.points) >= 3:
                 g = g.symmetric_difference(Polygon(s.points).buffer(0))
@@ -265,8 +265,8 @@ def _subpaths(el, tag: str, m: np.ndarray, f: SvgFile, mm_per_unit: float) -> li
         rx = g("r") if tag == "circle" else g("rx")
         ry = g("r") if tag == "circle" else g("ry")
         n = max(16, int(2 * math.pi * max(rx, ry) / step))
-        t = np.linspace(0, 2 * math.pi, n, endpoint=False)
-        raw = [(list(zip(cx + rx * np.cos(t), cy + ry * np.sin(t))), True)] if rx > 0 and ry > 0 else []
+        angles = np.linspace(0, 2 * math.pi, n, endpoint=False)
+        raw = [(list(zip(cx + rx * np.cos(angles), cy + ry * np.sin(angles))), True)] if rx > 0 and ry > 0 else []
     elif tag == "line":
         raw = [([(g("x1"), g("y1")), (g("x2"), g("y2"))], False)]
     else:

@@ -96,7 +96,7 @@ def parse(text: str) -> Program:
             prog.problems.append(f"line {no}: move without G0/G1")
             continue
         if motion in (0, 1):
-            prog.segments.append(Segment(tuple(pos), tuple(target), motion == 0, feed, no))
+            prog.segments.append(Segment((pos[0], pos[1], pos[2]), (target[0], target[1], target[2]), motion == 0, feed, no))
         else:
             for a, b in _arc(pos, target, ij.get("I", 0.0), ij.get("J", 0.0), motion == 2):
                 prog.segments.append(Segment(a, b, False, feed, no))

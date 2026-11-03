@@ -33,7 +33,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from itertools import combinations
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import matplotlib
 
@@ -240,7 +240,7 @@ class Alignment:
 @dataclass
 class Stack:
     name: str
-    machine: Machine | str
+    machine: Machine                    # a Machine, or its id in machines/ (loaded on creation)
     planes: list                        # Layer or tuple of Layers, back to front
     material: str = "wood"              # tools/materials.toml id (or a tool preset key) for every layer
     cut_tool: str = "flat-4mm-2f"       # outlines, windows and holes
@@ -278,7 +278,7 @@ class Stack:
             raise ValueError(f"layer names must be unique: {names}")
         where = {l.name: i for i, p in enumerate(planes) for l in p}
         shapes = {l.name: l.shape for p in planes for l in p}
-        extra = {l.name: ([], []) for p in planes for l in p}  # derived (front, back) pockets
+        extra: dict[str, tuple[list[Pocket], list[Pocket]]] = {l.name: ([], []) for p in planes for l in p}  # front, back
         tracks = []
         found: list[Finding] = []
         outline = unary_union([Polygon(q.exterior) for p in planes for l in p if not l.motion
@@ -350,7 +350,7 @@ class Stack:
 
     def _pin_track(self, m: Layer, i: int, planes, where, shapes, extra) -> list[Finding]:
         """Pin holes, the track in the seat, and how well the pins ride it."""
-        mo, found = m.motion, []
+        mo, found = _motion(m, PinTrack), []
         if mo.seat not in where or abs(where[mo.seat] - i) != 1:
             raise ValueError(f"{m.name}: track seat '{mo.seat}' must be a layer in the plane just behind or in front")
         seat = next(l for l in planes[where[mo.seat]] if l.name == mo.seat)
@@ -416,7 +416,7 @@ class Stack:
 
     def _track_hidden(self, m: Layer, i: int, planes, where, shapes) -> list[Finding]:
         """A track in front of a moving layer's face shows unless the planes in front cover it."""
-        mo = m.motion
+        mo = _motion(m, PinTrack)
         j = where[mo.seat]
         if j > i and mo.depth is not None:
             return []  # a groove in the back face of the plane in front: its own sheet hides it
@@ -437,7 +437,7 @@ class Stack:
                 found.append(Finding("WARNING", f"piece {pc.name} is only {widths[pc.name]:.1f} mm across at its "
                                                 f"narrowest: it fits the {SMALL_PARTS:g} mm small-parts cylinder "
                                                 f"(a choking hazard for small children)"))
-        narrow = min(widths, key=widths.get)
+        narrow = min(widths, key=widths.__getitem__)
         found.append(Finding("INFO", f"{len(self.pieces)} loose pieces, the narrowest {widths[narrow]:.1f} mm across "
                                      f"({narrow}); pieces wider than {SMALL_PARTS:g} mm everywhere do not fit the "
                                      f"small-parts cylinder in any position"))
@@ -496,9 +496,9 @@ class Stack:
         flip = bool(layer.back_pockets)
         stock, m = self.placement(layer)
         move = lambda g: affinity.affine_transform(g, m)
-        tools = {**load_tools(self.machine.mill.tools), **self.tools}
+        tools = {**load_tools(self.machine.as_mill().tools), **self.tools}
         r = tools[self.cut_tool].radius
-        cut = dict(tool=self.cut_tool, depth=layer.thickness + self.overcut,
+        cut: dict[str, Any] = dict(tool=self.cut_tool, depth=layer.thickness + self.overcut,
                    stepdown=self.stepdown, feed=self.feed, plunge=self.plunge, rpm=self.rpm)
         ops: list = [replace(p, shape=move(p.shape.intersection(layer.shape)), label=f"{layer.name}: {p.label}")
                      for p in (layer.back_pockets if flip else layer.pockets)]
@@ -523,11 +523,10 @@ class Stack:
                 "Mill it FRONT FACE UP: the face that is seen in the finished picture.")
         notes = notes or [f"Layer {number} of the stack '{self.name}': see ../STACK.md for the whole picture."]
         if layer.holes:
-            notes = notes + ["Through cuts that are pockets set deep enough to go through: "
+            notes = [*notes, "Through cuts that are pockets set deep enough to go through: "
                              + ", ".join(p.label for p in layer.holes) + "."]
-        notes = notes + [face,
-                         f"Through cuts go {self.overcut:g} mm into the spoilboard. If the sheet is thicker "
-                         f"than {layer.thickness + self.overcut:g} mm, change its thickness in job.py and rebuild."]
+        notes = [*notes, face, f"Through cuts go {self.overcut:g} mm into the spoilboard. If the sheet is thicker "
+                               f"than {layer.thickness + self.overcut:g} mm, change its thickness in job.py and rebuild."]
         job = Job(name=name or f"{number:02d}-{layer.name}", machine=self.machine, stock=stock,
                   operations=ops, notes=notes, tools=tools)
         return job, (m[4], m[5])
@@ -588,7 +587,10 @@ def build_stack_layers(stack: Stack, out_dir: Path, resolved=None) -> StackBuild
     """`resolved`: what stack.resolve() returned, if the caller has it already."""
     out_dir.mkdir(parents=True, exist_ok=True)
     planes, derived = resolved or stack.resolve()
-    layers, lasered, rows, number = [], [], [], 0
+    layers: list = []
+    lasered: list = []
+    rows: list = []
+    number = 0
     milled = []  # (row index, layer, job, z, plane thickness): built together below
     z = 0.0
     for plane in planes:
@@ -599,7 +601,8 @@ def build_stack_layers(stack: Stack, out_dir: Path, resolved=None) -> StackBuild
                 from .laser.build import build_layer
                 lb = build_layer(layer, stack.machine_of(layer), out_dir / f"{number:02d}-{layer.name}",
                                  material=layer.material or stack.material,
-                                 notes=[f"Layer {number} of the stack '{stack.name}': see ../STACK.md for the whole picture."])
+                                 notes=[f"Layer {number} of the stack '{stack.name}': see ../STACK.md for the whole "
+                                        f"picture."])
                 lasered.append((layer, lb, z))
                 rows.append((number, layer, lb.job, laser_files(lb), z, t))
                 continue
@@ -792,8 +795,8 @@ def _draw_exploded(ax, planes, yaw: float = 35.0, pitch: float = 18.0) -> None:
                 a, b = ((depth[seat] + _plane_thickness(planes[seat]), depth[i] + l.thickness) if seat < i
                         else (depth[i], depth[seat]))
                 centers = [mo.center] if isinstance(mo, Rotary) else mo.pins_at(0.0)
-                for c in centers:
-                    ends = np.vstack([project(np.array([c]), a), project(np.array([c]), b)])
+                for pin in centers:
+                    ends = np.vstack([project(np.array([pin]), a), project(np.array([pin]), b)])
                     ax.plot(*ends.T, color=AXLE, lw=3, solid_capstyle="round")
         x, y = project(np.array([[maxx, maxy]]), depth[i] + _plane_thickness(plane))[0]
         ax.annotate(" + ".join(f"{l.name} {l.thickness:g} mm" for l in plane), (x, y), (6, 6),
@@ -813,7 +816,7 @@ def render_pieces(title: str, pieces: list[Piece], path: Path, columns: int = 9)
         x0, y0, x1, y1 = pc.outline.bounds
         dx = (k % columns) * size + (size - (x1 - x0)) / 2 - x0
         dy = -(k // columns) * size * 1.15 + (size - (y1 - y0)) / 2 - y0
-        move = lambda g: affinity.translate(g, dx, dy)
+        move = lambda g, dx=dx, dy=dy: affinity.translate(g, dx, dy)
         top = pc.layers[-1]
         _fill(ax, move(affinity.translate(pc.outline, 1.2, -1.2)), "#000000", alpha=0.25, lw=0)
         _fill(ax, move(top.shape), top.color, ec="#00000088", lw=0.6)
@@ -851,8 +854,8 @@ def _fill(ax, geom, color, transform=None, alpha=1.0, ec="#00000055", lw=0.5) ->
 
 
 def _shade(color: str, f: float) -> str:
-    rgb = matplotlib.colors.to_rgb(color)
-    return matplotlib.colors.to_hex([v * f for v in rgb])
+    r, g, b = matplotlib.colors.to_rgb(color)
+    return matplotlib.colors.to_hex((r * f, g * f, b * f))
 
 
 def write_layer_svg(layer: Layer, stock: Stock, offset, path: Path) -> None:
@@ -908,6 +911,16 @@ def pose_matrix(motion, s: float) -> tuple[float, ...]:
     """The motion's pose at s as an affine matrix (a, b, c, d, e, f): (x, y) -> (ax + cy + e, bx + dy + f), as in SVG."""
     (x0, y0), (x1, y1), (x2, y2) = (p.coords[0] for p in motion.pose(MultiPoint([(0, 0), (1, 0), (0, 1)]), s).geoms)
     return x1 - x0, y1 - y0, x2 - x0, y2 - y0, x0, y0
+
+
+_M = TypeVar("_M", Rotary, Linear, PinTrack)
+
+
+def _motion(layer: Layer, kind: type[_M]) -> _M:
+    """The layer's motion as the kind the caller handles."""
+    if not isinstance(layer.motion, kind):
+        raise TypeError(f"{layer.name}: a {kind.__name__} expected, not {type(layer.motion).__name__}")
+    return layer.motion
 
 
 def _plane_thickness(plane) -> float:

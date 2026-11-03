@@ -6,7 +6,6 @@ New operation types (Pocket, Drill, VCarve, Relief, ...) only need a
 from __future__ import annotations
 
 import math
-
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -79,7 +78,7 @@ class Profile:
         levels = [self.depth * (i + 1) / n_passes for i in range(n_passes)]
         n = len(pts)
         idx = 0  # index of the point where the current pass starts
-        moves = [Move(*pts[0], job.machine.mill.safe_z), Move(*pts[0], RETRACT), Move(*pts[0], 0.0, plunge)]
+        moves = [Move.at(pts[0], job.machine.as_mill().safe_z), Move.at(pts[0], RETRACT), Move.at(pts[0], 0.0, plunge)]
         z_prev = 0.0
         for level in levels:
             z_pass = -float(level)
@@ -100,7 +99,7 @@ class Profile:
                 if (x, y, zz) != (last.x, last.y, last.z):
                     moves.append(Move(x, y, zz, plunge if zz < last.z - 1e-6 else feed))
             idx, z_prev = int(order[k - 1]), z_pass
-        moves.append(Move(moves[-1].x, moves[-1].y, job.machine.mill.safe_z))
+        moves.append(Move(moves[-1].x, moves[-1].y, job.machine.as_mill().safe_z))
         return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)
 
     def _ring(self, r: float) -> np.ndarray:
@@ -129,7 +128,7 @@ class Pocket:
     Other sharp inside corners stay uncut. Feed links lift `link_clearance` above the
     current floor; safe-height rapids still use the machine profile.
     """
-    shape: Polygon | MultiPolygon
+    shape: BaseGeometry          # Polygon or MultiPolygon
     tool: str
     depth: float                 # mm below stock top (positive)
     stepover: float = 0.4        # fraction of the tool diameter
@@ -163,7 +162,7 @@ class Pocket:
         stepdown = self.stepdown or preset.stepdown
         feed = self.feed or preset.feed
         plunge = self.plunge or preset.plunge
-        safe = job.machine.mill.safe_z
+        safe = job.machine.as_mill().safe_z
         if not 0 < self.stepover <= 0.5:
             raise ValueError(f"{self.label}: stepover {self.stepover} outside 0..0.5 of the tool diameter")
         if not 0 <= self.link_clearance <= safe:
@@ -192,7 +191,7 @@ class Pocket:
 
         n_passes = int(np.ceil(self.depth / stepdown - 1e-9))
         levels = [-self.depth * (i + 1) / n_passes for i in range(n_passes)]
-        moves = [Move(*regions[0].exterior.coords[0], safe)]
+        moves = [Move.at(regions[0].exterior.coords[0], safe)]
         here = np.array([moves[0].x, moves[0].y])
         todo = list(range(len(regions)))
         while todo:  # one region at a time, all depths, nearest region next
@@ -200,7 +199,7 @@ class Pocket:
             todo.remove(ri)
             reach = regions[ri].buffer(1e-3)
             inside = False  # tool in the material (False = above the stock)
-            for z_top, z in zip([0.0] + levels[:-1], levels):
+            for z_top, z in zip([0.0, *levels[:-1]], levels):
                 entered = False  # this depth level has been ramped into
                 for kk in sorted({k for k, _ in rings[ri]}, reverse=True):  # innermost first
                     group = [p for k, p in rings[ri] if k == kk]
@@ -210,28 +209,28 @@ class Pocket:
                         pts = np.roll(pts, -int(np.argmin(np.linalg.norm(pts - here, axis=1))), axis=0)
                         link = LineString([here, pts[0]]) if np.any(here != pts[0]) else Point(here)
                         if inside and not reach.covers(link):
-                            moves.append(Move(*here, safe))
+                            moves.append(Move.at(here, safe))
                             inside = False
                         if not inside:
-                            moves += [Move(*pts[0], safe), Move(*pts[0], RETRACT), Move(*pts[0], z_top, plunge)]
+                            moves += [Move.at(pts[0], safe), Move.at(pts[0], RETRACT), Move.at(pts[0], z_top, plunge)]
                             inside, entered = True, False
                         else:
                             floor = moves[-1].z
                             if self.link_clearance and np.linalg.norm(pts[0] - here) > 1e-6:
                                 # A feed link may cross uncleared material, so do not turn it into
                                 # a rapid. The surrounding laps finish the small lifted strip.
-                                moves += [Move(*here, floor + self.link_clearance, plunge),
-                                          Move(*pts[0], floor + self.link_clearance, feed),
-                                          Move(*pts[0], floor, plunge)]
+                                moves += [Move.at(here, floor + self.link_clearance, plunge),
+                                          Move.at(pts[0], floor + self.link_clearance, feed),
+                                          Move.at(pts[0], floor, plunge)]
                             else:
-                                moves.append(Move(*pts[0], floor, feed))
+                                moves.append(Move.at(pts[0], floor, feed))
                         if entered:
                             moves += _lap(pts, z, z, 0.0, feed, plunge)
                         else:
                             moves += _lap(pts, moves[-1].z, z, self.ramp_length, feed, plunge)
                             entered = True
                         here = np.array([moves[-1].x, moves[-1].y])
-            moves.append(Move(*here, safe))
+            moves.append(Move.at(here, safe))
         return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)
 
 
@@ -317,14 +316,14 @@ class Trace:
         stepdown = self.stepdown or preset.stepdown
         feed = self.feed or preset.feed
         plunge = self.plunge or preset.plunge
-        safe = job.machine.mill.safe_z
+        safe = job.machine.as_mill().safe_z
         todo = [_densify_open(np.array(getattr(ln, "coords", ln), dtype=float), 0.5) for ln in self.lines]
         todo = [p for p in todo if len(p) >= 2]
         if not todo:
             raise ValueError(f"{self.label}: no line to follow")
         n_passes = int(np.ceil(self.depth / stepdown - 1e-9))
         levels = [-self.depth * (i + 1) / n_passes for i in range(n_passes)]
-        moves = [Move(*todo[0][0], safe)]
+        moves = [Move.at(todo[0][0], safe)]
         here = todo[0][0]
         while todo:
             # the nearest line, entered at its nearer end
@@ -334,14 +333,14 @@ class Trace:
             if np.linalg.norm(pts[-1] - here) < np.linalg.norm(pts[0] - here):
                 pts = pts[::-1]
             closed = np.allclose(pts[0], pts[-1])
-            moves += [Move(*pts[0], safe), Move(*pts[0], RETRACT), Move(*pts[0], 0.0, plunge)]
+            moves += [Move.at(pts[0], safe), Move.at(pts[0], RETRACT), Move.at(pts[0], 0.0, plunge)]
             for z in levels:
-                moves.append(Move(*pts[0], z, plunge))
+                moves.append(Move.at(pts[0], z, plunge))
                 moves += [Move(float(x), float(y), z, feed) for x, y in pts[1:]]
                 if not closed:
                     pts = pts[::-1]
             here = np.array([moves[-1].x, moves[-1].y])
-            moves.append(Move(*here, safe))
+            moves.append(Move.at(here, safe))
         return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)
 
 

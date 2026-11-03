@@ -84,7 +84,7 @@ Every step shows what the tools suggest; you decide, change it, run it again and
 6. **Machine files.** Sheet loads in order with their files and setup sheets, `PROJECT.md`, and a zip of everything.
 
 The project is a folder (`projects/<name>/`, or `private/<name>/` for personal ones) with a readable `project.json`
-that holds every decision and a history of them. The app is a thin layer over `gcodile/workflow.py`: the same steps run
+that holds every decision and a history of them. The app is a thin layer over `gcodile/workflow/`: the same steps run
 from the shell (`gcodile workflow new|trace|suggest|layer|assign|settings|simulate|export|show ...`) and from Python,
 so an AI assistant can plan and continue the same project (skill `image-workflow`), and `gcodile build` builds it like
 any other project. Example: [projects/waves](projects/waves/project.json), sun and two layers of waves; the waves share
@@ -129,7 +129,7 @@ ESTIMATE marks, and the LightBurn layer of each laser colour. Changes are a giti
 
 | Path | Contents |
 |---|---|
-| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow.py`), code projects' settings and redrawn objects (`params.py`, `code.py`), plates (`plate.py`), local machine settings (`settings.py`) and the web app for all of them (`app.py`, `app.html`) |
+| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow/`: state, geometry, suggestions, checks, steps, build, views), code projects' settings and redrawn objects (`params.py`, `code.py`), plates (`plate.py`), local machine settings (`settings.py`) and the web app for all of them (`app.py`, `app.html`) |
 | `gcodile/laser/` | Laser: hand-off SVG for LightBurn and its reader, checker, burn simulation, laser jobs and nesting |
 | `machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
 | `tools/` | `mill.toml`: cutters (feeds, speeds, which ones the owner has); `materials.toml`: sheet materials and thicknesses in stock, board size; `motifs/`: the shared motif library; `icons/` and `fonts/`: bundled icon sets and fonts with their licences (`fetch_bundled.py`) |

@@ -10,7 +10,6 @@ from gcodile import Job, Layer, Stack, Stock, gcode, sim
 from gcodile.ops import Pocket, Profile, Tabs
 from gcodile.post import to_gcode
 
-
 TOOL = "flat-4mm-2f"
 
 

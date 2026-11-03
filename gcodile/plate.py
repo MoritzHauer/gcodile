@@ -36,6 +36,7 @@ import zipfile
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 from shapely import affinity
@@ -50,7 +51,8 @@ from .job import Job, build_job
 from .laser.build import render_burn
 from .laser.burn import BurnSettings
 from .laser.check import Limits, check_svg
-from .laser.layers import PALETTE, TOOL_LAYERS, lines as line_parts, write_layers
+from .laser.layers import PALETTE, TOOL_LAYERS, write_layers
+from .laser.layers import lines as line_parts
 from .laser.svg import read_svg
 from .ops import Pocket, Profile, Tabs, Trace
 from .raster import polygons
@@ -85,7 +87,7 @@ MARK_ARM = 3.0                      # mm, half a crosshair arm: the marks' drawi
 MARK_RING = 2.0                     # mm, radius of the ring round a burnt mark (ESTIMATE)
 MARK_DEPTH = 0.6                    # mm, how deep the mill's mark dimples go (ESTIMATE: visible, gone with the waste)
 MARK_APART = 50.0                   # mm: marks closer than this align the rotation poorly
-DEFAULT_COLOURS = [
+DEFAULT_COLOURS: list[dict[str, Any]] = [
     {"id": "C01", "rgb": "#e53935", "name": "outline", "op": "mill-cut", "depth": None},
     {"id": "C02", "rgb": "#00897b", "name": "deep", "op": "mill-pocket", "depth": 4.0},
     {"id": "C03", "rgb": "#43a047", "name": "letters", "op": "mill-pocket", "depth": 2.0},
@@ -272,7 +274,7 @@ def create(folder: Path | str, name: str | None = None, machine: str | None = No
             folder.resolve().parent.mkdir(parents=True, exist_ok=True)
             guard.write_text("*\n", encoding="utf-8")
     p = Plate(folder, name or folder.name)
-    changes = {k: v for k, v in dict(machine=machine, width=width, length=length, material=material,
+    changes: dict[str, Any] = {k: v for k, v in dict(machine=machine, width=width, length=length, material=material,
                                      thickness=thickness).items() if v is not None}
     if "material" in changes and "thickness" not in changes:
         m = load_materials().get(changes["material"])
@@ -328,7 +330,7 @@ def _set_plate(p: Plate, changes: dict) -> list[str]:
                 raise WorkflowError(f"unknown material {v!r} (tools/materials.toml: {', '.join(load_materials())})")
             p.stock.material = v
         elif k == "cut_tool":
-            if v not in load_tools(load_machine(p.machine).mill.tools):
+            if v not in load_tools(load_machine(p.machine).as_mill().tools):
                 raise WorkflowError(f"unknown tool {v!r}")
             p.mill.cut_tool = v
         elif k in ("stepdown", "feed", "plunge", "rpm"):
@@ -388,7 +390,7 @@ def set_colour(p: Plate, id: str, by: str = "python", **changes) -> dict:
         elif k == "name":
             c.name = str(v)
         elif k == "tool":
-            if v and v not in load_tools(load_machine(p.machine).mill.tools):
+            if v and v not in load_tools(load_machine(p.machine).as_mill().tools):
                 raise WorkflowError(f"unknown tool {v!r}")
             c.tool = v or ""
         elif k == "output":
@@ -442,7 +444,7 @@ def laser_machine(p: Plate):
     """The laser the plate's laser colours go to: the one set, or the first that takes LightBurn files (None: none)."""
     if p.laser.machine:
         return load_machine(p.laser.machine)
-    return next((load_machine(m) for m in laser_ids() if load_machine(m).laser.handoff == "lightburn"), None)
+    return next((load_machine(m) for m in laser_ids() if load_machine(m).as_laser().handoff == "lightburn"), None)
 
 
 def _colours_of(o: PlateObject) -> set[str]:
@@ -597,7 +599,7 @@ def _svg_parts(o: PlateObject, folder: Path | None) -> dict[str, BaseGeometry] |
         if o.source.startswith("file:"):
             rel = o.source[5:]
             path = (folder / rel).resolve() if folder else None
-            if not rel.startswith(f"{OBJECTS}/") or path is None or folder.resolve() not in path.parents \
+            if not rel.startswith(f"{OBJECTS}/") or path is None or cast(Path, folder).resolve() not in path.parents \
                     or not path.is_file():
                 raise WorkflowError(f"object {o.id}: {rel} is missing")
             return motifs.file_parts(path)
@@ -622,7 +624,7 @@ def object_parts(p: Plate, o: PlateObject) -> dict[str, BaseGeometry]:
             local = {o.colour: motifs.text(o.source[5:], o.size, o.font)}
         else:
             local = {}
-            for rgb, g in _svg_parts(o, p.folder).items():
+            for rgb, g in cast(dict[str, BaseGeometry], _svg_parts(o, p.folder)).items():  # not None for SVG objects
                 cid = o.parts.get(rgb, o.colour)
                 local[cid] = local[cid].union(g) if cid in local else g
     except (motifs.MotifError, ValueError) as e:
@@ -734,7 +736,7 @@ def resolve(p: Plate) -> Resolved:
     for c in live.values():
         if OPS[c.op][0] == "laser" and (c.id in shapes or c.id in lines):
             g = unary_union([shapes.get(c.id, Polygon()), *lines.get(c.id, [])]).intersection(part)
-            lasers.append((c, unary_union(polygons(g) + line_parts(g))))
+            lasers.append((c, unary_union([*polygons(g), *line_parts(g)])))
     res = Resolved(stock, shapes, geoms, part, bool(cuts), pockets, grooves, holes, errors, pieces, traces, lasers)
     res.marks, res.mark_findings = _marks(p, res)
     return res
@@ -823,11 +825,12 @@ def check(p: Plate, res: Resolved | None = None) -> tuple[list[Finding], list[di
         from .plate_layers import check as layered
         return layered(p)
     res = res or resolve(p)
-    found, fixes = list(res.errors), []
+    found = list(res.errors)
+    fixes: list[dict] = []
     machine = load_machine(p.machine)
     if machine.kind != "mill":
-        return found + [Finding("ERROR", f"{machine.title} is a {machine.kind}: a plate is milled")], fixes
-    tools = load_tools(machine.mill.tools)
+        return [*found, Finding("ERROR", f"{machine.title} is a {machine.kind}: a plate is milled")], fixes
+    tools = load_tools(machine.as_mill().tools)
     mat = load_materials().get(p.stock.material)
     if mat is None:
         found.append(Finding("WARNING", f"material {p.stock.material} is not in tools/materials.toml"))
@@ -843,15 +846,15 @@ def check(p: Plate, res: Resolved | None = None) -> tuple[list[Finding], list[di
     elif abs(p.stock.measured - p.stock.thickness) > 0.5:
         found.append(Finding("WARNING", f"measured {p.stock.measured:g} mm, nominal {p.stock.thickness:g} mm: "
                                         f"is it the right board?"))
-    cx, cy, cz = (list(machine.mill.clamp_area) + [0, 0, 0])[:3]
+    cx, cy, cz = [*machine.as_mill().clamp_area, 0, 0, 0][:3]
     if p.stock.width > cx or p.stock.length > cy:
         found.append(Finding("ERROR", f"the stock {p.stock.width:g} x {p.stock.length:g} mm does not fit the "
                                       f"clamp area {cx:g} x {cy:g} mm of {machine.title}"))
     if cz and p.thickness > cz:
         found.append(Finding("ERROR", f"the stock is {p.thickness:g} mm thick, {machine.title} takes {cz:g} mm"))
-    if p.mill.overcut > machine.mill.max_spoilboard_cut:
+    if p.mill.overcut > machine.as_mill().max_spoilboard_cut:
         found.append(Finding("ERROR", f"overcut {p.mill.overcut:g} mm is deeper than the spoilboard allows "
-                                      f"({machine.mill.max_spoilboard_cut:g} mm)"))
+                                      f"({machine.as_mill().max_spoilboard_cut:g} mm)"))
     used_tools = set()
     in_use = {cid for o in p.objects for cid in _colours_of(o)}
     for c in p.colours:
@@ -915,7 +918,8 @@ def check(p: Plate, res: Resolved | None = None) -> tuple[list[Finding], list[di
                               "op": "set_object", "args": {"id": o.id, "colour": fill.id}})
             if o.source.startswith("text:") and all(colours[cid].op in LINE_OPS for cid in made):
                 fixes.append({"object": o.id, "text": f"Single-stroke letters for {o.id} (a groove as wide as the "
-                                                      f"cutter)", "op": "set_object", "args": {"id": o.id, "font": "stroke"}})
+                                                      f"cutter)", "op": "set_object",
+                              "args": {"id": o.id, "font": "stroke"}})
     for c, g in res.pockets + res.holes:
         tid = _tool_of(p, c)
         if tid in tools and not g.is_empty and g.buffer(-tools[tid].radius).is_empty:
@@ -953,8 +957,9 @@ def _laser_checks(p: Plate, res: Resolved, in_use: set[str]) -> list[Finding]:
             found.append(Finding("ERROR", f"colour {cs[0].id}: layer {layer} cannot be burnt (tool layer or the marks' "
                                           f"layer {MARK_LAYER})"))
         if len({MODE[c.op] for c in cs}) > 1:
-            found.append(Finding("ERROR", f"LightBurn layer {layer} gets {' and '.join(f'{c.id} ({MODE[c.op]})' for c in cs)}"
-                                          f": one layer does one thing. Give them separate layers"))
+            both = " and ".join(f"{c.id} ({MODE[c.op]})" for c in cs)
+            found.append(Finding("ERROR", f"LightBurn layer {layer} gets {both}: one layer does one thing. "
+                                          f"Give them separate layers"))
     cut_layers = sorted({layer_of(c) for c in used if c.op == "laser-cut"})
     if len(cut_layers) > 1:
         found.append(Finding("ERROR", f"laser cuts on layers {', '.join(cut_layers)}: put every laser cut on one layer"))
@@ -994,8 +999,8 @@ def job(p: Plate, res: Resolved | None = None) -> Job:
     """The plate as a mill job on its stock: per tool pockets shallow to deep, top levels, grooves, holes, outline."""
     res = res or resolve(p)
     machine = load_machine(p.machine)
-    tools = load_tools(machine.mill.tools)
-    feeds = dict(stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm)
+    tools = load_tools(machine.as_mill().tools)
+    feeds: dict[str, Any] = dict(stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm)
     ops = []  # (tool rank, operation rank, depth, op)
 
     def add(c: Colour, kind: str, op, depth: float):
@@ -1024,16 +1029,16 @@ def job(p: Plate, res: Resolved | None = None) -> Job:
         lines = [ln for ln in getattr(g, "geoms", [g]) if is_lines(ln) and ln.length > 0]
         if tid in tools and c.depth is not None and lines:
             add(c, "mill-groove", Trace(lines, tid, c.depth, label=f"{c.name or c.id}: strokes", **feeds), c.depth)
-    through = dict(depth=p.through, **feeds)
-    holes = [(c, q) for c, g in res.holes for q in polygons(g)]
+    through: dict[str, Any] = dict(depth=p.through, **feeds)
+    holes: list[tuple[Colour | None, Polygon]] = [(c, q) for c, g in res.holes for q in polygons(g)]
     cut_holes = [(None, Polygon(ring)) for q in polygons(res.part) for ring in q.interiors] if res.cut else []
-    seen = []
-    for c, q in holes + cut_holes:
+    seen: list = []
+    for owner, q in holes + cut_holes:
         hole = Polygon(q.exterior)
         if any(hole.equals_exact(s, 0.01) for s in seen):
             continue
         seen.append(hole)
-        tid = _tool_of(p, c) if c else p.mill.cut_tool
+        tid = _tool_of(p, owner) if owner else p.mill.cut_tool
         r = tools[tid].radius if tid in tools else 0
         if tid not in tools or hole.buffer(-r).is_empty:
             continue
@@ -1127,7 +1132,7 @@ def build(p: Plate) -> dict:
         machines.reverse()
     if text:
         text = text.rstrip("\n") + "\n\n" + "\n".join(_steps_md(p, res)) + "".join(
-            f"\n{line}\n" for line in ["## Credits"] + credits(p) if credits(p))
+            f"\n{line}\n" for line in ["## Credits", *credits(p)] if credits(p))
         sheet.write_text(text, encoding="utf-8")
     if not rows:
         quick.append(Finding("ERROR", "no machine files: nothing on the plate is milled or lasered"))
@@ -1173,7 +1178,7 @@ def _build_laser(p: Plate, res: Resolved, laser, rel, index: int) -> tuple[dict,
                         "files": [rel(svg)], "tools": [], "cut_length": cut_length, "engrave_area": engrave.area,
                         "preview": rel(png), "findings": findings}],
              "cut_length": cut_length, "files": 1}
-    names = {}
+    names: dict[str, list[str]] = {}
     for c, _ in res.lasers:
         names.setdefault(layer_of(c), []).append(f"{c.id} {c.name}".strip())
     what = {"fill": "Fill", "line": "Line", "cut": "Line, cuts through"}
@@ -1257,8 +1262,8 @@ def _state_hash(p: Plate) -> str:
     d = asdict(p)
     for k in ("folder", "history", "name"):
         d.pop(k)
-    d["settings"] = [settings.machine(p.machine)["fields"], settings.tools(load_machine(p.machine).mill.tools)
-                     if load_machine(p.machine).mill else None]
+    mill = load_machine(p.machine).mill
+    d["settings"] = [settings.machine(p.machine)["fields"], settings.tools(mill.tools) if mill else None]
     h = hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode())
     for o in p.objects:
         if o.source.startswith("file:") and (p.folder / o.source[5:]).is_file():
@@ -1309,7 +1314,7 @@ def library(p: Plate) -> dict:
         "shapes": list(SHAPES),
         "ops": [{"id": k, "machine": v[0], "label": v[1], "depth": v[2]} for k, v in OPS.items()],
         "depths": list(DEPTHS),
-        "lasers": [{"id": m, "title": load_machine(m).title, "handoff": load_machine(m).laser.handoff}
+        "lasers": [{"id": m, "title": load_machine(m).title, "handoff": load_machine(m).as_laser().handoff}
                    for m in laser_ids()],
         "layers": [{"id": k, "rgb": PALETTE[k]} for k in LAYERS], "orders": list(ORDERS),
     }
@@ -1344,7 +1349,6 @@ def view(p: Plate) -> dict:
         found, fixes = layered.pop("findings"), layered.pop("fixes")
     else:
         found, fixes = check(p, res)
-    colours = {c.id: c for c in p.colours}
     objects = []
     for o in p.objects:
         v = asdict(o)
@@ -1368,6 +1372,7 @@ def view(p: Plate) -> dict:
     state["history"] = state["history"][-30:]
     zpath = p.out / f"{p.slug}-files.zip"
     report = last_report(p)
+    zipped = report and zpath.exists() and zpath.stat().st_mtime >= (p.out / "report.json").stat().st_mtime
     mat = load_materials().get(p.stock.material)
     laser = laser_machine(p)
     return _jsonable({
@@ -1390,8 +1395,7 @@ def view(p: Plate) -> dict:
         "credits": credits(p),
         "steps": layered.pop("steps") if layered else steps(p, res),
         "findings": found, "fixes": fixes, "library": library(p), "report": report,
-        "zip": _rel(p, zpath) if report and zpath.exists() and zpath.stat().st_mtime >= (p.out / "report.json").stat().st_mtime
-        else None})
+        "zip": _rel(p, zpath) if zipped else None})
 
 
 def steps(p: Plate, res: Resolved | None = None) -> list[dict]:
@@ -1448,8 +1452,8 @@ def steps(p: Plate, res: Resolved | None = None) -> list[dict]:
            "Focus on the board's top" + (" (autofocus)" if laser.laser.autofocus else "")]
     if res.marks and not first:
         out.append("Line up on the milled marks with Print and Cut (Tools menu, VERIFY the names in your LightBurn): "
-                   "select both marks on tool layer T1, jog the red dot to the centre of the milled mark A and set the first "
-                   "point, then mark B and the second point, then align the target points")
+                   "select both marks on tool layer T1, jog the red dot to the centre of the milled mark A and set the "
+                   "first point, then mark B and the second point, then align the target points")
     elif res.marks:
         out.append(f"Place the job so its outline on tool layer T2 (the board) lies on the board; a few mm off is fine: "
                    f"marks A and B burn with it (layer {MARK_LAYER}), and the mill takes its zero from them")
@@ -1473,7 +1477,7 @@ def laser_layers(p: Plate, res: Resolved) -> list[tuple[str, str, BaseGeometry]]
     merged: dict[tuple[str, str], list[BaseGeometry]] = {}
     for c, g in res.lasers:
         merged.setdefault((layer_of(c), MODE[c.op]), []).append(g)
-    out = []
+    out: list[tuple[str, str, BaseGeometry]] = []
     for (layer, mode), gs in sorted(merged.items()):
         areas = unary_union([q for g in gs for q in polygons(g)] or [Polygon()])
         out.append((layer, mode, GeometryCollection(polygons(areas) + [ln for g in gs for ln in line_parts(g)])))
@@ -1517,7 +1521,8 @@ def summary(p: Plate) -> str:
                                                 or "(none: one machine only)") if p.laser.marks else ", marks off")
                      + f" (`gcodile plate set {p.folder} order=... squared=yes marks=no laser_machine=...`)")
     if p.mode == "layers":
-        from .plate_layers import layer_of as on_layer, summary as layered
+        from .plate_layers import layer_of as on_layer
+        from .plate_layers import summary as layered
         lines += layered(p)
     lines.append(f"  objects (`gcodile plate place {p.folder} <source> ...`):")
     for o in p.objects:
@@ -1527,7 +1532,7 @@ def summary(p: Plate) -> str:
                      + (", mirrored" if o.mirror else "") + f", colour {o.colour}"
                      + (f", font {o.font}" if o.source.startswith("text:") else "")
                      + "".join(f", {rgb} -> {cid}" for rgb, cid in o.parts.items()) + f", {size}"
-                     + (f", on {on_layer(p, o).id}" if p.mode == "layers" else ""))
+                     + (f", on {cast(PlateLayer, on_layer(p, o)).id}" if p.mode == "layers" else ""))
     for s in steps(p, res):
         lines.append(f"  {s['title']}:")
         lines += [f"    {k}. {t}" for k, t in enumerate(s["steps"], 1)]

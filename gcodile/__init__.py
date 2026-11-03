@@ -7,5 +7,5 @@ from .config import Stock
 from .job import Job, build
 from .stack import Alignment, Layer, Linear, Piece, PinTrack, Rotary, Stack, build_stack
 
-__all__ = ["Alignment", "Job", "Layer", "Linear", "Piece", "PinTrack", "Rotary", "Stack", "Stock", "build", "build_stack", "gcode",
-           "sim"]
+__all__ = ["Alignment", "Job", "Layer", "Linear", "Piece", "PinTrack", "Rotary", "Stack", "Stock", "build", "build_stack",
+           "gcode", "sim"]

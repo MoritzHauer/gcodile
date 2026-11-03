@@ -2,7 +2,8 @@
 
 A motif is what a piece looks like from the front: its outline, the area recessed into its front face and
 the paint. Letters stand raised on a rounded tile (`letter`, the background is recessed) or come on their own,
-chunky (`plain_letter`); shapes are their own outline. Every motif is kept too big to swallow: wider than the small-parts cylinder in every direction
+chunky (`plain_letter`); shapes are their own outline. Every motif is kept too big to swallow: wider than the
+small-parts cylinder in every direction
 (`shapes.min_width`), with rounded corners. The recesses are drawn for the cutter: nothing narrower than it.
 
 A magnet piece is two parts glued face to face. The back part has a pocket for a disc magnet in the face
@@ -23,6 +24,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import polylabel, unary_union
 
 from .ops import Pocket
+from .raster import polygons
 from .shapes import heart, min_width, soften, text
 from .stack import Layer, Piece
 
@@ -67,7 +69,7 @@ def letter(ch: str, *, height: float = 45.0, cap: float = 28.0, font: str | None
     as close to the rim as the cutter allows: the glyph moves up or down to fit, and is scaled down only when it
     is taller than that. Tiles are at least `min_size` mm."""
     glyph = text(ch, cap, font=font)
-    gx0, gy0, gx1, gy1 = glyph.bounds
+    gx0, _gy0, gx1, _gy1 = glyph.bounds
     glyph = affinity.translate(glyph, -(gx0 + gx1) / 2, -cap / 2)  # centred on the cap height, not on its tails
     h = max(min_size, height)
     room = h / 2 - rim - cutter - 0.5  # the glyph stays within -room..room: the cutter passes above and below
@@ -165,19 +167,22 @@ def _raised(name: str, tile: BaseGeometry, mark: BaseGeometry, rim: float, cutte
     return Motif(name, tile, relief, [(inner.difference(relief), ink)])
 
 
-def magnet_piece(motif: Motif, *, front: float = 3.0, back: float = 4.0, magnet: Magnet = Magnet(),
+def magnet_piece(motif: Motif, *, front: float = 3.0, back: float = 4.0, magnet: Magnet | None = None,
                  relief_depth: float = 1.2, tool: str = "flat-4mm-2f", cuts: dict | None = None,
                  color: str = "#efe6d2", back_color: str = "#c9b28c", wall: float = 3.0,
                  min_floor: float = 0.6) -> Piece:
     """The motif as a two-part magnet piece: `<name>-back` (`back` mm, with the magnet pocket in its front
     face) glued under `<name>-front` (`front` mm, with the relief). The pocket sits at the centre of the
-    piece when the walls around it are at least `wall` mm, else where the piece is widest."""
+    piece when the walls around it are at least `wall` mm, else where the piece is widest. `magnet`: Magnet()
+    when not given."""
+    magnet = magnet or Magnet()
     cuts = cuts or {}
     outline = motif.outline
     r = (magnet.diameter + magnet.fit) / 2
     center = outline.centroid
     if not outline.buffer(-(r + wall)).contains(center):
-        center = polylabel(outline, tolerance=0.1)
+        widest = max(polygons(outline), key=lambda q: q.area)  # a Polygon: the outline's largest part
+        center = polylabel(widest, tolerance=0.1)
         if not outline.buffer(-(r + wall)).contains(center):
             raise ValueError(f"{motif.name}: too small for a {magnet.diameter:g} mm magnet with {wall:g} mm walls")
     depth = magnet.height + magnet.fit

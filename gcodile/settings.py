@@ -11,6 +11,7 @@ so and every build that uses it gets a warning.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from pathlib import Path
 
 from .check import Finding
@@ -147,7 +148,7 @@ def _coerce(base, value):
     if kind == "list":
         if isinstance(value, str):
             value = [p for p in re.split(r"[\s,;x×]+", value.strip()) if p]
-        if not isinstance(value, list) or not value or len(base) in (2, 3) and len(value) != len(base):
+        if not isinstance(value, list) or not value or (len(base) in (2, 3) and len(value) != len(base)):
             raise SettingsError(f"expected {len(base) if len(base) in (2, 3) else 'some'} numbers, got {value!r}")
         return [_coerce(base[0] if base else 0.0, v) for v in value]
     if not isinstance(value, str):
@@ -231,7 +232,7 @@ def _toml(v) -> str:
 
 # ---------------------------------------------------------------- builds
 
-def findings(machine_id: str, tool_ids: list[str] = ()) -> list[Finding]:
+def findings(machine_id: str, tool_ids: Collection[str] = ()) -> list[Finding]:
     """What a build should say about local settings it uses: INFO per changed value, WARNING per raised preset."""
     out = []
     m = machine(machine_id)

@@ -79,7 +79,7 @@ def test_first_move_lifts_z_before_xy(tmp_path):
      "WARNING"),
 ])
 def test_checker_catches(code, expected, level):
-    stock = Stock(100, 100, 30) if "flute length" == expected else STOCK
+    stock = Stock(100, 100, 30) if expected == "flute length" else STOCK
     assert any(expected in t for t in levels(code, stock=stock)[level]), levels(code, stock=stock)
 
 

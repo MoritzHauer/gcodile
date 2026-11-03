@@ -17,6 +17,7 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
+from typing import cast
 
 from shapely import affinity
 from shapely.geometry import Polygon
@@ -26,7 +27,8 @@ from shapely.ops import unary_union
 from .config import ROOT
 from .laser.svg import read_svg
 from .raster import polygons
-from .shapes import stroke_text, text as text_shape
+from .shapes import stroke_text
+from .shapes import text as text_shape
 
 LIBRARIES = {"shared": ("tools", "motifs"), "private": ("private", "motifs")}   # writable
 ICONS = ("tools", "icons")  # one folder per bundled icon set
@@ -69,7 +71,8 @@ def library_dir(library: str, root: Path | None = None) -> Path:
 
 def credits(ids, root: Path | None = None) -> list[str]:
     """The attribution lines the used icons need (CC BY: author and licence), one per icon set."""
-    index, by_set = _index(root), {}
+    index = _index(root)
+    by_set: dict[str, set[str]] = {}
     for mid in ids:
         info = index["icons"].get(mid)
         if info:
@@ -120,6 +123,7 @@ def parts(svg: str) -> dict[str, BaseGeometry]:
             out = {k: v.difference(g) for k, v in out.items()}
         if subs is None:
             break
+        colour = cast(str, colour)  # only the closing (None, None) has no colour
         g = even_odd(subs)
         out = {k: v.difference(g) if k != colour else v for k, v in out.items()}
         out[colour] = out.get(colour, Polygon()).union(g)
@@ -175,14 +179,16 @@ FONTS = {  # purpose -> font file under tools/fonts/ (None: DejaVu Sans Bold, wh
 def font_path(font: str) -> str | None:
     if font not in FONTS:
         raise MotifError(f"no font {font!r} (fonts: {', '.join(FONTS)})")
-    return str(ROOT / "tools" / "fonts" / FONTS[font]) if FONTS[font] else None
+    name = FONTS[font]
+    return str(ROOT / "tools" / "fonts" / name) if name else None
 
 
 def text(s: str, height: float = 10.0, font: str = "sans") -> BaseGeometry:
     """Text as a shape, `height` mm cap height, centred on (0, 0). The stroke font gives lines, the others areas."""
     if not s.strip():
         raise MotifError("no text")
-    g = stroke_text(s, height, font_path(font)) if font == "stroke" else text_shape(s, height, font=font_path(font))
+    path = font_path(font)
+    g = stroke_text(s, height, cast(str, path)) if font == "stroke" else text_shape(s, height, font=path)
     x0, y0, x1, y1 = g.bounds
     return affinity.translate(g, -(x0 + x1) / 2, -(y0 + y1) / 2)
 
@@ -195,7 +201,8 @@ def signature(root: Path | None = None) -> tuple:
 
 def listing(root: Path | None = None) -> list[dict]:
     """All libraries: id, name, library, size in mm, and the shape (for previews). Icons also say their licence."""
-    out, sets = [], icon_sets(root)
+    out: list[dict] = []
+    sets = icon_sets(root)
     for library in libraries(root):
         for path in sorted(library_dir(library, root).glob("*.svg")):
             if not NAME.fullmatch(path.stem):

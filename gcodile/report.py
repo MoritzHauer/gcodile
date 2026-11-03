@@ -34,7 +34,7 @@ def write_svg(parts: list[BaseGeometry], stock: Stock, path: Path) -> None:
 def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -> str:
     st, m = job.stock, job.machine
     errors = sum(f.level == "ERROR" for o in outputs for f in o.findings)
-    accel = "with acceleration" if m.mill.acceleration else "ignores acceleration, expect longer"
+    accel = "with acceleration" if m.as_mill().acceleration else "ignores acceleration, expect longer"
     lines = [
         f"# Setup sheet: {job.name}",
         "",
@@ -58,7 +58,7 @@ def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -
             f"## File {n}: `{o.nc.name}`",
             f"- Tool: **{o.tool.id}** (D {o.tool.diameter:g} mm, {o.tool.flutes} flutes, {o.tool.type})",
             f"- Spindle: **{o.rpm} rpm** "
-            + ("(set by the G-code)" if m.mill.spindle_control == "gcode" else "(**set by hand**)"),
+            + ("(set by the G-code)" if m.as_mill().spindle_control == "gcode" else "(**set by hand**)"),
             f"- Estimated run time: **{o.minutes:.1f} min** (ESTIMATE, {accel})",
             f"- Preview: `{o.preview.name}`",
             "",

@@ -48,7 +48,7 @@ def _page(pb: ProjectBuild, out: Path) -> str:
         units = [(z, _unit(pb, b, f"{b.job.name}", layer)) for layer, b, z in pb.stack.layers]
         units += [(z, _laser_unit(lb, layer)) for layer, lb, z in pb.stack.lasered]
         tabs.append(("layers", "Layers", "".join(u for _, u in sorted(units, key=lambda u: u[0]))))
-    else:
+    elif pb.own is not None:
         tabs.append(("layers", "Milled", _unit(pb, pb.own, pb.own.job.name, None)))
     tabs.append(("sheets", "Sheets", _sheets(pb)))
     if pb.stack:
@@ -81,7 +81,7 @@ Run times are estimates. Every new file runs as an air cut first.</footer>
 
 def _plan(pb: ProjectBuild) -> str:
     p = pb.plan
-    accel = "with acceleration" if p.machine.mill.acceleration else "without acceleration"
+    accel = "with acceleration" if p.machine.as_mill().acceleration else "without acceleration"
     cards = [
         (len(p.parts), "parts"),
         (len(p.loads), "sheet loads (jobs)"),
@@ -120,11 +120,12 @@ def _plan(pb: ProjectBuild) -> str:
     where = {id(pl.part): (ld, pl) for ld in p.loads for pl in ld.sheet.placements}
     rows = []
     for part in p.parts:
-        ld, pl = where.get(id(part), (None, None))
+        hit = where.get(id(part))
+        load, pl = hit if hit else (None, None)
         w, h = part.size
         rows.append(f"<tr><td>{E(part.name)}</td><td>{E(part.material)} {part.thickness:g} mm</td>"
                     f"<td>{w:.0f} x {h:.0f} mm</td><td>{part.shape.area / 100:.0f} cm²</td>"
-                    f"<td>{ld.number if ld else '<b class=bad>none</b>'}</td><td>{pl.rotation if pl else '-'} deg</td></tr>")
+                    f"<td>{load.number if load else '<b class=bad>none</b>'}</td><td>{pl.rotation if pl else '-'} deg</td></tr>")
     out.append("<h3>Parts</h3>" + _table(["Part", "Material", "Size", "Area", "Load", "Turned"], rows))
     rows = []
     for tid, used in p.tools_used().items():
@@ -149,7 +150,7 @@ def _design(pb: ProjectBuild) -> str:
         if moving:
             stops = "".join(f'<button type="button" data-pos="{E(json.dumps(s) if isinstance(s, dict) else f"{s:g}")}">'
                             f'{E(position_label(s) if isinstance(s, dict) else f"{s:g}")}</button>'
-                            for s in pb.project.positions)
+                            for s in getattr(pb.project, "positions", ()))
             sliders = "".join(f'<label>{E(l.name)} <input type="range" min="0" max="1" step="0.005" value="0" '
                               f'data-slider="{E(l.name)}"></label> <output>0</output> ' for l in moving)
             ctrl = f'<div class="motion">{sliders}{stops}</div>'
@@ -157,6 +158,7 @@ def _design(pb: ProjectBuild) -> str:
                 + ("Move the sliders to run the motion: " + ", ".join(
                     f"{E(l.name)} ({type(l.motion).__name__.lower()})" for l in moving) + "." if moving else "") + "</p>")
         return text + ctrl + f'<div class="fig wide">{svg}</div>'
+    assert pb.own is not None  # a Job's build: no stack, its own files
     job = pb.own.job
     shapes = job.parts or []
     st = job.stock
@@ -266,7 +268,7 @@ def _sheets(pb: ProjectBuild) -> str:
     colors = {}
     if pb.stack:
         colors = {b.job.name: layer.color for layer, b, _ in pb.stack.layers}
-        colors.update({layer.name: layer.color for pc in pb.project.pieces for layer in pc.layers})
+        colors.update({layer.name: layer.color for pc in getattr(pb.project, "pieces", []) for layer in pc.layers})
     out = ["<p>All parts nested onto sheets by material and thickness. Each sheet is one job "
            "(<code>sheets/&lt;load&gt;/</code>): G-code per cutter, SETUP.md, previews.</p>"]
     for ld in p.loads:
@@ -347,7 +349,7 @@ def _path(g: BaseGeometry, fill: str, stroke: str, width: float = 0.3, opacity: 
     if not polys:
         return ""
     d = " ".join("M" + " ".join(f"{x:.2f},{y:.2f}" for x, y in ring.coords[:-1]) + "Z"
-                 for p in polys for ring in (p.simplify(0.05).exterior, *p.simplify(0.05).interiors))
+                 for p in polys for q in _polys(p.simplify(0.05)) for ring in (q.exterior, *q.interiors))
     attrs = f'fill="{fill}" fill-rule="evenodd"'
     if opacity != 1:
         attrs += f' fill-opacity="{opacity:g}"'

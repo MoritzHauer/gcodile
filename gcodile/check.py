@@ -12,7 +12,6 @@ from . import sim
 from .config import Machine, Preset, Stock, Tool
 from .gcode import Program
 
-
 MIN_FLOOR = 0.5  # mm: a pocket floor thinner than this breaks through when the sheet is a little thinner
 
 
@@ -29,7 +28,7 @@ def estimate_minutes(prog: Program, machine: Machine) -> float:
     """Run time in minutes (ESTIMATE). With `acceleration` in the profile it plans the moves like
     Grbl does: corner speeds from the junction deviation, then trapezoidal speed profiles with
     full look-ahead. Without it, distance / feed. Spindle spin-up and dwells are not counted."""
-    m = machine.mill
+    m = machine.as_mill()
     segs = [s for s in prog.segments if s.start != s.end]
     if not segs:
         return 0.0
@@ -136,10 +135,9 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
             warn("toolpath reaches the stock edge")
 
     # Feeds
-    feeds = [s.feed for s in cut]
-    if any(v is None for v in feeds):
+    if any(s.feed is None for s in cut):
         err("G1 without feed rate (F)")
-    feeds = [v for v in feeds if v]
+    feeds = [s.feed for s in cut if s.feed]
     if feeds:
         info(f"Feeds {min(feeds):.0f}..{max(feeds):.0f} mm/min")
         if max(feeds) > m.max_feed:
@@ -172,9 +170,9 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
                  f"(near X {x0 + ix * res:.1f} Y {y0 + iy * res:.1f}): it breaks through if the sheet is "
                  f"thinner than {stock.thickness:g} mm")
     lo_rpm, hi_rpm = m.spindle_rpm
-    for s in set(prog.spindle):
-        if not lo_rpm <= s <= hi_rpm:
-            err(f"spindle speed S{s:.0f} outside {lo_rpm}..{hi_rpm} rpm")
+    for rpm in set(prog.spindle):
+        if not lo_rpm <= rpm <= hi_rpm:
+            err(f"spindle speed S{rpm:.0f} outside {lo_rpm}..{hi_rpm} rpm")
     if m.spindle_control == "gcode" and not prog.spindle:
         warn("spindle is G-code controlled but the program sets no speed (S)")
 

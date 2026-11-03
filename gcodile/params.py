@@ -80,9 +80,10 @@ class Param:
             elif kind == "number":
                 v = float(v)
             elif kind == "choice":
-                match = [o for o in self.options if str(o) == str(v)]
+                options = self.options or []
+                match = [o for o in options if str(o) == str(v)]
                 if not match:
-                    raise ParamError(f"{self.name}: {v!r} is not one of {', '.join(map(str, self.options))}")
+                    raise ParamError(f"{self.name}: {v!r} is not one of {', '.join(map(str, options))}")
                 v = match[0]
             else:
                 v = str(v)
@@ -90,9 +91,9 @@ class Param:
             if isinstance(e, ParamError):
                 raise
             raise ParamError(f"{self.name}: {v!r} is not a {kind}") from None
-        if kind in ("number", "int"):
-            if self.min is not None and v < self.min or self.max is not None and v > self.max:
-                raise ParamError(f"{self.name}: {v:g} {self.unit} is outside {self.range_text}")
+        too_low = self.min is not None and v < self.min
+        if kind in ("number", "int") and (too_low or (self.max is not None and v > self.max)):
+            raise ParamError(f"{self.name}: {v:g} {self.unit} is outside {self.range_text}")
         return v
 
     @property
@@ -182,8 +183,9 @@ def named(name: str, geometry: BaseGeometry, help: str = "") -> BaseGeometry:
     if obj is None:
         redrawn = s.overrides.get(name)
         if redrawn is not None and isinstance(redrawn, LineString) != isinstance(geometry, LineString):
-            s.problems.append(f"object '{name}': the redrawn file is a {'line' if isinstance(redrawn, LineString) else 'area'}"
-                              f", job.py now makes it a {'line' if isinstance(geometry, LineString) else 'area'}: "
+            kind = lambda g: "line" if isinstance(g, LineString) else "area"
+            s.problems.append(f"object '{name}': the redrawn file is a {kind(redrawn)}"
+                              f", job.py now makes it a {kind(geometry)}: "
                               f"the generated one is used (revert it or load a new drawing)")
             redrawn = None
         obj = s.objects[name] = Named(name, geometry, help, redrawn)

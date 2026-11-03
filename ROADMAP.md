@@ -32,7 +32,7 @@ SVG / DXF   ─┘  shapely geometry       toolpath.py (moves)         LightBurn
                                        tool changes, time)                                 report.py (SETUP.md)
                                                                                            viewer.py (viewer.html)
 
-workflow.py: image -> shapes -> layers -> material -> process -> simulate -> files, one function per step,
+workflow/:   image -> shapes -> layers -> material -> process -> simulate -> files, one function per step,
              shared by the web app (app.py, `gcodile app`), the CLI (`gcodile workflow`) and Python (an AI session)
 ```
 

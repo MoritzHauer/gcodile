@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import shutil
 from dataclasses import dataclass, field, replace
+from typing import cast
 
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
@@ -35,13 +36,30 @@ from shapely.ops import unary_union
 from . import settings
 from .check import Finding
 from .config import load_machine, load_materials
-from .ops import Pocket
 from .laser.layers import lines
+from .ops import Pocket
+from .plate import (
+    KIND,
+    LASER_LINE,
+    OPS,
+    Plate,
+    PlateLayer,
+    PlateObject,
+    Resolved,
+    _log,
+    _num,
+    _rel,
+    _state_hash,
+    _tool_of,
+    laser_ids,
+    laser_machine,
+    resolve,
+)
+from .plate import check as plate_check
+from .plate import job as plate_job
 from .raster import polygons
 from .stack import Layer, Linear, PinTrack, Rotary, Stack
 from .workflow import WorkflowError, _jsonable, slug
-from .plate import (KIND, LASER_LINE, OPS, Plate, PlateLayer, PlateObject, Resolved, _log, _num, _rel, _state_hash,
-                    _tool_of, check as plate_check, job as plate_job, laser_ids, laser_machine, resolve)
 
 MOTIONS = ("rotary", "linear", "pintrack")
 MOTION_KEYS = {"rotary": ("x", "y", "axle", "seat"), "linear": ("dx", "dy"),
@@ -83,7 +101,7 @@ def set_mode(p: Plate, mode) -> None:
     if mode == "layers" and not p.layers:
         p.layers.append(PlateLayer("L1", "back", p.stock.thickness, p.stock.measured))
     if mode == "plate" and p.layers:
-        used = {layer_of(p, o).id for o in p.objects}
+        used = {cast(PlateLayer, layer_of(p, o)).id for o in p.objects}  # p.layers is not empty here
         if len(used) > 1:
             raise WorkflowError(f"objects are on {len(used)} layers: put them on one layer (or remove the others' "
                                 f"objects) before going back to one plate")
@@ -189,8 +207,9 @@ def _set_layer(p: Plate, ly: PlateLayer, changes: dict) -> list[str]:
             else:  # axle, pin, start, spacing, travel
                 ly.motion[k] = _num(k, v, 0.0 if k == "start" else 1.0)
         else:
-            raise WorkflowError(f"no layer setting {k!r}" + (f" for a {ly.motion['kind']} layer" if ly.motion else
-                                                              " (set a motion first)" if k in sum(MOTION_KEYS.values(), ()) else ""))
+            where = (f" for a {ly.motion['kind']} layer" if ly.motion else
+                     " (set a motion first)" if k in sum(MOTION_KEYS.values(), ()) else "")
+            raise WorkflowError(f"no layer setting {k!r}" + where)
         done.append(f"{k}={v}")
     if ly is p.layers[0]:
         ly.beside = False  # the back plane starts the stack
@@ -308,7 +327,8 @@ def make(p: Plate) -> Made:
                                        "colour (or engrave them on a laser layer)"))
         if not res.cut:
             fs.append(Finding("INFO", "no cut-out outline, so the layer has the back layer's" if back else
-                              f"no cut-out outline, so the layer is the whole {p.stock.width:g} x {p.stock.length:g} mm frame"))
+                              f"no cut-out outline, so the layer is the whole {p.stock.width:g} x {p.stock.length:g} mm "
+                              f"frame"))
         for f in fs:
             if (f.level, f.text) not in skip:
                 by_text.setdefault((f.level, f.text), []).append(ly.name)
@@ -333,7 +353,8 @@ def make(p: Plate) -> Made:
             layers[ly.id] = replace(layers[ly.id], motion=_motion(ly, names))
         stack = Stack(p.slug, machine, [tuple(layers[ly.id] for ly in pl) for pl in planes(p)],
                       material=p.stock.material, cut_tool=p.mill.cut_tool, overcut=p.mill.overcut,
-                      stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm, tab_spacing=p.mill.tab_spacing,
+                      stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm,
+                      tab_spacing=p.mill.tab_spacing,
                       notes=["Made on the plate workbench: change it in the app (`gcodile app`) or with "
                              "`gcodile plate`, then build again."])
         resolved, derived = stack.resolve()
@@ -371,6 +392,7 @@ def build(p: Plate) -> dict:
     """Build the stack (each layer from its own piece, the nested boards, STACK.md, PLAN.md) and return the report
     in the form the app shows for code projects (also out/report.json)."""
     import datetime
+
     from .code import stack_rows
     from .project import build_project
     from .workflow import mill_summary
@@ -384,6 +406,7 @@ def build(p: Plate) -> dict:
     quick = m.findings + m.derived
     if m.stack is not None and not any(f.level == "ERROR" and f.text.startswith("the stack") for f in m.findings):
         pb = build_project(m.stack, out)
+        assert pb.stack is not None  # a Stack builds as one
         rows = stack_rows(rel, m.stack, pb.stack)
         machines = [mill_summary(rel, pb.plan.machine, pb.plan, out, pb.viewer)]
         previews = {"stack": rel(pb.stack.preview), "picture": rel(pb.stack.picture)}
@@ -391,7 +414,7 @@ def build(p: Plate) -> dict:
         sheet.write_text(sheet.read_text(encoding="utf-8").rstrip("\n") + "\n\n" + "\n".join(_steps_md(p, m)) + "\n",
                          encoding="utf-8")
     else:
-        quick = quick + [Finding("ERROR", "no machine files: the stack cannot be made (see above)")]
+        quick = [*quick, Finding("ERROR", "no machine files: the stack cannot be made (see above)")]
     everything = quick + [f for r in rows for f in r["findings"]] + [f for mc in machines for f in mc["findings"]] \
         + [f for mc in machines for ld in mc["loads"] for f in ld["findings"]]
     report = {"built_at": datetime.datetime.now().isoformat(timespec="seconds"), "state": _state_hash(p),

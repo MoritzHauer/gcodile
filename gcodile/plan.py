@@ -112,13 +112,13 @@ class Plan:
 
 def machine_blank(board: tuple[float, float], machine: Machine) -> tuple[float, float]:
     """The largest piece of the board the machine can clamp and reach, in either orientation."""
-    clamp = machine.mill.clamp_area if machine.mill else ()
+    clamp = machine.as_mill().clamp_area if machine.mill else ()
     limits = [lim[:2] for lim in (machine.work_area, clamp) if len(lim) >= 2]
-    best = None
-    for w, h in (board, board[::-1]):
+    best = board
+    for k, (w, h) in enumerate((board, board[::-1])):
         for lx, ly in limits:
             w, h = min(w, lx), min(h, ly)
-        if best is None or w * h > best[0] * best[1] + 1e-6:
+        if k == 0 or w * h > best[0] * best[1] + 1e-6:
             best = (w, h)
     return best
 
@@ -176,7 +176,7 @@ def make_plan(name: str, machine: Machine, parts: list[Part], tools: dict[str, T
         size = board or (info.sheet if info else DEFAULT_SHEET)
         blank = machine_blank(size, machine)
         sheets, unplaced = nest([p for p in parts if (p.material, p.thickness) == (mat, t)], blank, margin, web)
-        g = Group(mat, t, tuple(size), blank, sheets, unplaced, info)
+        g = Group(mat, t, (size[0], size[1]), blank, sheets, unplaced, info)
         groups.append(g)
         for p in unplaced:
             w, h = p.size
@@ -247,7 +247,7 @@ def plan_sheet(plan: Plan) -> str:
     found += [f for ld in plan.loads if ld.built and ld.built.milled for f in ld.built.milled.findings]
     errors = sum(f.level == "ERROR" for f in found)
     warnings = [f for f in found if f.level == "WARNING"]
-    accel = "with acceleration" if plan.machine.mill.acceleration else "without acceleration, expect longer"
+    accel = "with acceleration" if plan.machine.as_mill().acceleration else "without acceleration, expect longer"
     files = plan.files
     lines = [
         f"# Plan: {plan.name}",
@@ -270,7 +270,8 @@ def plan_sheet(plan: Plan) -> str:
         "",
         "## Material",
         "",
-        "| Material | Thickness | In stock | Boards | Blank on the machine | Parts | Parts area | Waste of the blanks | Free on the last sheet |",
+        "| Material | Thickness | In stock | Boards | Blank on the machine | Parts | Parts area | Waste of the blanks "
+        "| Free on the last sheet |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for g in plan.groups:
@@ -290,10 +291,11 @@ def plan_sheet(plan: Plan) -> str:
     lines += ["", "## Parts", "", "| Part | Material | Size | Area | Load | Turned |", "|---|---|---|---|---|---|"]
     where = {id(p.part): (ld, p) for ld in plan.loads for p in ld.sheet.placements}
     for part in plan.parts:
-        ld, p = where.get(id(part), (None, None))
+        hit = where.get(id(part))
+        load, p = hit if hit else (None, None)
         w, h = part.size
         lines.append(f"| {part.name} | {part.material} {part.thickness:g} mm | {w:.0f} x {h:.0f} mm "
-                     f"| {part.shape.area / 100:.0f} cm² | {ld.number if ld else '**none**'} "
+                     f"| {part.shape.area / 100:.0f} cm² | {load.number if load else '**none**'} "
                      f"| {f'{p.rotation} deg' if p and p.rotation else '-'} |")
     lines += ["", "## Cutters", "", "| Cutter | Owned | Used for |", "|---|---|---|"]
     for tid, used in plan.tools_used().items():

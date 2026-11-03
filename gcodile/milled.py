@@ -25,10 +25,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import shapely
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import LightSource, to_rgb
-from PIL import Image
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-from shapely.geometry import MultiLineString, MultiPolygon, Polygon, box
+from PIL import Image
+from shapely.geometry import MultiLineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -87,7 +88,7 @@ def design_of(job: Job) -> list[tuple[str, BaseGeometry, float, float, str]]:
     or a traced line).
     Other ops are skipped."""
     from .ops import Pocket, Profile, Trace
-    out = []
+    out: list[tuple[str, BaseGeometry, float, float, str]] = []
     for op in job.operations:
         op = op.as_drawn() if hasattr(op, "as_drawn") else op
         r = job.tool(op.tool).radius
@@ -126,6 +127,7 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
     missed = []
     features = []
     for kind, g, depth, r, label in design:
+        zone: BaseGeometry
         if kind == "pocket":
             zone, floor = g.buffer(-edge), -depth + tol
         else:
@@ -135,8 +137,8 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
             floor = -tol  # untouched: the cutter never came here
         spots = _polys(_mask(zone, xs, ys) & (heights > floor), xs, ys)
         missed.append(spots)
-        features.append(Feature(label, kind, g.area if kind != "outline" else Polygon(g.exterior).area,
-                                spots.area, max((q.area for q in _plist(spots)), default=0.0)))
+        area = g.area if kind != "outline" else sum(Polygon(q.exterior).area for q in _plist(g))  # inside the cut line
+        features.append(Feature(label, kind, area, spots.area, max((q.area for q in _plist(spots)), default=0.0)))
     gouged = _mask(keep.buffer(-edge), xs, ys) & (heights < -tol)
     for kind, g, depth, *_ in design:
         if kind == "pocket":
@@ -247,16 +249,19 @@ def _figure(m: Milled, heights: np.ndarray, rgb: np.ndarray, title: str, view3d:
         ax3.set_title("3D view (depth exaggerated)", fontsize=9)
     fig.suptitle(title)
     # drawn once: the figure, and the 3D view cut out of the same pixels
-    fig.canvas.draw()
-    pixels = np.asarray(fig.canvas.buffer_rgba())[..., :3]
+    canvas = fig.canvas
+    assert isinstance(canvas, FigureCanvasAgg)  # the Agg backend, set above
+    canvas.draw()
+    pixels = np.asarray(canvas.buffer_rgba())[..., :3]
     Image.fromarray(pixels).save(m.figure)
     if view3d:
         m.view3d = m.figure.with_name(m.figure.stem + "_3d.png")
-        bb = ax3.get_tightbbox(fig.canvas.get_renderer())
-        h = pixels.shape[0]
-        top, bottom = max(0, int(h - bb.y1)), min(h, int(math.ceil(h - bb.y0)))
-        left, right = max(0, int(bb.x0)), min(pixels.shape[1], int(math.ceil(bb.x1)))
-        Image.fromarray(pixels[top:bottom, left:right]).save(m.view3d)
+        bb = ax3.get_tightbbox(canvas.get_renderer())
+        height = int(pixels.shape[0])
+        x0_, y0_, x1_, y1_ = (float(v) for v in (bb.x0, bb.y0, bb.x1, bb.y1))
+        row0, row1 = max(0, int(height - y1_)), min(height, math.ceil(height - y0_))
+        col0, col1 = max(0, int(x0_)), min(int(pixels.shape[1]), math.ceil(x1_))
+        Image.fromarray(pixels[row0:row1, col0:col1]).save(m.view3d)
     plt.close(fig)
 
 
@@ -294,7 +299,9 @@ def _polys(mask: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> BaseGeometry:
 def _plist(g: BaseGeometry) -> list[Polygon]:
     if g.is_empty:
         return []
-    return list(g.geoms) if isinstance(g, MultiPolygon) or hasattr(g, "geoms") else [g]
+    if isinstance(g, Polygon):
+        return [g]
+    return [q for part in getattr(g, "geoms", []) for q in _plist(part)]
 
 
 def _rings(g: BaseGeometry):

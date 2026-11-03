@@ -12,8 +12,9 @@ from shapely.ops import unary_union
 
 from gcodile import Stock, gcode, sim
 from gcodile import workflow as wf
-from gcodile.config import load_tools
+from gcodile.config import load_machine, load_tools
 from gcodile.laser import read_svg
+from gcodile.raster import polygons
 from gcodile.trace import trace_image
 
 PX = 0.5  # mm per pixel of the test picture at 150 mm wide
@@ -76,8 +77,8 @@ def test_new_project_suggests_layers_materials_and_machines(project):
     wf.suggest(p, "layers", count=3)
     back, l1, l23 = p.layers
     assert l23.name == "levels 2-3" and l23.levels == {"sheet": [2], "top": [3]}
-    assert (l23.thickness, wf.load_machine(l23.machine).kind, l23.pocket_depth) == (8.0, "mill", 3.0)
-    assert [(l.thickness, wf.load_machine(l.machine).kind) for l in (back, l1)] == [(3.0, "laser"), (3.0, "laser")]
+    assert (l23.thickness, load_machine(l23.machine).kind, l23.pocket_depth) == (8.0, "mill", 3.0)
+    assert [(l.thickness, load_machine(l.machine).kind) for l in (back, l1)] == [(3.0, "laser"), (3.0, "laser")]
     t = wf.get_trace(p)
     stroke = [s for s in t.shapes if s.level and box(19, 78, 41, 82).contains(s.geom)]
     first = min(stroke, key=lambda s: s.level)
@@ -125,7 +126,7 @@ def test_quick_checks_show_problems_before_building(project):
     wf.set_layer(p, 1, levels={"sheet": [1], "top": [2]})            # a top level on the laser
     wf.set_settings(p, mill={"feed": 1500})
     wf.set_layer(p, 0, thickness=5)
-    general, per = wf.check(p)
+    _general, per = wf.check(p)
     text = lambda i, lv: " | ".join(f.text for f in per[i] if f.level == lv)
     assert "leaves less than 1 mm" in text(2, "ERROR")
     assert "above the library" in text(2, "WARNING")
@@ -200,7 +201,7 @@ def test_shift_keeps_bands_at_the_frame_edge_and_moves_the_rest():
     frame = box(0, 0, 100, 80)
     band, sun = box(0, 0, 100, 20), Point(70, 60).buffer(8)
     up = wf.shift(unary_union([band, sun]), 0, 10, frame)
-    parts = sorted(wf.polygons(up), key=lambda q: q.bounds[1])
+    parts = sorted(polygons(up), key=lambda q: q.bounds[1])
     assert len(parts) == 2
     assert parts[0].symmetric_difference(box(0, 0, 100, 30)).area < 0.5      # still reaches the bottom edge
     assert parts[1].symmetric_difference(Point(70, 70).buffer(8)).area < 0.5  # moved, no trail left behind
@@ -326,8 +327,10 @@ def test_objects_from_the_libraries_with_their_effects(project, tmp_path, monkey
     q = wf.load(p.folder)
     assert [o.id for o in q.objects] == ["star", "heart", "name"] and q.objects[0].mirror
     v = wf.view(q)
-    assert v["objects"][0]["dims"][0] > 0 and v["objects"][2]["size"] == 12 and any(m["id"] == "private/my-kite" for m in v["motifs"])
-    assert "star: shared/star on back at x 40, y 60 mm, scale 0.5, turned 10 deg, mirrored: sheet add + face engrave" in wf.summary(q)
+    assert v["objects"][0]["dims"][0] > 0 and v["objects"][2]["size"] == 12
+    assert any(m["id"] == "private/my-kite" for m in v["motifs"])
+    assert ("star: shared/star on back at x 40, y 60 mm, scale 0.5, turned 10 deg, mirrored: sheet add + face engrave"
+            in wf.summary(q))
     # renaming the layer keeps its objects; a removed layer leaves a warning
     wf.set_layer(q, "back", name="board")
     assert q.objects[0].layer == "board"

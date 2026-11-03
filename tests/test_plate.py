@@ -3,9 +3,8 @@ import json
 
 import numpy as np
 import pytest
-from test_app import call, server  # noqa: F401 (the fixture)
-
 from shapely.geometry import Point
+from test_app import call, server  # noqa: F401 (the fixture)
 
 from gcodile import gcode, motifs, plate, plate_layers, settings, sim
 from gcodile import workflow as wf
@@ -222,7 +221,7 @@ def svg_marks(path, colour):
 
 
 def test_laser_handoff_mill_first_marks_line_up(tmp_path):
-    p, fill, line = laser_sample(tmp_path)
+    p, fill, _line = laser_sample(tmp_path)
     rep = plate.build(p)
     assert rep["errors"] == 0 and rep["warnings"] == 0, rep["findings"]
     res = plate.resolve(p)
@@ -230,7 +229,7 @@ def test_laser_handoff_mill_first_marks_line_up(tmp_path):
     (ax, ay), (bx, by) = res.marks
     assert abs(ax - bx) > 150 and abs(ay - by) > 90    # towards opposite corners
     # the mill cuts the marks shallow, in the waste: the simulation finds them at their depth, clear of the plate
-    h, extent, at = heights(p)
+    _h, _extent, at = heights(p)
     for x, y in res.marks:
         assert at(x, y) == pytest.approx(-plate.MARK_DEPTH, abs=0.05)
         assert not res.part.buffer(4).contains(plate.Point(x, y))
@@ -420,8 +419,8 @@ def test_layered_plate_turns_a_wheel(tmp_path):
                                    (3, wheel, (100, 95), (102, 75))]:    # the wheel turns on the axle (hole 8.4)
         job, _ = m.stack.layer_job(ly, number)
         [nc] = (p.out / f"0{number}-{ly.name}").glob("*.nc")
-        h, (x0, x1, y0, y1) = sim.simulate(gcode.parse(nc.read_text()), job.stock, tool, res=0.25)
-        at = lambda xy: h[(lambda q: (round((q.y - y0) / 0.25), round((q.x - x0) / 0.25)))(
+        h, (x0, _x1, y0, _y1) = sim.simulate(gcode.parse(nc.read_text()), job.stock, tool, res=0.25)
+        at = lambda xy, h=h, x0=x0, y0=y0, ly=ly: h[(lambda q: (round((q.y - y0) / 0.25), round((q.x - x0) / 0.25)))(
             m.stack.to_stock(ly, Point(*xy)))]
         assert at(solid) == 0 and at(cut) <= -ly.thickness, (ly.name, at(solid), at(cut))
     steps = plate.steps(p, load_machine(p.machine))

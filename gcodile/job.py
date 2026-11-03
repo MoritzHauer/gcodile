@@ -14,15 +14,15 @@ from . import gcode, sim
 from . import milled as milled_mod
 from .config import Machine, Stock, Tool, load_machine, load_tools
 from .milled import Milled
-from .post import to_gcode
 from .ops import prepare_pockets
+from .post import to_gcode
 from .report import setup_sheet, write_svg
 
 
 @dataclass
 class Job:
     name: str
-    machine: Machine | str                                    # id from machines/ or a Machine
+    machine: Machine                                          # a Machine, or its id in machines/ (loaded on creation)
     stock: Stock
     operations: list = field(default_factory=list)
     parts: list[BaseGeometry] = field(default_factory=list)  # exported as SVG
@@ -33,13 +33,12 @@ class Job:
         if isinstance(self.machine, str):
             self.machine = load_machine(self.machine)
         if self.tools is None and self.machine.mill:
-            self.tools = load_tools(self.machine.mill.tools)
+            self.tools = load_tools(self.machine.as_mill().tools)
 
     def tool(self, tool_id: str) -> Tool:
-        try:
-            return self.tools[tool_id]
-        except KeyError:
-            raise KeyError(f"unknown tool '{tool_id}' (see tools/{self.machine.mill.tools}.toml)") from None
+        if self.tools is None or tool_id not in self.tools:
+            raise KeyError(f"unknown tool '{tool_id}' (see tools/{self.machine.as_mill().tools}.toml)")
+        return self.tools[tool_id]
 
 
 @dataclass
@@ -98,7 +97,7 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
     for (nc, suffix, tool, rpm, prog), heights in zip(files, steps):
         preset = tool.presets.get(job.stock.preset)
         findings = checks.check(prog, job.machine, job.stock, tool, preset)
-        lo_rpm, hi_rpm = job.machine.mill.spindle_rpm
+        lo_rpm, hi_rpm = job.machine.as_mill().spindle_rpm
         if not lo_rpm <= rpm <= hi_rpm:
             findings.insert(0, checks.Finding(
                 "ERROR", f"{rpm} rpm outside the spindle range {lo_rpm}..{hi_rpm}"))

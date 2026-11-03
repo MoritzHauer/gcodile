@@ -6,7 +6,7 @@ description: Turn an image into layered laser and mill parts with the gcodile wo
 # From an image to machine files
 
 The owner can do every step in the browser app; you do the same steps with the CLI or Python. Both call the
-functions in `gcodile/workflow.py` and change the same `project.json`, so you can continue what the owner
+functions of `gcodile.workflow` (the package `gcodile/workflow/`) and change the same `project.json`, so you can continue what the owner
 started and the other way round. Your work is the planning, running the tools and checking that the result
 fits. Commands run from the repo root with `.venv/bin/...`.
 

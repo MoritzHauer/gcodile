@@ -18,7 +18,6 @@ from matplotlib.patches import Rectangle
 from .config import Stock, Tool
 from .gcode import Program
 
-
 PREVIEW_PX = 900  # cells along the longer side of a shaded preview: about what the figure shows
 
 
@@ -105,7 +104,7 @@ def _carve(h: np.ndarray, extent, prog: Program, tool: Tool, res: float, track: 
         a, b = np.array(s.start), np.array(s.end)
         steps = max(1, int(np.ceil(np.linalg.norm((b - a)[:2]) / (res / 2))))
         for p in a + (b - a) * np.linspace(0, 1, steps + 1)[:, None]:
-            ix, iy = int(round((p[0] - x0) / res)), int(round((p[1] - y0) / res))
+            ix, iy = round((p[0] - x0) / res), round((p[1] - y0) / res)
             ya, yb, xa, xb = iy - n, iy + n + 1, ix - n, ix + n + 1
             if ya < 0 or xa < 0 or yb > ny or xb > nx:
                 continue  # outside the simulated area, the checker reports this
@@ -131,7 +130,7 @@ def render(prog: Program, stock: Stock, heights: np.ndarray, extent, path, title
     if cut:
         z = np.array([min(s.start[2], s.end[2]) for s in cut])
         segs = np.array([[s.start[:2], s.end[:2]] for s in cut])
-        lc = LineCollection(segs, array=z, cmap="viridis_r", lw=1.2)
+        lc = LineCollection(list(segs), array=z, cmap="viridis_r", lw=1.2)
         ax1.add_collection(lc)
         fig.colorbar(lc, ax=ax1, label="Z [mm]", shrink=0.8)
     ax1.add_patch(Rectangle((0, 0), stock.size_x, stock.size_y, fill=False, ec="k", lw=1))

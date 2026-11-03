@@ -35,7 +35,7 @@ BED = (58, 63, 68)   # the honeycomb under the sheet, where material is cut away
 @dataclass
 class LaserJob:
     name: str
-    machine: Machine | str
+    machine: Machine                    # a Machine, or its id in machines/ (loaded on creation)
     size: tuple[float, float]               # mm, the piece of sheet on the bed
     material: str                           # tools/materials.toml id
     thickness: float
@@ -70,8 +70,8 @@ def build_laser(job: LaserJob, out_dir: Path, burn: BurnSettings | None = None, 
     svg = write_svg(out_dir / f"{job.name}.svg", *job.size, job.cut, job.engrave, job.name)
     parsed = read_svg(svg)
     findings = check_svg(parsed, job.machine, limits)
-    if job.machine.laser.handoff != "lightburn":
-        findings.append(Finding("WARNING", f"{job.machine.id} takes '{job.machine.laser.handoff}' files (VERIFY in the "
+    if job.machine.as_laser().handoff != "lightburn":
+        findings.append(Finding("WARNING", f"{job.machine.id} takes '{job.machine.as_laser().handoff}' files (VERIFY in the "
                                            "profile): this SVG follows LightBurn's colour layers; check that "
                                            f"{job.machine.software or 'its software'} reads it the same way"))
     cut_length = sum(np.sum(np.hypot(*np.diff(np.vstack([s.points, s.points[:1]] if s.closed else [s.points]),
@@ -251,13 +251,15 @@ def plan_laser(name: str, machine: Machine, parts: list[Part], engrave: dict[str
                materials: dict[str, Material] | None = None) -> LaserPlan:
     """Nest `parts` (engraving per part name in `engrave`, same coordinates) onto boards; one job per sheet."""
     materials = load_materials() if materials is None else materials
-    found, groups, loads = [], [], []
+    found: list = []
+    groups: list = []
+    loads: list = []
     for mat, t in sorted({(p.material, p.thickness) for p in parts}):
         info = materials.get(mat)
         size = board or (info.sheet if info else DEFAULT_SHEET)
         blank = machine_blank(size, machine)
         sheets, unplaced = nest([p for p in parts if (p.material, p.thickness) == (mat, t)], blank, margin, web)
-        g = LaserGroup(mat, t, tuple(size), blank, sheets, unplaced, info)
+        g = LaserGroup(mat, t, (size[0], size[1]), blank, sheets, unplaced, info)
         groups.append(g)
         for p in unplaced:
             pw, ph = p.size

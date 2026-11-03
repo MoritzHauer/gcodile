@@ -40,7 +40,7 @@ def test_letters_and_shapes_are_too_big_to_swallow():
 def test_plain_letters_are_chunky_enough_for_a_magnet_and_too_big_to_swallow():
     for c in ALPHABET:
         m = plain_letter(c)
-        x0, y0, x1, y1 = m.outline.bounds
+        x0, _y0, x1, _y1 = m.outline.bounds
         assert m.outline.geom_type == "Polygon" and m.relief is None, c
         assert min_width(m.outline) >= 34 - 1e-6 and 30 < x1 - x0 < 70, c  # about 40 mm wide (W more), I gets bars
         for hole in m.outline.interiors:  # counters stay only where the cutter goes round them
@@ -64,7 +64,7 @@ def test_magnet_piece_closes_the_magnet_in(tmp_path):
     job, (dx, dy) = stack.piece_job(piece, back)
     b = build_job(job, tmp_path, view3d=False)
     assert not [str(f) for o in b.outputs for f in o.findings if f.level != "INFO"]
-    h, (x0, x1, y0, _) = sim.simulate(gcode.parse(b.outputs[0].nc.read_text()), job.stock, b.outputs[0].tool)
+    h, (x0, _x1, y0, _) = sim.simulate(gcode.parse(b.outputs[0].nc.read_text()), job.stock, b.outputs[0].tool)
     x, y = np.meshgrid(x0 + np.arange(h.shape[1]) * 0.2, y0 + np.arange(h.shape[0]) * 0.2)
     at = lambda g: shapely.contains_xy(affinity.translate(g, dx, dy), x, y)
     assert np.allclose(h[at(pocket.shape.buffer(-0.3))], -3.2, atol=1e-6)

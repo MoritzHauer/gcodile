@@ -66,7 +66,7 @@ def load_image(path: Path, max_px: int = 700) -> np.ndarray:
     im = Image.alpha_composite(Image.new("RGBA", im.size, "white"), im).convert("RGB")
     k = max(im.size) / max_px
     if k > 1:
-        im = im.resize((max(1, round(im.width / k)), max(1, round(im.height / k))), Image.LANCZOS)
+        im = im.resize((max(1, round(im.width / k)), max(1, round(im.height / k))), Image.Resampling.LANCZOS)
     return np.asarray(im, dtype=np.float32) / 255
 
 
@@ -157,7 +157,8 @@ def _band_colors(rgb: np.ndarray, dark: np.ndarray, thresholds: list[float]) -> 
     for a, b in zip(edges[:-1], edges[1:]):
         band = (dark >= a) & (dark < b)
         c = rgb[band].mean(axis=0) if band.any() else np.full(3, 1 - (a + b) / 2 if b < 2 else 0.1)
-        out.append(matplotlib.colors.to_hex(np.clip(c, 0, 1)))
+        r, g, b = (float(v) for v in np.clip(c, 0, 1))
+        out.append(matplotlib.colors.to_hex((r, g, b)))
     return out
 
 

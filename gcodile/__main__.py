@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 from pathlib import Path
 
@@ -189,9 +190,9 @@ def _plate_parser(sub) -> None:
                                      "(same as `gcodile app`)",
                        description="Every colour is one operation for the whole plate (pocket, top level, engrave line, "
                                    "hole, cut out, laser fill, laser line, laser cut, off), like LightBurn's "
-                                   "layers. Laser colours go to a LightBurn layer in a hand-off SVG. With mode=layers the plate is a "
-                                   "layered piece: several sheets back to front, moving parts, one stack. Steps: new, "
-                                   "show, set, colour, add-colour, remove-colour, place, object, object-remove, "
+                                   "layers. Laser colours go to a LightBurn layer in a hand-off SVG. With mode=layers the "
+                                   "plate is a layered piece: several sheets back to front, moving parts, one stack. "
+                                   "Steps: new, show, set, colour, add-colour, remove-colour, place, object, object-remove, "
                                    "layer-add, layer, layer-remove, simulate, export.")
     cs = c.add_subparsers(dest="step", required=True)
     proj = lambda p: p.add_argument("project", type=Path, help="plate folder, e.g. projects/sign or private/sign")
@@ -360,7 +361,8 @@ def _code(a) -> int:
         print(f"{a.step}: {r['message']}")
         print(f"Sheet: {cp.folder / rep['project_md']}")
         for m in rep["machines"]:
-            print(f"Plan {m['machine']}: {cp.folder / m['plan']}" + (f", viewer: {cp.folder / m['viewer']}" if m["viewer"] else ""))
+            viewer = f", viewer: {cp.folder / m['viewer']}" if m["viewer"] else ""
+            print(f"Plan {m['machine']}: {cp.folder / m['plan']}{viewer}")
         return 1 if rep["errors"] else 0
     print(f"{a.step}: {r['message']}")
     print(code.summary(cp))
@@ -454,7 +456,8 @@ def _workflow(a) -> int:
         print(f"{a.step}: {r['message']}")
         print(f"Project sheet: {p.folder / rep['project_md']}")
         for m in rep["machines"]:
-            print(f"Plan {m['machine']}: {p.folder / m['plan']}" + (f", viewer: {p.folder / m['viewer']}" if m["viewer"] else ""))
+            viewer = f", viewer: {p.folder / m['viewer']}" if m["viewer"] else ""
+            print(f"Plan {m['machine']}: {p.folder / m['plan']}{viewer}")
         return 1 if rep["errors"] else 0
     print(f"{a.step}: {r['message']}")
     print(wf.summary(p))
@@ -508,10 +511,8 @@ def main(argv=None) -> int:
         if not a.no_browser:
             import webbrowser
             webbrowser.open(url)
-        try:
+        with contextlib.suppress(KeyboardInterrupt):
             server.serve_forever()
-        except KeyboardInterrupt:
-            pass
         return 0
     if a.cmd == "build" and plate.is_plate(a.project):
         if a.sheet:
@@ -527,19 +528,25 @@ def main(argv=None) -> int:
         return _workflow(argparse.Namespace(step="export", project=a.project))
     if a.cmd == "build":
         project, out = _load_job(a.project), a.project / "out"
-        board = tuple(float(v) for v in a.sheet.lower().split("x")) if a.sheet else None
+        board = None
+        if a.sheet:
+            size = [float(v) for v in a.sheet.lower().split("x")]
+            if len(size) != 2:
+                raise SystemExit(f"--sheet: width x height in mm, e.g. 600x1000 (not {a.sheet})")
+            board = (size[0], size[1])
         pb = build_project(project, out, board=board, viewer=not a.no_viewer)
         if pb.stack:
             print("== stack")
             for f in pb.stack.derived:
                 print(f"  {f}")
-        builds = ([pb.own] if pb.own else [b for _, b, _ in pb.stack.layers]) + [ld.built for ld in pb.plan.loads]
-        for b in builds:
-            for o in b.outputs:
+        builds = ([pb.own] if pb.own else [built for _, built, _ in pb.stack.layers] if pb.stack else []) \
+            + [ld.built for ld in pb.plan.loads if ld.built]
+        for built in builds:
+            for o in built.outputs:
                 print(f"== {o.nc}")
                 for f in o.findings:
                     print(f"  {f}")
-            for f in b.milled.findings if b.milled else []:
+            for f in built.milled.findings if built.milled else []:
                 print(f"  {f}")
         for _, lb, _ in pb.stack.lasered if pb.stack else []:
             print(f"== {lb.svg} ({lb.job.machine.id})")
@@ -560,7 +567,7 @@ def main(argv=None) -> int:
         sx, sy, sz = (float(v) for v in a.stock.lower().split("x"))
         stock = Stock(sx, sy, sz, a.material)
         machine = load_machine(a.machine)
-        tool = load_tools(machine.mill.tools)[a.tool]
+        tool = load_tools(machine.as_mill().tools)[a.tool]
         prog = gcode.parse(a.nc.read_text(encoding="utf-8", errors="replace"))
         findings = check(prog, machine, stock, tool, tool.presets.get(stock.preset))
         for f in findings:

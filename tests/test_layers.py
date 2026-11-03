@@ -145,7 +145,7 @@ def test_linear_envelope_is_exact():
 
 def test_stack_builds_every_layer(tmp_path):
     stack = rotary_stack(**CUTS)
-    outputs, derived = build_stack(stack, tmp_path)
+    outputs, _derived = build_stack(stack, tmp_path)
     assert not not_info(outputs)
     for name in ("01-back", "02-disc", "03-spacer", "04-front"):
         assert (tmp_path / name / "SETUP.md").exists() and (tmp_path / name / f"{name}.svg").exists()

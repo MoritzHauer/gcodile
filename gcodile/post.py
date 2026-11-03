@@ -19,7 +19,7 @@ def to_gcode(job: Job, toolpaths: list[Toolpath]) -> str:
     if len(tool_ids) != 1:
         raise ValueError("one G-code file per tool (tool changes are manual)")
     tool = job.tool(toolpaths[0].tool_id)
-    st, mill, rpm = job.stock, job.machine.mill, toolpaths[0].rpm
+    st, mill, rpm = job.stock, job.machine.as_mill(), toolpaths[0].rpm
     by_gcode = mill.spindle_control == "gcode"
     lines = [
         f"(Job: {job.name})",
@@ -40,12 +40,13 @@ def to_gcode(job: Job, toolpaths: list[Toolpath]) -> str:
             g = 0 if m.rapid else 1
             words = []
             for axis, v in (("X", m.x), ("Y", m.y), ("Z", m.z)):
-                if state[axis] is None or abs(state[axis] - v) > 5e-4:
+                last = state[axis]
+                if last is None or abs(last - v) > 5e-4:
                     words.append(f"{axis}{_num(v)}")
                     state[axis] = v
             if not words:
                 continue
-            if g == 1 and state["F"] != m.feed:
+            if m.feed is not None and state["F"] != m.feed:
                 words.append(f"F{_num(m.feed)}")
                 state["F"] = m.feed
             lines.append(f"G{g} " + " ".join(words))

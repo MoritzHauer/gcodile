@@ -47,7 +47,7 @@ def _main_is_safe() -> bool:
 
 def _pool(n: int) -> ProcessPoolExecutor:
     global _POOL, _SIZE
-    if _POOL is None or _SIZE != n:
+    if _POOL is None or n != _SIZE:
         if _POOL is not None:
             _POOL.shutdown(wait=False, cancel_futures=True)
         methods = mp.get_all_start_methods()

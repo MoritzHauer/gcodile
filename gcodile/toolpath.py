@@ -16,6 +16,11 @@ class Move:
     z: float
     feed: float | None = None  # None = rapid (G0)
 
+    @classmethod
+    def at(cls, xy, z: float, feed: float | None = None) -> Move:
+        """A move to the point `xy` (any pair of numbers) at height z."""
+        return cls(float(xy[0]), float(xy[1]), z, feed)
+
     @property
     def rapid(self) -> bool:
         return self.feed is None

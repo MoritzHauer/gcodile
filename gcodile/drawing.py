@@ -153,9 +153,10 @@ def parse(text: str, kind: str | None, fallback, color: str = RED, required: boo
         return move(LineString(subs[0].points)), notes
     open_ = [s.where for s in subs if not s.closed]
     if open_:
-        raise DrawingError(f"{len(open_)} {NAMES.get(color, color)} paths are open ({', '.join(sorted(set(open_)))}): an outline must "
+        where = ", ".join(sorted(set(open_)))
+        raise DrawingError(f"{len(open_)} {NAMES.get(color, color)} paths are open ({where}): an outline must "
                            f"be closed (Inkscape: select both end nodes and join them)")
-    g = Polygon()
+    g: BaseGeometry = Polygon()
     for s in subs:  # even-odd: a closed path inside another is a hole
         if len(s.points) >= 3:
             g = g.symmetric_difference(Polygon(s.points).buffer(0))

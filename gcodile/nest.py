@@ -147,7 +147,7 @@ def nest(parts: list[Part], blank: tuple[float, float], margin: float = 15.0, we
     variants = {id(p): [_variant(p, r, web, cell, grow) for r in rotations] for p in parts}
     for part in sorted(parts, key=lambda p: -p.outline.area):
         best = None
-        for sheet, occ in sheets:
+        for sheet, occ in sheets:  # noqa: B007 - the sheet it fits on is used after the loop
             best = _best(occ, variants[id(part)], bw, bh, margin, origin, cell)
             if best:
                 break

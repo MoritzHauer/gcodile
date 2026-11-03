@@ -117,7 +117,7 @@ def test_svg_export_and_import_round_trip(tmp_path):
             assert obj.override.symmetric_difference(obj.generated).area < 0.002 * obj.generated.area
     assert sorted(cp.objects) == ["fish", "track", "window"]
     assert (cp.folder / "overrides" / "fish.svg").exists() and cp.history[-1]["step"] == "redraw"
-    ls, found = layers(code.run_job(cp))
+    _ls, found = layers(code.run_job(cp))
     assert not loud(found), loud(found)                      # unchanged drawings change nothing
 
 
@@ -235,7 +235,7 @@ def test_job_py_errors_are_reported_with_the_line(tmp_path):
     assert list(loaded.session.params) == ["hole", "label", "deep"]  # declared before it failed
     v = code.view(cp)
     assert v["error"] and v["findings"][0]["level"] == "ERROR" and len(v["params"]) == 3
-    with pytest.raises(WorkflowError, match="job.py failed"):
+    with pytest.raises(WorkflowError, match=r"job\.py failed"):
         code.build(cp)
 
 
@@ -433,7 +433,8 @@ def machining_project(tmp_path, stack=False):
     cp = small(tmp_path, "speeds")
     text = MACHINING_JOB
     if stack:
-        text = text[:text.index('    ops =')] + '''    return Stack("speeds", "shapeoko-3-xxl", [Layer("plate", 6, box(0,0,32,32),
+        text = text[:text.index('    ops =')] + '''    return Stack("speeds", "shapeoko-3-xxl",
+        [Layer("plate", 6, box(0,0,32,32),
         pockets=[Pocket(box(8,8,24,24), "flat-4mm-2f", 3)])])
 '''
     (cp.folder / "job.py").write_text(text)
@@ -550,7 +551,7 @@ def test_laser_only_stack_has_no_machining_card(tmp_path):
     text = (cp.folder / "job.py").read_text().replace('pockets=[Pocket(box(8,8,24,24), "flat-4mm-2f", 3)]',
                                                         'machine="creality-falcon2-22w"')
     # Use the repository's laser profile rather than depending on a concrete id.
-    from gcodile.config import machine_ids, load_machine
+    from gcodile.config import load_machine, machine_ids
     text = text.replace("creality-falcon2-22w", next(mid for mid in machine_ids() if load_machine(mid).kind == "laser"))
     (cp.folder / "job.py").write_text(text)
     assert code.view(cp)["machining"] == []

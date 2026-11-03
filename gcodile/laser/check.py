@@ -145,16 +145,16 @@ def _cuts(f: SvgFile, lim: Limits, out: list[Finding]) -> None:
                 if close.any():
                     hit |= close
                     partner[k].add(int(j))
-        near.append((hit.mean() if len(hit) else 0.0, pts[hit] if hit.any() else None))
-    for k, (share, pts) in enumerate(near):
+        near.append((float(hit.mean()) if len(hit) else 0.0, pts[hit] if hit.any() else None))
+    for k, (share, hits) in enumerate(near):
         if share > 0.9 and any(p < k for p in partner[k]):
             continue  # pair already reported from the other side
         if share > 0.9:
             spots.add("ERROR", "duplicate cut path: it gets cut twice (char and fire risk)",
                       f"{share:.0%} on another path", *subs[k].points[0])
-        elif share > 0.02:
+        elif share > 0.02 and hits is not None:
             spots.add("WARNING", "overlapping cut lines, a shared edge: merge or delete one", f"{share:.0%} of a path",
-                      pts[0].x, pts[0].y)
+                      hits[0].x, hits[0].y)
 
     # narrow gaps between different paths
     for k, line in enumerate(lines):

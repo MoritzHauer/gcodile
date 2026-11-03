@@ -50,7 +50,7 @@ def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | 
     # the plan needs only the geometry: its sheet loads are milled in workers while the layers are built
     if isinstance(project, Stack):
         resolved = project.resolve()
-        tools = {**load_tools(project.machine.mill.tools), **project.tools}
+        tools = {**load_tools(project.machine.as_mill().tools), **project.tools}
         plan = make_plan(project.name, project.machine, parts_of_stack(project, resolved[0]), tools,
                          board=board, margin=project.margin)
         loads = start([(ld.job, sheets / ld.job.name, False) for ld in plan.loads])
@@ -58,7 +58,8 @@ def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | 
         plan.elsewhere, plan.hardware = laser_parts(project, sb.planes), sb.bought
         pb = ProjectBuild(project.name, out, project, plan, stack=sb)
     else:
-        plan = make_plan(project.name, project.machine, parts_of_job(project), project.tools, board=board)
+        plan = make_plan(project.name, project.machine, parts_of_job(project),
+                         project.tools or load_tools(project.machine.as_mill().tools), board=board)
         loads = start([(ld.job, sheets / ld.job.name, False) for ld in plan.loads])
         own = build_job(project, out)
         pb = ProjectBuild(project.name, out, project, plan, own=own)

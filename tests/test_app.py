@@ -46,7 +46,8 @@ def test_api_runs_the_workflow_and_shares_the_project_with_an_agent(server, tmp_
     url, root = server
     status, r = call(url, "/api/new", {"folder": "projects/pic", "width": 150})
     assert status == 200 and r["view"]["trace"] is None and r["view"]["folder"] == "projects/pic"
-    status, r = call(url, "/api/image?project=projects/pic&name=my%20picture.png", raw=picture(tmp_path / "in.png").read_bytes())
+    image = picture(tmp_path / "in.png").read_bytes()
+    status, r = call(url, "/api/image?project=projects/pic&name=my%20picture.png", raw=image)
     assert status == 200, r
     v = r["view"]
     assert v["trace"]["levels"] == 3 and len(v["layers"]) == 4 and (root / "projects/pic/image.png").exists()
@@ -117,7 +118,7 @@ def test_cli_drives_the_same_workflow(tmp_path, capsys):
 
 
 def test_api_moves_and_redraws_image_layers(server, tmp_path):
-    url, root = server
+    url, _root = server
     call(url, "/api/new", {"folder": "projects/pic", "width": 150})
     call(url, "/api/image?project=projects/pic&name=p.png", raw=picture(tmp_path / "in.png").read_bytes())
     run = lambda op, args: call(url, "/api/run", {"project": "projects/pic", "op": op, "args": args})
@@ -153,11 +154,12 @@ def test_cli_moves_and_redraws_image_layers(tmp_path):
 
 def test_api_places_objects_and_adds_motifs(server, tmp_path, monkeypatch):
     import shutil
+
     from gcodile import motifs
     home = tmp_path / "home"
     shutil.copytree(motifs.library_dir("shared"), home / "tools" / "motifs")
     monkeypatch.setattr(motifs, "HOME", home)
-    url, root = server
+    url, _root = server
     call(url, "/api/new", {"folder": "projects/pic", "width": 150})
     status, r = call(url, "/api/image?project=projects/pic&name=p.png", raw=picture(tmp_path / "in.png").read_bytes())
     assert {"shared/cloud", "shared/star"} <= {m["id"] for m in r["view"]["motifs"]} and r["view"]["motifs"][0]["d"]
@@ -171,7 +173,8 @@ def test_api_places_objects_and_adds_motifs(server, tmp_path, monkeypatch):
     disc = max((s for s in r["view"]["shapes"] if s["level"] and s["area"] < 1000), key=lambda s: s["area"])
     status, r = run("detach_shape", {"shape": disc["id"]})
     assert status == 200 and r["view"]["objects"][1]["source"] == f"file:objects/shape-{disc['id']}.svg"
-    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/></svg>'
+    svg = (b'<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm" viewBox="0 0 20 20">'
+           b'<circle cx="10" cy="10" r="9"/></svg>')
     status, r = call(url, "/api/motif?project=projects/pic&library=private&name=dot", raw=svg)
     assert status == 200 and r["result"]["id"] == "private/dot" and (home / "private/motifs/dot.svg").exists()
     assert any(m["id"] == "private/dot" for m in r["view"]["motifs"])
