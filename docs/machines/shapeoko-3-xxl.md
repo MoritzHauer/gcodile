@@ -24,7 +24,7 @@ makerspace, condensed from its course slides and checklist (originals in
    - the collet must **click** into the nut
    - clamp the cutter as short as possible
    - check the speed dial, then mount the dust shoe
-5. Set the work zero: X/Y at the front-left stock corner, then Z on the stock top (paper between cutter and stock). Use **Zero out work offset** on each axis. Raise Z a bit.
+5. Set the work zero: X/Y where the setup sheet says (the front-left stock corner, or for a stack layer the front-left corner of the part), then Z on the stock top (paper between cutter and stock). Use **Zero out work offset** on each axis. Raise Z a bit.
 6. Load the G-code (USB stick, network share "Felicia", or upload via x.flka.space).
 7. Turn on the dust extraction (never for metal), switch the spindle on (switch up), close the enclosure, press **Play**.
 8. **Stay with the machine** (fire risk). If something goes wrong: **Pause** or the **E-stop**.

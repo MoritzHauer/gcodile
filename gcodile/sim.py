@@ -77,14 +77,15 @@ def depth_and_surface(prog: Program, stock: Stock, tool: Tool, res: float = 0.5)
 
 
 def _blank(stock: Stock, res: float, margin: float):
-    """Uncut stock (Z 0) on a spoilboard (Z -thickness), `margin` mm around it."""
-    x0, y0 = -margin, -margin
+    """Uncut stock (Z 0) on a spoilboard (Z -thickness), `margin` mm around it, in G-code coordinates."""
+    sx0, sy0, sx1, sy1 = stock.bounds
+    x0, y0 = sx0 - margin, sy0 - margin
     nx = int(np.ceil((stock.size_x + 2 * margin) / res))
     ny = int(np.ceil((stock.size_y + 2 * margin) / res))
     xs = x0 + np.arange(nx) * res
     ys = y0 + np.arange(ny) * res
-    inside = ((xs[None, :] >= 0) & (xs[None, :] <= stock.size_x)
-              & (ys[:, None] >= 0) & (ys[:, None] <= stock.size_y))
+    inside = ((xs[None, :] >= sx0) & (xs[None, :] <= sx1)
+              & (ys[:, None] >= sy0) & (ys[:, None] <= sy1))
     return np.where(inside, 0.0, -stock.thickness), (x0, x0 + nx * res, y0, y0 + ny * res)
 
 
@@ -133,7 +134,7 @@ def render(prog: Program, stock: Stock, heights: np.ndarray, extent, path, title
         lc = LineCollection(list(segs), array=z, cmap="viridis_r", lw=1.2)
         ax1.add_collection(lc)
         fig.colorbar(lc, ax=ax1, label="Z [mm]", shrink=0.8)
-    ax1.add_patch(Rectangle((0, 0), stock.size_x, stock.size_y, fill=False, ec="k", lw=1))
+    ax1.add_patch(Rectangle(stock.bounds[:2], stock.size_x, stock.size_y, fill=False, ec="k", lw=1))
     ax1.plot(0, 0, "r+", ms=14, mew=2)
     ax1.annotate("zero X0 Y0", (0, 0), (4, -8), textcoords="offset points", color="r")
     ax1.set_title("Toolpath (top view)")

@@ -354,7 +354,7 @@ def make(p: Plate) -> Made:
         stack = Stack(p.slug, machine, [tuple(layers[ly.id] for ly in pl) for pl in planes(p)],
                       material=p.stock.material, cut_tool=p.mill.cut_tool, overcut=p.mill.overcut,
                       stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm,
-                      tab_spacing=p.mill.tab_spacing,
+                      tab_spacing=p.mill.tab_spacing, air_frame=p.mill.air_frame,
                       notes=["Made on the plate workbench: change it in the app (`gcodile app`) or with "
                              "`gcodile plate`, then build again."])
         resolved, derived = stack.resolve()
@@ -454,7 +454,9 @@ def steps(p: Plate, m: Made | None = None) -> list[dict]:
                 by_tool.setdefault(op.tool, []).append(f"{op.label.split(': ', 1)[-1]} ({op.depth:g} mm)")
             files, lines = [], [f"Clamp a {job.stock.size_x:g} x {job.stock.size_y:g} mm piece of {ly.material} "
                                 f"{ly.thickness:g} mm" + (", back face up" if ly.back_pockets else "")
-                                + ", zero X0 Y0 on its front-left corner and Z0 on its top"]
+                                + f", zero X0 Y0 on the layer's front-left corner ({job.stock.origin[0]:g} mm right of and "
+                                f"{job.stock.origin[1]:g} mm behind the piece's front-left corner when the layer "
+                                f"sits in its middle) and Z0 on its top"]
             for n, (tid, labels) in enumerate(by_tool.items(), 1):
                 f = f"{name}_{n}_{tid}.nc" if len(by_tool) > 1 else f"{name}.nc"
                 files.append(f"{name}/{f}")

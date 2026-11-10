@@ -98,7 +98,8 @@ def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, pict
     tools = load_tools(machine.as_mill().tools)
     out = p.out / mid
     stack = Stack(p.name, machine, [], material="multiplex", cut_tool=p.mill.cut_tool, overcut=p.mill.overcut,
-                  stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm, margin=p.mill.margin)
+                  stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm, margin=p.mill.margin,
+                  air_frame=p.mill.air_frame)
     parts, todo = [], []
     cut_r = tools[p.mill.cut_tool].radius if p.mill.cut_tool in tools else 2.0
     for r, m in group:
@@ -126,7 +127,7 @@ def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, pict
         todo.append((r, layer, job, dx, dy))
         parts.append(Part(job.name, job.stock.material, layer.thickness, affinity.translate(layer.shape, dx, dy),
                           list(job.operations), job.tool(p.mill.cut_tool).diameter))
-    plan = make_plan(p.name, machine, parts, tools, margin=p.mill.margin)
+    plan = make_plan(p.name, machine, parts, tools, margin=p.mill.margin, air_frame=p.mill.air_frame)
     from ..parallel import start
     layer_builds = start([(t[2], out / t[2].name, True) for t in todo])
     load_builds = start([(ld.job, out / "sheets" / ld.job.name, False) for ld in plan.loads])

@@ -22,7 +22,7 @@ See [ROADMAP.md](ROADMAP.md) for where this is going.
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/gcodile machines                 # list machine profiles
-.venv/bin/gcodile build projects/heart     # build a project
+.venv/bin/gcodile build projects/heart     # build a project (--air-frame: trace the outer bound in the air first)
 .venv/bin/gcodile app projects/waves       # the image workflow in the browser (127.0.0.1)
 .venv/bin/gcodile app projects/fish        # a code project in the browser: settings, redraw objects, motion
 .venv/bin/gcodile app                      # "New project" -> plate: icons and letters on a board, colours = operations
@@ -53,6 +53,26 @@ Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 ```bash
 .venv/bin/gcodile check my.nc --machine shapeoko-3-xxl --stock 100x95x6 --tool flat-4mm-2f --preview preview.png
 ```
+
+`--origin X,Y` says where X0 Y0 lies, in mm from the stock's front-left corner (default `0,0`), e.g. `15,15` for
+a stack layer zeroed on its part corner with a 15 mm margin.
+
+### Zero point and air frame
+
+Z0 is the stock top. X0 Y0 depends on what is milled:
+
+- a plain `Job`, a plate and a nested sheet load: the front-left corner of the stock (sheet loads keep their margin
+  to the sheet edge);
+- a layer of a stack, and the layers of the workflow app: the front-left corner of the part (its bounding box). The
+  margin only sizes the board, it does not move the G-code. The outline cutter runs at small negative X/Y.
+
+The setup sheet and the G-code header name the zero of each file.
+
+The **air frame** (off by default) makes the start of a mill file trace the outer bound of its cuts once,
+3 mm above the stock (nothing is cut; a spindle switched on by hand keeps running, one set by the G-code starts
+after the frame), then wait 3 s before the job: watch that it stays on the stock and clear
+of the clamps, and press stop if not. It is `Job.air_frame` / `Stack.air_frame` in code, `gcodile build
+--air-frame` for code projects, and the "air frame" box in the mill settings of the workflow app and of a plate.
 
 ## From an image: the workflow app
 

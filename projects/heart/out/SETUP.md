@@ -31,6 +31,7 @@ Checks:
 Simulated stock after all files: `heart_milled.png` (left: top view, design cut lines in blue, red where no cutter reaches; right: 3D view).
 
 - [INFO] Milled result: 2 mm² of the design no cutter reaches (rounded inside corners and details narrower than the cutter)
+- [INFO] Outline comparison tolerance: 0.3 mm XY (1.5 simulation cells), 0.05 mm Z; drawn pocket edges include the cutter radius
 - heart outside profile: 2 mm² not reached
 
 ## Notes

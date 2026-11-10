@@ -13,7 +13,7 @@ the checks and the job steps in order.
 
 | Part | What it does |
 |---|---|
-| **Plate** (left) | Mill, material, nominal and **measured** thickness, stock size, cutter. Under "Overcut, tabs, feeds": the overcut into the spoilboard, the tab spacing, rpm, feed, plunge and stepdown (empty = the cutter's preset). |
+| **Plate** (left) | Mill, material, nominal and **measured** thickness, stock size, cutter. Under "Overcut, tabs, feeds, air frame": the overcut into the spoilboard, the tab spacing, rpm, feed, plunge and stepdown (empty = the cutter's preset), and the **air frame** (each mill file first traces the outer bound of its cuts 3 mm above the board, nothing is cut, then waits 3 s: time to press stop). |
 | **Laser** (left) | Shown once a colour is a laser operation: the laser (the first that takes LightBurn files, or one you pick), and when both machines work the plate the order, the alignment marks and whether the board has a squared edge. See "Mill and laser" below. |
 | **Library** (left) | Icons (the motif libraries `tools/motifs/` and `private/motifs/`, and the bundled icon sets, with a search and a "fits the cutter" filter), "Import an SVG…", letters (a font and the cap height in mm) and shapes (rectangle, circle, ellipse, hexagon, slot). Click one to place it in the middle, or drag it onto the plate. A new object gets the colour marked ● in the colour table. |
 | **Plate view** (middle) | Design: the objects in their colours, on a 10 mm grid, with the origin. Drag an object to move it (1 mm steps). Red hatching shows details narrower than the cutter, which are lost. Result: what the colours mill, worked out from the shapes. 3D: the same, tilted. |
@@ -101,7 +101,8 @@ Mode **Layered piece** (Plate card) turns the plate into a picture of several sh
 parts: a boat that rides on the waves, a wheel that turns, a slider. It uses the same stack as layered code
 projects (`gcodile/stack.py`, see [code-projects.md](code-projects.md)), so the motions get the same derived parts.
 
-- The plate's X and Y become the **frame** that all layers share (X0 Y0 front-left). The first switch makes the plate
+- The plate's X and Y become the **frame** that all layers share (X0 Y0 front-left). Each layer's G-code is
+  zeroed on the front-left corner of that layer's part, not of its board; the job steps say where that lies. The first switch makes the plate
   the back layer, every object on it.
 - **Layers** (left, front on top): name, thickness, laser, "beside" (in the same plane as the layer behind it, like a
   disc turning in its frame), what it does (⟳ turns, ↔ slides, ⤳ rides a track) and how many objects are on it.
@@ -174,7 +175,7 @@ To make a change for everybody, edit the shipped file in a commit instead.
 
 ### Project spindle speed
 
-Under **Overcut, tabs, feeds**, set **RPM** alongside the feeds. An empty RPM uses the selected cutter's
+Under **Overcut, tabs, feeds, air frame**, set **RPM** alongside the feeds. An empty RPM uses the selected cutter's
 library preset. The value is saved in the project's mill settings and applies to every mill operation,
 including alignment marks and files for layers and nested sheets. The G-code header and setup sheets
 state the rpm actually used. Existing projects without this field keep the library rpm.

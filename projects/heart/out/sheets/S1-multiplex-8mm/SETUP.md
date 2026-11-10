@@ -31,6 +31,7 @@ Checks:
 Simulated stock after all files: `S1-multiplex-8mm_milled.png` (left: top view, design cut lines in blue, red where no cutter reaches; right: 3D view).
 
 - [INFO] Milled result: 0 mm² of the design no cutter reaches (rounded inside corners and details narrower than the cutter)
+- [INFO] Outline comparison tolerance: 0.75 mm XY (1.5 simulation cells), 0.05 mm Z; drawn pocket edges include the cutter radius
 
 ## Notes
 - Sheet load 1 of the project 'heart': Multiplex (birch plywood) 8 mm, saw the 600 x 1000 mm board to 600 x 820 mm first. See ../../PLAN.md.

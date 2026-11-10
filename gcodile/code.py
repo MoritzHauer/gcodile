@@ -311,7 +311,7 @@ def frame(loaded: Loaded) -> tuple[float, float, float, float]:
     if isinstance(p, Stack):
         geoms += [l.shape for plane in p.planes for l in (plane if isinstance(plane, (tuple, list)) else (plane,))]
     elif isinstance(p, Job):
-        geoms += list(p.parts) or [box(0, 0, p.stock.size_x, p.stock.size_y)]
+        geoms += list(p.parts) or [box(*p.stock.bounds)]
     return drawing.frame_of(geoms)
 
 
@@ -616,7 +616,7 @@ def view(cp: CodeProject) -> dict:
         layers = layer_views(p, planes)
     elif isinstance(p, Job):
         kind = "job"
-        parts = unary_union(p.parts) if p.parts else box(0, 0, p.stock.size_x, p.stock.size_y)
+        parts = unary_union(p.parts) if p.parts else box(*p.stock.bounds)
         layers.append({"name": p.name, "plane": 0, "z": 0.0, "thickness": p.stock.thickness, "color": "#e2cfa8",
                        "material": p.stock.material, "machine": p.machine.id, "kind": p.machine.kind, "motion": None,
                        "frames": None, "d": path_d(parts), "size": _size(parts), "pockets": [], "back_pockets": [],

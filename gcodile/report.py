@@ -14,9 +14,12 @@ if TYPE_CHECKING:
 
 
 def write_svg(parts: list[BaseGeometry], stock: Stock, path: Path) -> None:
-    """Parts in stock coordinates, mm units, Y flipped for SVG. Importable in Estlcam, Inkscape, LightBurn."""
+    """Parts on the stock (the SVG's origin at its front-left corner), mm units, Y flipped for SVG.
+    Importable in Estlcam, Inkscape, LightBurn."""
+    ox, oy = stock.origin
+
     def ring_d(coords) -> str:
-        pts = [f"{x:.3f},{stock.size_y - y:.3f}" for x, y in coords]
+        pts = [f"{x + ox:.3f},{stock.size_y - y - oy:.3f}" for x, y in coords]
         return "M " + " L ".join(pts) + " Z"
 
     paths = []
@@ -49,10 +52,23 @@ def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -
         "- Clamp outside the toolpath (see the preview)",
         "",
         "## Zero point",
-        "- **X0 Y0 = front-left corner** of the stock",
+        *(["- **X0 Y0 = front-left corner** of the stock"] if st.origin == (0.0, 0.0) else
+          [f"- **X0 Y0 = front-left corner of the part** (its bounding box), not of the stock: "
+           f"{st.origin[0]:g} mm right of and {st.origin[1]:g} mm behind the stock's front-left corner "
+           f"when the part sits in the middle of the stock",
+           "- The outline's cutter runs a cutter radius outside it, at small negative X and Y"]),
         "- **Z0 = top surface** of the stock (touch off with a sheet of paper)",
         "",
     ]
+    if job.air_frame:
+        lines += [
+            "## Air frame",
+            "- Every file first traces the outer bound of its cuts **3 mm above the stock** (nothing is cut), then waits "
+            "**3 s** before the job starts.",
+            "- Watch that the frame stays on the stock and clear of the clamps. If it does not: **press stop** "
+            "during the frame or the 3 s wait.",
+            "",
+        ]
     for n, o in enumerate(outputs, 1):
         lines += [
             f"## File {n}: `{o.nc.name}`",

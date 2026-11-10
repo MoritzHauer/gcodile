@@ -28,6 +28,7 @@ class Job:
     parts: list[BaseGeometry] = field(default_factory=list)  # exported as SVG
     notes: list[str] = field(default_factory=list)            # shown on the setup sheet
     tools: dict[str, Tool] | None = None                      # default: the machine's library
+    air_frame: bool = False                                   # every file traces its outer bound at Z3 first, then waits 3 s
 
     def __post_init__(self):
         if isinstance(self.machine, str):

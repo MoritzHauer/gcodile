@@ -249,7 +249,8 @@ class Stack:
     feed: float | None = None
     plunge: float | None = None
     rpm: int | None = None
-    margin: float = 15.0                # stock around each part: room for the tool and screws
+    margin: float = 15.0                # stock around each part (the board to clamp), not an offset of X0 Y0
+    air_frame: bool = False             # every mill file traces its outer bound at Z3 first, then waits 3 s
     tab_spacing: float = 150.0          # mm of contour per holding tab
     notes: list[str] = field(default_factory=list)
     positions: tuple = (0.0, 0.5)       # motion positions shown in the preview: numbers, or {layer name: position}
@@ -473,20 +474,22 @@ class Stack:
 
     def placement(self, layer: Layer) -> tuple[Stock, list[float]]:
         """The layer's own stock, and the affine transform [a, b, d, e, xoff, yoff] that moves picture
-        coordinates onto it. A layer milled back face up is turned over left to right (mirrored)."""
+        coordinates into its G-code coordinates: X0 Y0 on the front-left corner of the layer's shape (its
+        bounding box), which lies `margin` mm inside the stock. A layer milled back face up is turned over
+        left to right (mirrored)."""
         flip = bool(layer.back_pockets)
         g = affinity.scale(layer.shape, -1, 1, origin=(0, 0)) if flip else layer.shape
         minx, miny, maxx, maxy = g.bounds
-        stock = Stock(math.ceil(maxx - minx + 2 * self.margin - 1e-6), math.ceil(maxy - miny + 2 * self.margin - 1e-6),
-                      layer.thickness, layer.material or self.material)
-        dx = (stock.size_x - (maxx - minx)) / 2 - minx
-        dy = (stock.size_y - (maxy - miny)) / 2 - miny
-        return stock, [-1.0 if flip else 1.0, 0.0, 0.0, 1.0, dx, dy]
+        w, h = maxx - minx, maxy - miny
+        sx, sy = math.ceil(w + 2 * self.margin - 1e-6), math.ceil(h + 2 * self.margin - 1e-6)
+        stock = Stock(sx, sy, layer.thickness, layer.material or self.material,
+                      origin=(round((sx - w) / 2, 3), round((sy - h) / 2, 3)))
+        return stock, [-1.0 if flip else 1.0, 0.0, 0.0, 1.0, -minx, -miny]
 
     def layer_job(self, layer: Layer, number: int, name: str | None = None,
                   notes: list[str] | None = None) -> tuple[Job, tuple[float, float]]:
         """One sheet: pockets first (sheet still whole), then holes and windows, the outline last.
-        Returns the job and the (dx, dy) that moves picture coordinates onto its stock; a layer with
+        Returns the job and the (dx, dy) that moves picture coordinates into its G-code coordinates; a layer with
         back pockets is milled back face up and mirrored (x -> -x) before that move."""
         if layer.pockets and layer.back_pockets:
             raise ValueError(f"{layer.name}: pockets in both faces need two setups; move one side's pockets "
@@ -528,7 +531,7 @@ class Stack:
         notes = [*notes, face, f"Through cuts go {self.overcut:g} mm into the spoilboard. If the sheet is thicker "
                                f"than {layer.thickness + self.overcut:g} mm, change its thickness in job.py and rebuild."]
         job = Job(name=name or f"{number:02d}-{layer.name}", machine=self.machine, stock=stock,
-                  operations=ops, notes=notes, tools=tools)
+                  operations=ops, notes=notes, tools=tools, air_frame=self.air_frame)
         return job, (m[4], m[5])
 
     def piece_job(self, piece: Piece, layer: Layer) -> tuple[Job, tuple[float, float]]:
@@ -859,10 +862,12 @@ def _shade(color: str, f: float) -> str:
 
 
 def write_layer_svg(layer: Layer, stock: Stock, offset, path: Path) -> None:
-    """One sheet in stock coordinates (as milled): paint areas, pockets (blue), cut lines (black).
-    `offset` is (dx, dy), or the affine transform [a, b, d, e, dx, dy] of Stack.placement."""
+    """One sheet on its stock (as milled), the SVG's origin at the stock's corner: paint areas, pockets (blue),
+    cut lines (black). `offset` is (dx, dy), or the affine transform [a, b, d, e, dx, dy] of Stack.placement:
+    it moves picture coordinates into G-code coordinates, `stock.origin` then onto the stock."""
     m = list(offset) if len(offset) == 6 else [1, 0, 0, 1, *offset]
     h = stock.size_y
+    ox, oy = stock.origin
     move = lambda g: affinity.affine_transform(g, m)
     sheet = move(layer.shape)
     groups = [
@@ -872,7 +877,7 @@ def write_layer_svg(layer: Layer, stock: Stock, offset, path: Path) -> None:
                      for p in layer.pockets + layer.back_pockets]),
         ("cut", [(sheet, "fill:none;stroke:#000000;stroke-width:0.3")]),
     ]
-    _write_svg(path, stock.size_x, h, groups, lambda x, y: (x, h - y))
+    _write_svg(path, stock.size_x, h, groups, lambda x, y: (x + ox, h - y - oy))
 
 
 def write_picture_svg(planes, path: Path) -> None:

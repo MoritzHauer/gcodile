@@ -163,7 +163,8 @@ def _design(pb: ProjectBuild) -> str:
     shapes = job.parts or []
     st = job.stock
     body = "".join(_path(g, fill=DEFAULT_PART, stroke="#333", width=0.4) for g in shapes)
-    svg = _svg((0, 0, st.size_x, st.size_y), f'<rect x="0" y="0" width="{st.size_x:g}" height="{st.size_y:g}" '
+    x0, y0, x1, y1 = st.bounds
+    svg = _svg((x0, y0, x1, y1), f'<rect x="{x0:g}" y="{y0:g}" width="{st.size_x:g}" height="{st.size_y:g}" '
                                               f'fill="#f3ead8" stroke="#999" stroke-width="0.4"/>{body}')
     return (f"<p>The parts as drawn, on the job's own stock {st.size_x:g} x {st.size_y:g} x {st.thickness:g} mm "
             f"({E(st.material)}).</p><div class=fig>{svg}</div>")
@@ -210,7 +211,10 @@ def _unit(pb: ProjectBuild, b: Built, title: str, layer) -> str:
     head = (f'<h3 id="unit-{E(job.name)}">{E(title)}</h3><p>{E(st.material)} <b>{st.thickness:g} mm</b>, '
             f"own stock {st.size_x:g} x {st.size_y:g} mm"
             + (f', or on <a href="#sheet-{load.number}" data-go="sheets">sheet load {load.number}</a>' if load else "")
-            + (f". Moves: {type(layer.motion).__name__.lower()}." if layer is not None and layer.motion else ".") + "</p>")
+            + (f". Moves: {type(layer.motion).__name__.lower()}." if layer is not None and layer.motion else ".")
+            + f" Zero X0 Y0: {E(st.zero)}."
+            + (" Each file traces its outer bound 3 mm above the stock first (air frame), then waits 3 s: press stop "
+               "if it does not fit." if job.air_frame else "") + "</p>")
     figs = []
     drawn = b.outputs[0].nc.parent / f"{job.name}.svg" if b.outputs else None
     if drawn and drawn.exists():

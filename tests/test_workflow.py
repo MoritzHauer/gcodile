@@ -156,9 +156,10 @@ def test_build_makes_checked_files_and_the_two_level_sheet(project):
     layers = wf.resolve(p)
     made = wf.make(p, layers[2], wf.get_trace(p))
     minx, miny, maxx, maxy = made.sheet.bounds
-    dx, dy = (sx - (maxx - minx)) / 2 - minx, (sy - (maxy - miny)) / 2 - miny
+    dx, dy = -minx, -miny  # X0 Y0 on the sheet's front-left corner, the stock around it
+    stock = Stock(sx, sy, t, origin=((sx - (maxx - minx)) / 2, (sy - (maxy - miny)) / 2))
     tool = load_tools("mill")[p.mill.cut_tool]
-    h, (x0, _, y0, _) = sim.simulate(gcode.parse((p.folder / nc).read_text()), Stock(sx, sy, t), tool)
+    h, (x0, _, y0, _) = sim.simulate(gcode.parse((p.folder / nc).read_text()), stock, tool)
     x, y = np.meshgrid(x0 + np.arange(h.shape[1]) * 0.2 - dx, y0 + np.arange(h.shape[0]) * 0.2 - dy)
     top = layers[2].geom["top"].intersection(made.sheet)
     assert np.all(h[shapely.contains_xy(top.buffer(-0.5), x, y)] == 0)
@@ -385,3 +386,14 @@ def test_image_rpm_and_all_speeds_reach_layer_and_sheet_files(tmp_path):
         assert "18000" in (nc.parent / "SETUP.md").read_text()
     wf.set_settings(p, mill={"rpm": ""})
     assert wf.load(p.folder).mill.rpm is None
+
+
+def test_air_frame_setting_reaches_the_mill_files(project):
+    p = project
+    wf.suggest(p, "layers", count=3)
+    wf.set_settings(p, mill={"air_frame": True})
+    assert wf.load(p.folder).mill.air_frame is True
+    r = wf.simulate(p)["report"]
+    assert r["errors"] == 0, r
+    files = [p.folder / f for row in r["layers"] for f in row["files"] if f.endswith(".nc")]
+    assert files and all("AIR FRAME" in f.read_text() for f in files)

@@ -308,3 +308,40 @@ def test_laser_layer_passes_the_laser_checks(tmp_path):
     assert not [str(f) for f in lb.findings if f.level != "INFO"]
     assert lb.job.size == (110.0, 110.0) and lb.engrave_area == pytest.approx(disc.area / 2, rel=0.02)
     assert lb.black is not None and lb.black > 0.5  # the engraving burns dark in the simulation
+
+
+def test_layer_zero_is_its_part_corner_not_the_stock_corner(tmp_path):
+    shape = box(30, 20, 110, 70)  # anywhere in the picture
+    layer = Layer("plate", 4, shape)
+    stack = Stack("t", "shapeoko-3-xxl", [layer], margin=15, **CUTS)
+    job, (dx, dy) = stack.layer_job(layer, 1)
+    assert (dx, dy) == (-30, -20)
+    assert stack.to_stock(layer, shape).bounds == pytest.approx((0, 0, 80, 50))
+    # the margin still sizes the board, centred around the part, but no longer moves the G-code
+    assert (job.stock.size_x, job.stock.size_y) == (110, 80)
+    assert job.stock.origin == (15, 15) and job.stock.bounds == (-15, -15, 95, 65)
+    [out] = build(job, tmp_path)
+    assert not not_info([out])
+    pts = gcode.parse(out.nc.read_text()).points()
+    cut = pts[pts[:, 2] < 0]
+    r = out.tool.radius
+    assert cut[:, 0].min() == pytest.approx(-r, abs=0.01) and cut[:, 1].min() == pytest.approx(-r, abs=0.01)
+    assert cut[:, 0].max() == pytest.approx(80 + r, abs=0.01) and cut[:, 1].max() == pytest.approx(50 + r, abs=0.01)
+    assert "front-left corner of the part" in out.nc.read_text()
+    assert "front-left corner of the part" in (tmp_path / "SETUP.md").read_text()
+    # mirrored (back face up): the zero is the corner of the turned-over part
+    back = Layer("back", 4, shape, back_pockets=[Pocket(box(40, 30, 60, 50), "flat-4mm-2f", 1)])
+    assert stack.to_stock(back, shape).bounds == pytest.approx((0, 0, 80, 50))
+
+
+def test_stack_air_frame_reaches_every_mill_file(tmp_path):
+    (tmp_path / "job.py").write_text(
+        "from shapely.geometry import box\n"
+        "from gcodile import Layer, Stack\n"
+        "def job():\n"
+        "    return Stack('two', 'shapeoko-3-xxl', [Layer('a', 3, box(0, 0, 40, 30)), Layer('b', 3, box(0, 0, 40, 30))])\n")
+    assert main(["build", str(tmp_path), "--air-frame", "--no-viewer"]) == 0
+    files = list((tmp_path / "out").rglob("*.nc"))
+    assert any("sheets" in f.parts for f in files) and len(files) >= 3  # the layers and the nested sheet loads
+    assert all("AIR FRAME" in f.read_text() and "G4 P3" in f.read_text() for f in files)
+    assert "## Air frame" in (tmp_path / "out" / "01-a" / "SETUP.md").read_text()

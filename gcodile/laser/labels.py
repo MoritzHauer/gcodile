@@ -33,12 +33,14 @@ def label_glyphs(layer, pocket, height: float | None = None) -> BaseGeometry:
 
 
 def write_depth_labels(layer, stock, matrix: list[float], path: Path) -> Path:
-    """`matrix` moves picture coordinates onto the stock (Stack.placement). The face that is up gets the labels;
+    """`matrix` moves picture coordinates into the job's G-code coordinates (Stack.placement), `stock.origin`
+    then onto the stock: the SVG's origin is the stock's corner. The face that is up gets the labels;
     a mirrored layer gets mirrored positions, but text that reads."""
     h = stock.size_y
+    ox, oy = stock.origin
 
     def d(geom: BaseGeometry) -> str:
-        return " ".join("M " + " L ".join(f"{x:.3f},{h - y:.3f}" for x, y in ring.coords[:-1]) + " Z"
+        return " ".join("M " + " L ".join(f"{x + ox:.3f},{h - y - oy:.3f}" for x, y in ring.coords[:-1]) + " Z"
                         for p in polygons(geom) for ring in (p.exterior, *p.interiors))
 
     move = lambda g: affinity.affine_transform(g, matrix)

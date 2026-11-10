@@ -472,10 +472,16 @@ def main(argv=None) -> int:
     b.add_argument("--sheet", help="WxH in mm: nest onto boards of this size (e.g. an offcut) instead of the "
                                    "material library's")
     b.add_argument("--no-viewer", action="store_true", help="skip viewer.html")
+    b.add_argument("--air-frame", action="store_true",
+                   help="every mill file first traces the outer bound of its cuts 3 mm above the stock (spindle off), "
+                        "then waits 3 s: time to press stop if it does not fit")
     sub.add_parser("machines", help="list machine profiles")
     c = sub.add_parser("check", help="check and simulate any .nc file (e.g. from Estlcam)")
     c.add_argument("nc", type=Path)
     c.add_argument("--stock", required=True, help="WxDxT in mm, e.g. 100x95x6")
+    c.add_argument("--origin", default="0,0", metavar="X,Y",
+                   help="where the file's X0 Y0 lies on the stock, mm right of and behind its front-left corner "
+                        "(default 0,0: the corner; a gcodile layer: see its SETUP.md)")
     c.add_argument("--tool", required=True)
     c.add_argument("--material", default="wood")
     c.add_argument("--machine", required=True, choices=machine_ids())
@@ -517,6 +523,8 @@ def main(argv=None) -> int:
     if a.cmd == "build" and plate.is_plate(a.project):
         if a.sheet:
             print("--sheet is not used for plates: the stock is the plate")
+        if a.air_frame:
+            print("--air-frame is not used for plates: switch on air_frame in the plate's mill settings")
         try:
             return _plate(argparse.Namespace(step="export", project=a.project))
         except wf.WorkflowError as e:
@@ -525,9 +533,13 @@ def main(argv=None) -> int:
     if a.cmd == "build" and not (a.project / "job.py").exists() and (a.project / wf.STATE).exists():
         if a.sheet:
             print("--sheet is not used for workflow projects: their boards come from tools/materials.toml")
+        if a.air_frame:
+            print("--air-frame is not used for workflow projects: switch on air_frame in their mill settings")
         return _workflow(argparse.Namespace(step="export", project=a.project))
     if a.cmd == "build":
         project, out = _load_job(a.project), a.project / "out"
+        if a.air_frame:
+            project.air_frame = True
         board = None
         if a.sheet:
             size = [float(v) for v in a.sheet.lower().split("x")]
@@ -565,7 +577,8 @@ def main(argv=None) -> int:
             print(f"Viewer: {pb.viewer}")
     else:
         sx, sy, sz = (float(v) for v in a.stock.lower().split("x"))
-        stock = Stock(sx, sy, sz, a.material)
+        ox, oy = (float(v) for v in a.origin.split(","))
+        stock = Stock(sx, sy, sz, a.material, origin=(ox, oy))
         machine = load_machine(a.machine)
         tool = load_tools(machine.as_mill().tools)[a.tool]
         prog = gcode.parse(a.nc.read_text(encoding="utf-8", errors="replace"))

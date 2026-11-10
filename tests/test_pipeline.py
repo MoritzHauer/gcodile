@@ -7,6 +7,7 @@ import pytest
 from gcodile import Stock, build, gcode, sim
 from gcodile.check import check
 from gcodile.config import load_machine, load_tools
+from gcodile.post import _num
 from gcodile.shapes import heart
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -142,3 +143,67 @@ def test_gcode_spindle_control(tmp_path):
 def test_rpm_outside_spindle_range():
     code = HEADER + "M3 S30000\nG1 X10 F500\n"
     assert any("outside" in e for e in levels(code)["ERROR"])
+
+
+def test_air_frame_is_off_by_default(tmp_path):
+    [out] = build(heart_job(), tmp_path)
+    text = out.nc.read_text()
+    assert "AIR FRAME" not in text and "G4" not in text  # the Shapeoko switches its spindle by hand: no wait at all
+
+
+def frame_lines(text: str) -> list[str]:
+    """The G-code from the first lift to the end of the air frame."""
+    lines = [ln for ln in text.splitlines() if not ln.startswith("(")]
+    start = lines.index("G21 G90 G17 G94") + 1
+    return lines[start:lines.index("G4 P3") + 1]
+
+
+def test_air_frame_traces_the_cut_bounds_above_the_stock(tmp_path):
+    job = heart_job()
+    job.air_frame = True
+    [out] = build(job, tmp_path)
+    text = out.nc.read_text()
+    assert "AIR FRAME" in text and "press STOP" in text
+    # the Shapeoko's spindle is switched on by hand: it may run during the frame, so the file must not claim otherwise
+    assert "spindle off" not in text.lower() and "the spindle runs if it was switched on" in text
+    prog = gcode.parse(text)
+    cut = [s for s in prog.segments if not s.rapid and min(s.start[2], s.end[2]) < 0]
+    xy = np.array([p[:2] for s in cut for p in (s.start, s.end)])
+    x0, y0 = xy.min(axis=0)
+    x1, y1 = xy.max(axis=0)
+    feed = next(s.feed for s in cut if s.start[:2] != s.end[:2])
+    n = lambda v: _num(float(v))
+    assert frame_lines(text) == ["G0 Z5", f"G0 X{n(x0)} Y{n(y0)}", "G0 Z3", f"G1 X{n(x1)} F{n(feed)}",
+                                 f"G1 Y{n(y1)}", f"G1 X{n(x0)}", f"G1 Y{n(y0)}", "G0 Z5", "G4 P3"]
+    # the frame cuts nothing (never below Z3) and the job after it is the same as without it
+    wait = text.splitlines().index("G4 P3") + 1
+    assert min(s.end[2] for s in prog.segments if s.line < wait) == pytest.approx(3)
+    assert not [f for f in out.findings if f.level == "ERROR"]
+    job.air_frame = False
+    [plain] = build(job, tmp_path / "plain")
+    h_framed, _ = sim.simulate(prog, job.stock, out.tool)
+    h_plain, _ = sim.simulate(gcode.parse(plain.nc.read_text()), job.stock, plain.tool)
+    assert np.array_equal(h_framed, h_plain)
+
+
+def test_air_frame_comes_before_the_spindle_starts(tmp_path):
+    import dataclasses
+    job = heart_job()
+    job.air_frame = True
+    job.machine = dataclasses.replace(
+        job.machine, mill=dataclasses.replace(job.machine.mill, spindle_control="gcode"))
+    [out] = build(job, tmp_path)
+    lines = out.nc.read_text().splitlines()
+    assert any(ln.startswith("(AIR FRAME:") and "spindle off" in ln for ln in lines)
+    assert lines.index("G4 P3") < lines.index("M3 S24000") < len(lines) - 1 - lines[::-1].index("G4 P3")
+
+
+def test_check_cli_passes_a_file_with_the_air_frame(tmp_path, capsys):
+    from gcodile.__main__ import main
+    job = heart_job()
+    job.air_frame = True
+    [out] = build(job, tmp_path)
+    st = job.stock
+    assert main(["check", str(out.nc), "--machine", "shapeoko-3-xxl", "--tool", out.tool.id,
+                 "--stock", f"{st.size_x:g}x{st.size_y:g}x{st.thickness:g}"]) == 0
+    assert "ERROR" not in capsys.readouterr().out

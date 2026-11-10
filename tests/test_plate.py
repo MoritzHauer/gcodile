@@ -509,3 +509,17 @@ def test_plate_rpm_and_speeds_persist_and_reach_every_operation(tmp_path):
     assert plate.load(p.folder).mill.rpm is None
     assert all(op.generate(plate.job(p)).rpm == load_tools("mill")["flat-6mm-2f"].preset("wood").rpm
                for op in plate.job(p).operations)
+
+
+def test_air_frame_setting_reaches_the_plate_file(tmp_path):
+    p = sample(tmp_path)
+    assert plate.job(p).air_frame is False
+    plate.set_plate(p, air_frame=True)
+    p = plate.load(p.folder)
+    assert p.mill.air_frame and plate.job(p).air_frame
+    rep = plate.build(p)
+    assert rep["errors"] == 0, rep["findings"]
+    [nc] = sorted(p.out.glob("*.nc"))
+    assert "AIR FRAME" in nc.read_text() and "G4 P3" in nc.read_text()
+    # the plate's objects stay where the user put them: its zero is the stock corner, as before
+    assert "front-left stock corner" in nc.read_text()

@@ -148,6 +148,7 @@ class PlateMill:
     rpm: int | None = None
     overcut: float = 0.8                # mm into the spoilboard on through cuts
     tab_spacing: float = 150.0          # mm of outline per holding tab (at least 2)
+    air_frame: bool = False             # every mill file traces its outer bound at Z3 first, then waits 3 s
 
 
 @dataclass
@@ -350,6 +351,8 @@ def _set_plate(p: Plate, changes: dict) -> list[str]:
             p.laser.order = v
         elif k in ("squared", "marks"):
             setattr(p.laser, k, v in (True, "true", "yes", "on", 1, "1"))
+        elif k == "air_frame":
+            p.mill.air_frame = v in (True, "true", "yes", "on", 1, "1")
         elif k == "mode":
             from .plate_layers import set_mode
             set_mode(p, v)
@@ -361,7 +364,8 @@ def _set_plate(p: Plate, changes: dict) -> list[str]:
 
 def set_plate(p: Plate, by: str = "python", **changes) -> dict:
     """Change the plate: name, machine, stock (width, length, material, thickness, measured), the mill settings
-    (cut_tool, stepdown, feed, plunge, overcut, tab_spacing; an empty value = the tool's preset) or the laser
+    (cut_tool, stepdown, feed, plunge, overcut, tab_spacing; an empty value = the tool's preset; air_frame: every
+    mill file traces its outer bound 3 mm above the stock first, then waits 3 s) or the laser
     settings (laser_machine, order: mill-first or laser-first, squared, marks), or the mode: plate or layers (a
     layered piece, gcodile.plate_layers)."""
     done = _set_plate(p, changes)
@@ -1069,7 +1073,8 @@ def job(p: Plate, res: Resolved | None = None) -> Job:
              f"{p.thickness:g} mm + {p.mill.overcut:g} mm into the spoilboard.",
              "The outline with its tabs comes last: the plate stays whole until then. Break the tabs at the end."]
     return Job(name=p.slug, machine=machine, stock=Stock(p.stock.width, p.stock.length, p.thickness, p.stock.material),
-               operations=[op for *_, op in ops], parts=[res.part] if res.cut else [], notes=notes, tools=tools)
+               operations=[op for *_, op in ops], parts=[res.part] if res.cut else [], notes=notes, tools=tools,
+               air_frame=p.mill.air_frame)
 
 
 # ---------------------------------------------------------------- build, report, export

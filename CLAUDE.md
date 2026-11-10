@@ -20,7 +20,8 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 - Mark unverified profile values with `VERIFY` (assumption) or `ESTIMATE` (rough number), so they don't pass as facts.
 
 ## Conventions
-- Units are mm. **X0 Y0 = front-left stock corner, Z0 = stock top.** Negative Z goes into the material.
+- Units are mm. **Z0 = stock top. X0 Y0 = front-left stock corner** for a plain Job, a plate and a sheet load,
+  **front-left part corner** for a stack layer (`Stock.origin`, README "Zero point"). Negative Z goes into the material.
 - A project is `projects/<name>/job.py` with `job() -> Job` (or a `Stack` for layered projects) that names its machine,
   or a workflow project: `project.json` from `gcodile app` / `gcodile workflow` (`gcodile/workflow/`).
   A job.py declares adjustable values with `param()` and redrawable shapes with `named()` (`gcodile/params.py`).

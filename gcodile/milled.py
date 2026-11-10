@@ -121,7 +121,7 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
     pockets = [op for op in pockets if isinstance(op, Pocket)]
 
     outlines = [g for k, g, *_ in design if k == "outline"]
-    solid = unary_union(outlines) if outlines else box(0, 0, st.size_x, st.size_y)
+    solid = unary_union(outlines) if outlines else box(*st.bounds)
     keep = solid.difference(unary_union([g for k, g, *_ in design if k != "outline"] or [Polygon()]))
 
     missed = []

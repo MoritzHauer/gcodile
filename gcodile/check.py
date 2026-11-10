@@ -127,8 +127,9 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
     in_material = [s for s in cut if min(s.start[2], s.end[2]) < 0]
     if in_material:
         xy = np.array([p for s in in_material for p in (s.start[:2], s.end[:2])])
-        over = max(-xy[:, 0].min(), -xy[:, 1].min(),
-                   xy[:, 0].max() - stock.size_x, xy[:, 1].max() - stock.size_y)
+        sx0, sy0, sx1, sy1 = stock.bounds
+        over = max(sx0 - xy[:, 0].min(), sy0 - xy[:, 1].min(),
+                   xy[:, 0].max() - sx1, xy[:, 1].max() - sy1)
         if over > r + 1e-6:
             err(f"tool leaves the stock by {over - r:.1f} mm (check zero point / stock size)")
         elif over > 1e-6:

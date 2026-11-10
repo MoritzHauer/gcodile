@@ -688,7 +688,8 @@ function stepProcess(main) {
       <div class="form"><label>Cut tool<select data-grp="mill" data-k="cut_tool">${toolOpts(m.cut_tool)}</select></label>
         ${num("mill", "stepdown", m.stepdown)}${num("mill", "feed", m.feed, 10)}${num("mill", "plunge", m.plunge, 10)}${num("mill", "rpm", m.rpm, 100)}
         ${num("mill", "overcut", m.overcut)}${num("mill", "margin", m.margin, 1)}
-        <label class="check"><input type="checkbox" data-grp="mill" data-k="round" ${m.round ? "checked" : ""}> round sheets to the cutter</label></div></div>
+        <label class="check"><input type="checkbox" data-grp="mill" data-k="round" ${m.round ? "checked" : ""}> round sheets to the cutter</label>
+        <label class="check" title="Before each mill file: one pass around the outer bound of its cuts, 3 mm above the stock, nothing is cut, then 3 s to press stop if it does not fit"><input type="checkbox" data-grp="mill" data-k="air_frame" ${m.air_frame ? "checked" : ""}> air frame first (3 mm up, then 3 s to stop)</label></div></div>
     <div class="card"><h3>Laser settings</h3>
       <div class="suggest">Only for the burn preview and the checks: relative power and a burn factor (calibrate it with the
         test strip in <code>laser/</code>).</div>
@@ -1151,7 +1152,7 @@ function plateCard() {
       Through cuts: <b>${fmt(st.through, 2)} mm</b> (${st.measured ? "measured" : "nominal"} ${st.used} + ${m.overcut} overcut).</small>`}
     ${st.verify ? `<small><span class="chip warn">VERIFY</span> ${esc(st.verify.replace(/^VERIFY:\s*/, ""))}</small>` : ""}
     <label>Cutter<select data-pset="cut_tool">${opt(lib.tools.map(t => [t.id, `${t.id}${t.owned ? " (owned)" : ""}`]), m.cut_tool)}</select></label>
-    <details><summary>Overcut, tabs, feeds</summary><div class="mini" style="margin-top:6px">
+    <details><summary>Overcut, tabs, feeds, air frame</summary><div class="mini" style="margin-top:6px">
       <div class="two"><label>Overcut, mm<input type="number" step="0.1" min="0" data-pset="overcut" value="${m.overcut}"
         title="into the spoilboard on through cuts; at most ${v.machine.max_spoilboard_cut} mm on this mill"></label>
         <label>Tab every, mm<input type="number" step="10" min="20" data-pset="tab_spacing" value="${m.tab_spacing}"></label></div>
@@ -1159,6 +1160,7 @@ function plateCard() {
         <label>Plunge<input type="number" min="1" data-pset="plunge" value="${m.plunge ?? ""}" placeholder="preset"></label></div>
       <label>RPM<input type="number" min="1" step="100" data-pset="rpm" value="${m.rpm ?? ""}" placeholder="preset"></label>
       <label>Stepdown, mm<input type="number" step="0.5" min="0.1" data-pset="stepdown" value="${m.stepdown ?? ""}" placeholder="preset"></label>
+      <label class="check" title="Before each mill file: one pass around the outer bound of its cuts, 3 mm above the stock, nothing is cut, then 3 s to press stop if it does not fit"><input type="checkbox" data-pset="air_frame" ${m.air_frame ? "checked" : ""}> Air frame first (3 mm up, then 3 s to stop)</label>
       <small>Empty: the cutter's preset from tools/mill.toml${tool ? ` (${esc(tool.id)})` : ""}. Values above it are warned about.</small></div></details>
   </div></div>`;
 }

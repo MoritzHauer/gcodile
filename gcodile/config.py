@@ -115,11 +115,28 @@ class Machine:
 
 @dataclass(frozen=True)
 class Stock:
-    """Raw material block. Zero point convention: X0 Y0 front-left corner, Z0 top surface."""
+    """Raw material block. Z0 is its top surface. X0 Y0 is its front-left corner, unless `origin` puts the
+    zero elsewhere on it: a part milled from its own piece has X0 Y0 on the part's front-left corner."""
     size_x: float
     size_y: float
     thickness: float
     material: str = "wood"  # a material from tools/materials.toml, or directly a key into the tool presets
+    origin: tuple[float, float] = (0.0, 0.0)  # where X0 Y0 lies: mm right of and behind the front-left corner
+
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+        """The stock in G-code coordinates: (min x, min y, max x, max y)."""
+        ox, oy = self.origin
+        return (-ox, -oy, self.size_x - ox, self.size_y - oy)
+
+    @property
+    def zero(self) -> str:
+        """Where X0 Y0 is, for setup sheets and G-code comments."""
+        ox, oy = self.origin
+        if abs(ox) < 1e-9 and abs(oy) < 1e-9:
+            return "front-left stock corner"
+        return (f"front-left corner of the part, {round(ox, 2):g} mm right of and {round(oy, 2):g} mm behind "
+                f"the stock's front-left corner")
 
     @property
     def preset(self) -> str:

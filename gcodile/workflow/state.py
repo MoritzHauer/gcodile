@@ -104,8 +104,9 @@ class MillSettings:
     plunge: float = 300.0
     rpm: int | None = None
     overcut: float = 0.8                    # through cuts reach this far into the spoilboard
-    margin: float = 15.0                    # stock around each part
+    margin: float = 15.0                    # stock around each part (the board to clamp, X0 Y0 stays on the part)
     round: bool = True                      # round each sheet to what the cut tool can make
+    air_frame: bool = False                 # every mill file traces its outer bound at Z3 first, then waits 3 s
 
 
 @dataclass
