@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A sign: outline cut out with tabs, a frame pocket with a round island, an engraved line. 2 user units per mm. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:gcodile="https://github.com/MoritzHauer/cnc-gcodile/inkscape" width="200mm" height="120mm" viewBox="0 0 400 240">
+  <g inkscape:label="Layer 1" inkscape:groupmode="layer" transform="translate(10,10)">
+    <rect id="outline" inkscape:label="Sign outline" gcodile:kind="cut_out" x="10" y="10" width="360" height="200"
+          style="fill:none;stroke:#d40000;stroke-width:1"/>
+  </g>
+  <path id="frame" inkscape:label="Frame pocket" gcodile:kind="pocket" gcodile:depth="3"
+        style="fill:#dde;fill-rule:evenodd;stroke:#0044aa"
+        d="M 60,60 H 340 V 180 H 60 Z M 230,120 A 30,30 0 1 0 170,120 A 30,30 0 1 0 230,120 Z"/>
+  <path id="name" inkscape:label="Name line" gcodile:kind="engrave" gcodile:depth="1"
+        style="fill:none;stroke:#008000" d="M 60,200 L 340,200"/>
+  <circle id="loose" inkscape:label="Not machined" cx="20" cy="20" r="5" style="fill:none;stroke:#999"/>
+</svg>

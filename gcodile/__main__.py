@@ -473,9 +473,14 @@ def main(argv=None) -> int:
                                    "material library's")
     b.add_argument("--no-viewer", action="store_true", help="skip viewer.html")
     b.add_argument("--air-frame", action="store_true",
-                   help="every mill file first traces the outer bound of its cuts 3 mm above the stock (spindle off), "
+                   help="every mill file first traces the outer bound of its cuts 3 mm above the stock (nothing is cut; "
+                        "a spindle switched by hand turns if it is on, a G-code spindle starts after the frame), "
                         "then waits 3 s: time to press stop if it does not fit")
     sub.add_parser("machines", help="list machine profiles")
+    k = sub.add_parser("package", help="make a router file from a job.json (the Inkscape extension writes one); "
+                                       "prints the result as JSON")
+    k.add_argument("job", type=Path)
+    k.add_argument("--out", type=Path, required=True, help="folder for the .nc, preview and SETUP.md")
     c = sub.add_parser("check", help="check and simulate any .nc file (e.g. from Estlcam)")
     c.add_argument("nc", type=Path)
     c.add_argument("--stock", required=True, help="WxDxT in mm, e.g. 100x95x6")
@@ -503,6 +508,9 @@ def main(argv=None) -> int:
             area = " x ".join(f"{v:g}" for v in mm.work_area) or "?"
             print(f"{mid:20} {mm.kind:6} {area:>16} mm  {mm.title}")
         return 0
+    if a.cmd == "package":
+        from .package import main as package_main
+        return package_main(a.job, a.out)
     if a.cmd in ("workflow", "code", "plate"):
         try:
             return {"workflow": _workflow, "code": _code, "plate": _plate}[a.cmd](a)

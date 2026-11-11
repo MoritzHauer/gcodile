@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
+  <name>2 Make and check router file</name>
+  <id>org.gcodile.make_router_file</id>
+  <param name="tab" type="notebook">
+    <page name="make" gui-text="Router file">
+      <param name="thickness" type="float" min="0" max="100" precision="2" gui-text="Board thickness in mm (measure your board, every time):">0</param>
+      <param name="cutter" type="optiongroup" appearance="combo" gui-text="Cutter:">
+        <option value="flat-4mm-2f">Flat 4 mm, 2 flutes</option>
+        <option value="flat-2mm-2f">Flat 2 mm, 2 flutes</option>
+        <option value="flat-6mm-2f">Flat 6 mm, 2 flutes</option>
+        <option value="flat-8mm-2f">Flat 8 mm, 2 flutes</option>
+      </param>
+      <param name="machine" type="optiongroup" appearance="combo" gui-text="Machine:">
+        <option value="shapeoko-3-xxl">Shapeoko 3 XXL</option>
+      </param>
+      <param name="tabs" type="bool" gui-text="Holding tabs (small bridges keep cut parts in the board)">true</param>
+      <param name="air_frame" type="bool" gui-text="Air frame: first trace the outline 3 mm above the board, nothing is cut (a spindle switched by hand turns if it is on)">false</param>
+      <param name="out_dir" type="path" mode="folder" gui-text="Output folder (empty: a folder beside the drawing):"></param>
+    </page>
+    <page name="help" gui-text="Help">
+      <label>The page is the board: its bottom-left corner is the zero point. Set the machining of your shapes first (1 Set machining for selection). This makes the router file, checks it and simulates it. Nothing is offered as ready when a check finds an error. Inkscape remembers the thickness from last time: measure every new board.</label>
+    </page>
+  </param>
+  <effect needs-live-preview="false">
+    <object-type>all</object-type>
+    <effects-menu>
+      <submenu name="G-Codile"/>
+    </effects-menu>
+  </effect>
+  <script>
+    <command location="inx" interpreter="python">gcodile_make.py</command>
+  </script>
+</inkscape-extension>

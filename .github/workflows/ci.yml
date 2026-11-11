@@ -17,6 +17,13 @@ jobs:
         run: ruff check gcodile tests projects
       - name: Types
         run: mypy
-      - run: python -m pytest -q
+      - name: inkex 1.2 for the Inkscape extension tests (Inkscape's own library, without its GUI dependencies)
+        run: |
+          python -m venv /tmp/inkex
+          /tmp/inkex/bin/pip install --no-deps "inkex==1.2.2"
+          /tmp/inkex/bin/pip install "lxml<5" "numpy<2" cssselect packaging
+      - run: python -m pytest -q -rs
+        env:
+          INKEX_PYTHON: /tmp/inkex/bin/python
       - name: Build all projects
         run: for p in projects/*/; do gcodile build "$p"; done

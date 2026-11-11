@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:gcodile="https://github.com/MoritzHauer/cnc-gcodile/inkscape" width="200mm" height="120mm" viewBox="0 0 200 120">
+  <text id="t" inkscape:label="Name" gcodile:kind="engrave" gcodile:depth="1" x="20" y="60">Hello</text>
+</svg>

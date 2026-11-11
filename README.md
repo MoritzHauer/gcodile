@@ -149,6 +149,12 @@ The **Machine settings** tab shows and changes the machine profiles and the cutt
 ESTIMATE marks, and the LightBurn layer of each laser colour. Changes are a gitignored local overlay in
 `private/settings/`; the shipped files stay as they are, and a feed above the library warns on every build.
 
+## Inkscape extension (first version)
+
+Draw in Inkscape, mark each shape as cut out, hole, pocket or engraved line (Extensions > G-Codile), and make a
+checked router file with a preview and a setup sheet. The page is the board. Install with `inkscape/install.sh`;
+the extension calls `gcodile package <job.json> --out <dir>`. See [docs/inkscape.md](docs/inkscape.md).
+
 ## Layout
 
 | Path | Contents |

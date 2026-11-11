@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A hangboard-type part from one 20 mm board: outline, three pockets of different depth, one engraved line. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:gcodile="https://github.com/MoritzHauer/cnc-gcodile/inkscape" width="300mm" height="150mm" viewBox="0 0 300 150">
+  <rect id="board" inkscape:label="Board" gcodile:kind="cut_out" x="10" y="10" width="280" height="130" rx="10"
+        style="fill:none;stroke:#d40000"/>
+  <rect id="p1" inkscape:label="Left edge" gcodile:kind="pocket" gcodile:depth="6" x="30" y="30" width="60" height="30"
+        style="fill:none;stroke:#0044aa"/>
+  <rect id="p2" inkscape:label="Middle pocket" gcodile:kind="pocket" gcodile:depth="10" x="120" y="30" width="60"
+        height="30" rx="5" style="fill:none;stroke:#0044aa"/>
+  <rect id="p3" inkscape:label="Right pocket" gcodile:kind="pocket" gcodile:depth="15" x="210" y="30" width="60"
+        height="30" style="fill:none;stroke:#0044aa"/>
+  <path id="line" inkscape:label="Centre line" gcodile:kind="engrave" gcodile:depth="1" d="M 30,110 H 270"
+        style="fill:none;stroke:#008000"/>
+</svg>

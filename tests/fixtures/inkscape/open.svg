@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:gcodile="https://github.com/MoritzHauer/cnc-gcodile/inkscape" width="200mm" height="120mm" viewBox="0 0 200 120">
+  <path id="open1" inkscape:label="Open line" gcodile:kind="pocket" gcodile:depth="3" d="M 20,20 L 80,20 L 80,80"
+        style="fill:none;stroke:#0044aa"/>
+</svg>
