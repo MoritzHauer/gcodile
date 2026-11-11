@@ -78,10 +78,60 @@ def test_first_move_lifts_z_before_xy(tmp_path):
     # a groove that leaves 0.3 mm of the 6 mm stock: through on a thinner sheet (a magnet would show)
     (HEADER + "G0 X20 Y20\nG1 Z-2.9 F300\nG1 X60 F500\nG1 Z-5.7 F300\nG1 X20 F500\nG0 Z5\n", "pocket floor",
      "WARNING"),
+    # below X0 or Y0: GRBL soft limits stop the job when the zero sits near the front-left limit
+    (HEADER + "G0 X-3 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n", "below X0 or Y0 (smallest X -3.000", "ERROR"),
+    (HEADER + "G0 X10 Y10\nG1 Z-1 F300\nG1 Y-0.5 F500\nG0 Z5\n", "Y -0.500 mm), first on line 5", "ERROR"),
+    # the arc's ends lie on Y 5, its bulge reaches Y -5
+    (HEADER + "G0 X10 Y5\nG1 Z-1 F300\nG3 X30 Y5 I10 J0 F500\nG0 Z5\n", "Y -5.000 mm), first on line 5", "ERROR"),
+
+    # a line longer than the sender lets through at once: 71 characters, a comment
+    (HEADER + "(" + "x" * 69 + ")\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n",
+     "line 3 is 71 characters long (limit 70)", "ERROR"),
 ])
 def test_checker_catches(code, expected, level):
     stock = Stock(100, 100, 30) if expected == "flute length" else STOCK
     assert any(expected in t for t in levels(code, stock=stock)[level]), levels(code, stock=stock)
+
+
+def test_checker_accepts_moves_on_x0_and_y0():
+    on_zero = HEADER + "G0 X0 Y10\nG1 Z-1 F300\nG3 X20 Y10 I10 J0 F500\nG1 Y0\nG0 Z5\n"  # the arc touches Y0
+    assert not any("below X0" in t for t in levels(on_zero)["ERROR"])
+    tiny = HEADER + "G0 X-0.0005 Y-0.001\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n"  # within 0.001 mm: rounding
+    assert not any("below X0" in t for t in levels(tiny)["ERROR"])
+
+
+def test_checker_accepts_lines_of_70_characters():
+    code = HEADER + "(" + "x" * 68 + ")\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n"
+    assert max(gcode.parse(code).lengths) == 70
+    assert not any("characters long" in t for t in levels(code)["ERROR"])
+
+
+def test_every_written_line_is_short(tmp_path):
+    from shapely.geometry import box
+
+    from gcodile import Job, Layer, Stack
+    from gcodile.gcode import MAX_LINE
+    from gcodile.ops import Profile
+    long_name = "a-very-long-layer-name-that-goes-on-and-on-and-on-well-past-seventy-characters"
+    stack = Stack("t", MACHINE, [Layer(long_name, 4, box(0, 0, 60, 40))], air_frame=True)
+    plain = Job(name=long_name, machine=MACHINE, stock=Stock(100, 80, 6), air_frame=True,
+                operations=[Profile(box(10, 10, 70, 50), tool="flat-4mm-2f", depth=6.8, side="outside",
+                                    label="outline " * 12)])
+    built = [*build(heart_job(), tmp_path / "heart"), *build(stack.layer_job(stack.planes[0], 1)[0], tmp_path / "layer"),
+             *build(plain, tmp_path / "plain")]
+    assert len(built) == 3
+    for out in built:
+        text = out.nc.read_text()
+        assert max(len(line) for line in text.splitlines()) <= MAX_LINE, out.nc
+        assert "AIR FRAME" in text or "heart" in out.nc.name
+        assert not [f for f in out.findings if "characters long" in f.text]
+    head = (tmp_path / "layer").glob("*.nc").__next__().read_text().splitlines()
+    assert sum(line.startswith("(") for line in head[:12]) > 5  # the long comments, wrapped
+
+
+def test_arc_extremes_are_points():
+    prog = gcode.parse("G21 G90\nG0 X10 Y5\nG3 X30 Y5 I10 J0 F500\n")
+    assert prog.points()[:, 1].min() == pytest.approx(-5)
 
 
 def test_holding_tabs_are_no_thin_floor(tmp_path):
@@ -194,7 +244,8 @@ def test_air_frame_comes_before_the_spindle_starts(tmp_path):
         job.machine, mill=dataclasses.replace(job.machine.mill, spindle_control="gcode"))
     [out] = build(job, tmp_path)
     lines = out.nc.read_text().splitlines()
-    assert any(ln.startswith("(AIR FRAME:") and "spindle off" in ln for ln in lines)
+    comments = " ".join(ln[1:-1] for ln in lines if ln.startswith("("))  # long comments are wrapped
+    assert "AIR FRAME:" in comments and "spindle off" in comments
     assert lines.index("G4 P3") < lines.index("M3 S24000") < len(lines) - 1 - lines[::-1].index("G4 P3")
 
 

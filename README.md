@@ -54,8 +54,10 @@ Check any `.nc` file, e.g. one made in Estlcam or Fusion:
 .venv/bin/gcodile check my.nc --machine shapeoko-3-xxl --stock 100x95x6 --tool flat-4mm-2f --preview preview.png
 ```
 
-`--origin X,Y` says where X0 Y0 lies, in mm from the stock's front-left corner (default `0,0`), e.g. `15,15` for
-a stack layer zeroed on its part corner with a 15 mm margin.
+`--origin X,Y` says where X0 Y0 lies, in mm from the stock's front-left corner (default `0,0`), e.g. `11,11` for
+a stack layer with a 15 mm margin whose outline a 4 mm cutter cuts (its setup sheet names the numbers).
+Any move below X0 or Y0 is an error: with GRBL soft limits on, a zero near the machine's front-left limit stops
+such a job with an alarm before it moves.
 
 ### Zero point and air frame
 
@@ -63,8 +65,10 @@ Z0 is the stock top. X0 Y0 depends on what is milled:
 
 - a plain `Job`, a plate and a nested sheet load: the front-left corner of the stock (sheet loads keep their margin
   to the sheet edge);
-- a layer of a stack, and the layers of the workflow app: the front-left corner of the part (its bounding box). The
-  margin only sizes the board, it does not move the G-code. The outline cutter runs at small negative X/Y.
+- a layer of a stack, and the layers of the workflow app: the front-left corner of the cut's outer edge, where the
+  cutter reaches furthest left and front (for an outside outline: two cutter radii left of and in front of the part).
+  Every file of the layer, one per cutter, shares it, and no move goes below X0 or Y0. The margin only sizes the
+  board, the part sits in its middle.
 
 The setup sheet and the G-code header name the zero of each file.
 

@@ -310,28 +310,51 @@ def test_laser_layer_passes_the_laser_checks(tmp_path):
     assert lb.black is not None and lb.black > 0.5  # the engraving burns dark in the simulation
 
 
-def test_layer_zero_is_its_part_corner_not_the_stock_corner(tmp_path):
+def test_layer_zero_is_the_outer_corner_of_its_cut(tmp_path):
     shape = box(30, 20, 110, 70)  # anywhere in the picture
     layer = Layer("plate", 4, shape)
     stack = Stack("t", "shapeoko-3-xxl", [layer], margin=15, **CUTS)
+    r = 2.0  # flat-4mm-2f cuts the outline: its edge reaches 2 r outside the part
     job, (dx, dy) = stack.layer_job(layer, 1)
-    assert (dx, dy) == (-30, -20)
-    assert stack.to_stock(layer, shape).bounds == pytest.approx((0, 0, 80, 50))
-    # the margin still sizes the board, centred around the part, but no longer moves the G-code
+    assert (dx, dy) == pytest.approx((-30 + 2 * r, -20 + 2 * r), abs=0.002)
+    assert stack.to_stock(layer, shape).bounds == pytest.approx((2 * r, 2 * r, 80 + 2 * r, 50 + 2 * r), abs=0.002)
+    # the margin still sizes the board, centred around the part, the part stays where it was on it
     assert (job.stock.size_x, job.stock.size_y) == (110, 80)
-    assert job.stock.origin == (15, 15) and job.stock.bounds == (-15, -15, 95, 65)
+    assert job.stock.origin == pytest.approx((15 - 2 * r, 15 - 2 * r), abs=0.002)
+    assert job.stock.bounds[:2] == pytest.approx((-15 + 2 * r, -15 + 2 * r), abs=0.002)
     [out] = build(job, tmp_path)
     assert not not_info([out])
     pts = gcode.parse(out.nc.read_text()).points()
+    assert pts[:, :2].min() >= 0  # nothing below X0 Y0: GRBL soft limits cannot stop it there
     cut = pts[pts[:, 2] < 0]
-    r = out.tool.radius
-    assert cut[:, 0].min() == pytest.approx(-r, abs=0.01) and cut[:, 1].min() == pytest.approx(-r, abs=0.01)
-    assert cut[:, 0].max() == pytest.approx(80 + r, abs=0.01) and cut[:, 1].max() == pytest.approx(50 + r, abs=0.01)
-    assert "front-left corner of the part" in out.nc.read_text()
-    assert "front-left corner of the part" in (tmp_path / "SETUP.md").read_text()
-    # mirrored (back face up): the zero is the corner of the turned-over part
+    assert cut[:, 0].min() == pytest.approx(r, abs=0.01) and cut[:, 1].min() == pytest.approx(r, abs=0.01)
+    assert cut[:, 0].max() == pytest.approx(80 + 3 * r, abs=0.01)
+    head = " ".join(ln[1:-1] for ln in out.nc.read_text().splitlines() if ln.startswith("("))  # comments wrap
+    assert "front-left corner of the cut's outer edge" in head
+    assert "11 mm right of and 11 mm behind" in head
+    assert "front-left corner of the cut's outer edge" in (tmp_path / "SETUP.md").read_text()
+    # mirrored (back face up): the zero is the corner of the turned-over part's cut
     back = Layer("back", 4, shape, back_pockets=[Pocket(box(40, 30, 60, 50), "flat-4mm-2f", 1)])
-    assert stack.to_stock(back, shape).bounds == pytest.approx((0, 0, 80, 50))
+    assert stack.to_stock(back, shape).bounds == pytest.approx((2 * r, 2 * r, 80 + 2 * r, 50 + 2 * r), abs=0.002)
+
+
+def test_layer_files_of_every_tool_share_one_zero_at_or_above_0(tmp_path):
+    # two cutters on one layer: one X0 Y0 for both files (a tool change zeroes Z only), none goes below it;
+    # an air frame traces the tool centres, so it stays at or above 0 too
+    shape = box(0, 0, 90, 60).difference(Point(45, 30).buffer(10))
+    layer = Layer("two", 6, shape, pockets=[Pocket(box(5, 5, 30, 25), "flat-6mm-2f", 2)])
+    stack = Stack("t", "shapeoko-3-xxl", [layer], air_frame=True, **CUTS)
+    job, _ = stack.layer_job(layer, 1)
+    outs = build(job, tmp_path)
+    assert len(outs) == 2 and not not_info(outs)
+    zeros = set()
+    for out in outs:
+        text_ = out.nc.read_text()
+        zeros.add(next(line for line in text_.splitlines() if line.startswith("(Zero:")))
+        pts = gcode.parse(text_).points()
+        assert pts[:, :2].min() >= 0, out.nc.name
+        assert pts[pts[:, 2] < 0][:, :2].min() >= out.tool.radius - 0.002, out.nc.name
+    assert len(zeros) == 1 and "cut's outer edge" in zeros.pop()
 
 
 def test_stack_air_frame_reaches_every_mill_file(tmp_path):

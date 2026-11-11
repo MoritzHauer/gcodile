@@ -24,7 +24,7 @@ makerspace, condensed from its course slides and checklist (originals in
    - the collet must **click** into the nut
    - clamp the cutter as short as possible
    - check the speed dial, then mount the dust shoe
-5. Set the work zero: X/Y where the setup sheet says (the front-left stock corner, or for a stack layer the front-left corner of the part), then Z on the stock top (paper between cutter and stock). Use **Zero out work offset** on each axis. Raise Z a bit.
+5. Set the work zero: X/Y where the setup sheet says (the front-left stock corner, or for a stack layer the front-left corner of the cut's outer edge, where the cutter reaches furthest left and front; the setup sheet says how far that lies from the stock corner), then Z on the stock top (paper between cutter and stock). Use **Zero out work offset** on each axis. Raise Z a bit.
 6. Load the G-code (USB stick, network share "Felicia", or upload via x.flka.space).
 7. Turn on the dust extraction (never for metal), switch the spindle on (switch up), close the enclosure, press **Play**.
 8. **Stay with the machine** (fire risk). If something goes wrong: **Pause** or the **E-stop**.
@@ -41,8 +41,10 @@ makerspace, condensed from its course slides and checklist (originals in
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Jog buttons do nothing after homing, `error:15` in the console | Jog target beyond travel: after homing the machine sits at X+/Y+/Z+ max, and Grbl rejects the whole move | Jog in the **minus** direction (Y− = towards the front) with a small step (10 mm) |
+| Job does not start, or stops right after the first lines, with no error | A line too long for the sender: CNCjs only sends a line once it fits in GRBL's 128-byte receive buffer | Rebuild the file with current gcodile (no line over 70 characters); `gcodile check` reports a long line as an error |
 | Jog buttons greyed out | A loaded program is paused or running | Press **Stop** next to "Upload G-Code" |
 | State shows *Alarm* | Grbl is locked | **Unlock** (`$X`) |
+| `ALARM:2` right after **Play**, nothing moved | Soft limit: a move of the file lies beyond the machine's travel. Usually the file goes below X0/Y0 (negative X/Y) and the zero sits close to the front-left travel limit | **Unlock** clears the alarm. Run `gcodile check` on the file: it reports moves below X0/Y0 as an error. Zero X/Y on the front-left corner of the cut (rebuild with gcodile), or move the stock and its zero away from the front-left limit |
 | State shows *Hold* / *Door* | Paused, or the door switch reports open | Close the enclosure, then **Resume** (`~`) |
 | Keyboard jogging does nothing | Keypad jogging is off | Enable the keypad icon in the Axes widget, then click into the page |
 | Connection drops mid-job | Known FLKA issue | Pause and resume. If that fails: spindle off, red main switch off, wait 1 min, on again, connect, Unlock, Homing, restart the job. The work zero stays stored. |

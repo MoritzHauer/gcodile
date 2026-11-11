@@ -116,7 +116,8 @@ class Machine:
 @dataclass(frozen=True)
 class Stock:
     """Raw material block. Z0 is its top surface. X0 Y0 is its front-left corner, unless `origin` puts the
-    zero elsewhere on it: a part milled from its own piece has X0 Y0 on the part's front-left corner."""
+    zero elsewhere on it: a part milled from its own piece has X0 Y0 on the front-left corner of its cut's outer
+    edge (where the cutter reaches furthest left and front)."""
     size_x: float
     size_y: float
     thickness: float
@@ -135,8 +136,9 @@ class Stock:
         ox, oy = self.origin
         if abs(ox) < 1e-9 and abs(oy) < 1e-9:
             return "front-left stock corner"
-        return (f"front-left corner of the part, {round(ox, 2):g} mm right of and {round(oy, 2):g} mm behind "
-                f"the stock's front-left corner")
+        # no parentheses: this goes into a G-code comment
+        return (f"front-left corner of the cut's outer edge, where the cutter reaches furthest left and front; "
+                f"{round(ox, 2):g} mm right of and {round(oy, 2):g} mm behind the stock's front-left corner")
 
     @property
     def preset(self) -> str:

@@ -10,8 +10,9 @@ import numpy as np
 
 from . import sim
 from .config import Machine, Preset, Stock, Tool
-from .gcode import Program
+from .gcode import MAX_LINE, Program
 
+XY_TOL = 0.001   # mm: X or Y below -XY_TOL is below the zero
 MIN_FLOOR = 0.5  # mm: a pocket floor thinner than this breaks through when the sheet is a little thinner
 
 
@@ -78,6 +79,10 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
 
     for p in prog.problems:
         err(p)
+    long = next(((no, n) for no, n in enumerate(prog.lengths, 1) if n > MAX_LINE), None)
+    if long:
+        err(f"line {long[0]} is {long[1]} characters long (limit {MAX_LINE}). Senders such as CNCjs only send a line "
+            f"once it fits in GRBL's 128-byte receive buffer: a long line can stall the job without an error message")
     if "G21" not in prog.seen:
         err("G21 (millimetres) missing")
     if "G20" in prog.seen:
@@ -93,6 +98,16 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
     pts = prog.points()
     lo, hi = pts.min(axis=0), pts.max(axis=0)
     info(f"Extents X {lo[0]:.1f}..{hi[0]:.1f}  Y {lo[1]:.1f}..{hi[1]:.1f}  Z {lo[2]:.2f}..{hi[2]:.2f} mm")
+
+    # Below X0 or Y0: X0 Y0 must be the front-left corner of everything the cutter touches
+    below = [(s.line, s.end) for s in prog.segments if s.end[0] < -XY_TOL or s.end[1] < -XY_TOL]
+    if pts[0][0] < -XY_TOL or pts[0][1] < -XY_TOL:
+        below.insert(0, (prog.segments[0].line, pts[0]))
+    if below:
+        err(f"moves go below X0 or Y0 (smallest X {lo[0]:.3f}, Y {lo[1]:.3f} mm), first on line {below[0][0]}. "
+            f"With GRBL soft limits on, a zero near the machine's front-left limit stops the job with an alarm "
+            f"before it moves: X0 Y0 must be the front-left corner of the cut (where the cutter reaches furthest "
+            f"left and front)")
 
     # Machine limits
     wx, wy, *_ = machine.work_area

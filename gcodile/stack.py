@@ -28,7 +28,9 @@ for a laser layer), plus STACK.md (layers, pieces, parts to buy, assembly), <nam
 """
 from __future__ import annotations
 
+import hashlib
 import math
+import pickle
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from itertools import combinations
@@ -51,8 +53,9 @@ from shapely.ops import substring, unary_union
 from .check import Finding
 from .config import Machine, Stock, load_machine, load_tools
 from .job import Built, Job, Output
-from .ops import Pocket, Profile, Tabs
+from .ops import Pocket, Profile, Tabs, prepare_pockets
 from .shapes import SMALL_PARTS, min_width
+from .toolpath import Toolpath
 
 
 @dataclass
@@ -258,6 +261,7 @@ class Stack:
     hardware: list[str] = field(default_factory=list)  # more parts to buy, one line each
     alignments: list[Alignment] = field(default_factory=list)
     tools: dict = field(default_factory=dict)  # cutters outside the library, by id, for the plan of the boards
+    _corners: dict = field(default_factory=dict, init=False, repr=False, compare=False)  # see cut_corner
 
     def __post_init__(self):
         if isinstance(self.machine, str):
@@ -474,9 +478,17 @@ class Stack:
 
     def placement(self, layer: Layer) -> tuple[Stock, list[float]]:
         """The layer's own stock, and the affine transform [a, b, d, e, xoff, yoff] that moves picture
-        coordinates into its G-code coordinates: X0 Y0 on the front-left corner of the layer's shape (its
-        bounding box), which lies `margin` mm inside the stock. A layer milled back face up is turned over
-        left to right (mirrored)."""
+        coordinates into its G-code coordinates: X0 Y0 on the front-left corner of the cut's outer edge, where the
+        cutter reaches furthest left and front (`cut_corner`), so no move of its files goes below X0 or Y0. The
+        layer's shape sits in the middle of the stock, `margin` mm from its edges. A layer milled back face up is
+        turned over left to right (mirrored)."""
+        stock, m = self._part_placement(layer)
+        ex, ey = self._cut_corner(layer, stock, m)
+        ox, oy = stock.origin
+        return replace(stock, origin=(round(ox + ex, 3), round(oy + ey, 3))), [*m[:4], m[4] - ex, m[5] - ey]
+
+    def _part_placement(self, layer: Layer) -> tuple[Stock, list[float]]:
+        """The placement with X0 Y0 on the front-left corner of the layer's shape (its bounding box)."""
         flip = bool(layer.back_pockets)
         g = affinity.scale(layer.shape, -1, 1, origin=(0, 0)) if flip else layer.shape
         minx, miny, maxx, maxy = g.bounds
@@ -486,20 +498,44 @@ class Stack:
                       origin=(round((sx - w) / 2, 3), round((sy - h) / 2, 3)))
         return stock, [-1.0 if flip else 1.0, 0.0, 0.0, 1.0, -minx, -miny]
 
+    def _cut_corner(self, layer: Layer, stock: Stock, m: list[float]) -> tuple[float, float]:
+        """Where the cutter's edge reaches furthest left and front, in the coordinates of `m`: per axis the
+        minimum over every move of every file of the layer of (tool centre - that tool's radius), so all its
+        files share one X0 Y0. Rounded down to 0.001 mm. Generated once per layer and its settings."""
+        tools = {**load_tools(self.machine.as_mill().tools), **self.tools}
+        try:
+            key: bytes | None = hashlib.sha256(pickle.dumps(
+                (layer, stock, m, self.cut_tool, self.overcut, self.stepdown, self.feed, self.plunge, self.rpm,
+                 self.tab_spacing, tools))).digest()
+        except (pickle.PicklingError, TypeError, AttributeError):
+            key = None  # something in it does not pickle: work it out every time
+        if key is not None and key in self._corners:
+            return self._corners[key]
+        job = prepare_pockets(self._layer_job(layer, 0, None, None, stock, m, tools))
+        corner = cut_corner(job, [op.generate(job) for op in job.operations])
+        if key is not None:
+            self._corners[key] = corner
+        return corner
+
     def layer_job(self, layer: Layer, number: int, name: str | None = None,
                   notes: list[str] | None = None) -> tuple[Job, tuple[float, float]]:
         """One sheet: pockets first (sheet still whole), then holes and windows, the outline last.
         Returns the job and the (dx, dy) that moves picture coordinates into its G-code coordinates; a layer with
         back pockets is milled back face up and mirrored (x -> -x) before that move."""
+        stock, m = self.placement(layer)
+        job = self._layer_job(layer, number, name, notes, stock, m,
+                              {**load_tools(self.machine.as_mill().tools), **self.tools})
+        return job, (m[4], m[5])
+
+    def _layer_job(self, layer: Layer, number: int, name: str | None, notes: list[str] | None, stock: Stock,
+                   m: list[float], tools: dict) -> Job:
         if layer.pockets and layer.back_pockets:
             raise ValueError(f"{layer.name}: pockets in both faces need two setups; move one side's pockets "
                              f"to a neighbouring layer")
         if layer.engrave is not None:
             raise ValueError(f"{layer.name}: engraving needs a laser layer (Layer(machine=<a laser>))")
         flip = bool(layer.back_pockets)
-        stock, m = self.placement(layer)
         move = lambda g: affinity.affine_transform(g, m)
-        tools = {**load_tools(self.machine.as_mill().tools), **self.tools}
         r = tools[self.cut_tool].radius
         cut: dict[str, Any] = dict(tool=self.cut_tool, depth=layer.thickness + self.overcut,
                    stepdown=self.stepdown, feed=self.feed, plunge=self.plunge, rpm=self.rpm)
@@ -530,9 +566,8 @@ class Stack:
                              + ", ".join(p.label for p in layer.holes) + "."]
         notes = [*notes, face, f"Through cuts go {self.overcut:g} mm into the spoilboard. If the sheet is thicker "
                                f"than {layer.thickness + self.overcut:g} mm, change its thickness in job.py and rebuild."]
-        job = Job(name=name or f"{number:02d}-{layer.name}", machine=self.machine, stock=stock,
-                  operations=ops, notes=notes, tools=tools, air_frame=self.air_frame)
-        return job, (m[4], m[5])
+        return Job(name=name or f"{number:02d}-{layer.name}", machine=self.machine, stock=stock,
+                   operations=ops, notes=notes, tools=tools, air_frame=self.air_frame)
 
     def piece_job(self, piece: Piece, layer: Layer) -> tuple[Job, tuple[float, float]]:
         k = piece.layers.index(layer) + 1
@@ -547,6 +582,16 @@ class Stack:
     def _tabs(self, contour: Polygon, layer: Layer) -> Tabs:
         count = max(2, round(contour.length / self.tab_spacing))
         return Tabs(count=count, width=6.0, height=min(1.5, layer.thickness / 2))
+
+
+def cut_corner(job: Job, toolpaths: list[Toolpath]) -> tuple[float, float]:
+    """The front-left corner of everything the cutters touch: per axis the minimum over all moves (feed and
+    rapid) of the tool centre minus that tool's radius, rounded down to 0.001 mm. (0, 0) without moves."""
+    xs = [mv.x - job.tool(tp.tool_id).radius for tp in toolpaths for mv in tp.moves]
+    ys = [mv.y - job.tool(tp.tool_id).radius for tp in toolpaths for mv in tp.moves]
+    if not xs:
+        return 0.0, 0.0
+    return math.floor(min(xs) * 1000 + 1e-6) / 1000, math.floor(min(ys) * 1000 + 1e-6) / 1000
 
 
 def laser_files(lb) -> list[Path]:

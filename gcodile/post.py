@@ -1,8 +1,10 @@
 """Grbl post-processor: Toolpaths -> G-code text (ASCII only, mm, absolute)."""
 from __future__ import annotations
 
+import textwrap
 from typing import TYPE_CHECKING
 
+from .gcode import MAX_LINE
 from .toolpath import Toolpath
 
 if TYPE_CHECKING:
@@ -12,6 +14,18 @@ if TYPE_CHECKING:
 def _num(v: float) -> str:
     s = f"{v:.3f}".rstrip("0").rstrip(".")
     return "0" if s == "-0" else s
+
+
+def _short(line: str) -> list[str]:
+    """A comment longer than MAX_LINE wrapped at word boundaries onto several comment lines, each in its own
+    parentheses (a single longer word is split). Parentheses inside a comment would end it early: brackets
+    instead. Other lines as they are."""
+    if not (line.startswith("(") and line.endswith(")")):
+        return [line]
+    text = line[1:-1].replace("(", "[").replace(")", "]")
+    if len(text) + 2 <= MAX_LINE:
+        return [f"({text})"]
+    return [f"({part})" for part in textwrap.wrap(text, MAX_LINE - 2, break_on_hyphens=False)]
 
 
 FRAME_Z = 3.0     # mm above the stock top: the air frame cuts nothing
@@ -102,4 +116,4 @@ def to_gcode(job: Job, toolpaths: list[Toolpath]) -> str:
                 state["F"] = m.feed
             lines.append(f"G{g} " + " ".join(words))
     lines += ["G0 X0 Y0", *(["M5"] if by_gcode else []), "M2", ""]
-    return "\n".join(lines)
+    return "\n".join(part for line in lines for part in _short(line))

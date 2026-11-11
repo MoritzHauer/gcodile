@@ -1,5 +1,6 @@
 """Image tracing and the workflow operation layer: state, suggestions, decisions, checks, build. Synthetic image."""
 import json
+import re
 import shutil
 import zipfile
 
@@ -156,10 +157,17 @@ def test_build_makes_checked_files_and_the_two_level_sheet(project):
     layers = wf.resolve(p)
     made = wf.make(p, layers[2], wf.get_trace(p))
     minx, miny, maxx, maxy = made.sheet.bounds
-    dx, dy = -minx, -miny  # X0 Y0 on the sheet's front-left corner, the stock around it
-    stock = Stock(sx, sy, t, origin=((sx - (maxx - minx)) / 2, (sy - (maxy - miny)) / 2))
+    # X0 Y0 on the front-left corner of the cut's outer edge, named in the file; the sheet sits in the stock's middle
+    code = (p.folder / nc).read_text()
+    head = " ".join(ln[1:-1] for ln in code.splitlines() if ln.startswith("("))  # long comments are wrapped
+    ox, oy = map(float, re.search(r"; ([\d.]+) mm right of and ([\d.]+) mm behind", head).groups())
+    dx, dy = (sx - (maxx - minx)) / 2 - ox - minx, (sy - (maxy - miny)) / 2 - oy - miny
+    stock = Stock(sx, sy, t, origin=(ox, oy))
     tool = load_tools("mill")[p.mill.cut_tool]
-    h, (x0, _, y0, _) = sim.simulate(gcode.parse((p.folder / nc).read_text()), stock, tool)
+    prog = gcode.parse(code)
+    pts = prog.points()
+    assert pts[:, :2].min() >= 0 and pts[pts[:, 2] < 0][:, :2].min(axis=0) == pytest.approx((tool.radius,) * 2, abs=0.01)
+    h, (x0, _, y0, _) = sim.simulate(prog, stock, tool)
     x, y = np.meshgrid(x0 + np.arange(h.shape[1]) * 0.2 - dx, y0 + np.arange(h.shape[0]) * 0.2 - dy)
     top = layers[2].geom["top"].intersection(made.sheet)
     assert np.all(h[shapely.contains_xy(top.buffer(-0.5), x, y)] == 0)

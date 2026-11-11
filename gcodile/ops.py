@@ -245,7 +245,7 @@ def prepare_pockets(job: Job) -> Job:
     drawn = [op.as_drawn() if hasattr(op, "as_drawn") else op for op in job.operations]
     if not any(isinstance(op, Pocket) for op in drawn):
         return job
-    stock = box(0, 0, job.stock.size_x, job.stock.size_y)
+    stock = box(*job.stock.bounds)
     cuts = [(i, op) for i, op in enumerate(drawn)
             if isinstance(op, Profile) and op.depth >= job.stock.thickness and op.side != "on"]
     outers = [op.shape for _, op in cuts if op.side == "outside"]

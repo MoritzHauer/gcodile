@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+MAX_LINE = 70  # characters per line, comments included: gcodile writes no longer line, the checker flags one
 WORD = re.compile(r"([A-Z])\s*([-+]?\d*\.?\d+)")
 
 
@@ -29,6 +30,7 @@ class Program:
     notes: list[str] = field(default_factory=list)
     seen: set[str] = field(default_factory=set)         # modal codes seen, e.g. "G21"
     spindle: list[float] = field(default_factory=list)
+    lengths: list[int] = field(default_factory=list)    # characters of every line as read, comments included
 
     def points(self) -> np.ndarray:
         if not self.segments:
@@ -41,6 +43,7 @@ def parse(text: str) -> Program:
     pos = [0.0, 0.0, 0.0]
     motion, feed, absolute, metric = None, None, True, None
     for no, raw in enumerate(text.splitlines(), 1):
+        prog.lengths.append(len(raw))
         line = re.sub(r"\(.*?\)|;.*", "", raw).upper().strip()
         if not line or line == "%":
             continue
@@ -115,7 +118,11 @@ def _arc(start, end, i, j, clockwise, step=0.5):
     elif not clockwise and sweep <= 0:
         sweep += 2 * np.pi
     n = max(2, int(np.ceil(abs(sweep) * r / step)))
-    t = np.linspace(0, 1, n + 1)
+    # the points where the arc is furthest left, right, front or back are samples too: the checks see its extremes
+    quarter = np.pi / 2
+    k0, k1 = sorted((a0 / quarter, (a0 + sweep) / quarter))
+    extremes = [(k * quarter - a0) / sweep for k in range(int(np.floor(k0)) + 1, int(np.ceil(k1)))]
+    t = np.unique(np.concatenate([np.linspace(0, 1, n + 1), extremes]))
     pts = [(cx + r * np.cos(a0 + sweep * k), cy + r * np.sin(a0 + sweep * k),
             start[2] + (end[2] - start[2]) * k) for k in t]
     pts[-1] = tuple(end)

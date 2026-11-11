@@ -454,7 +454,8 @@ def steps(p: Plate, m: Made | None = None) -> list[dict]:
                 by_tool.setdefault(op.tool, []).append(f"{op.label.split(': ', 1)[-1]} ({op.depth:g} mm)")
             files, lines = [], [f"Clamp a {job.stock.size_x:g} x {job.stock.size_y:g} mm piece of {ly.material} "
                                 f"{ly.thickness:g} mm" + (", back face up" if ly.back_pockets else "")
-                                + f", zero X0 Y0 on the layer's front-left corner ({job.stock.origin[0]:g} mm right of and "
+                                + f", zero X0 Y0 on the front-left corner of the cut's outer edge (where the cutter "
+                                f"reaches furthest left and front: {job.stock.origin[0]:g} mm right of and "
                                 f"{job.stock.origin[1]:g} mm behind the piece's front-left corner when the layer "
                                 f"sits in its middle) and Z0 on its top"]
             for n, (tid, labels) in enumerate(by_tool.items(), 1):

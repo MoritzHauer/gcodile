@@ -102,7 +102,7 @@ parts: a boat that rides on the waves, a wheel that turns, a slider. It uses the
 projects (`gcodile/stack.py`, see [code-projects.md](code-projects.md)), so the motions get the same derived parts.
 
 - The plate's X and Y become the **frame** that all layers share (X0 Y0 front-left). Each layer's G-code is
-  zeroed on the front-left corner of that layer's part, not of its board; the job steps say where that lies. The first switch makes the plate
+  zeroed on the front-left corner of that layer's cut (where the cutter reaches furthest left and front), not of its board; the job steps say where that lies. The first switch makes the plate
   the back layer, every object on it.
 - **Layers** (left, front on top): name, thickness, laser, "beside" (in the same plane as the layer behind it, like a
   disc turning in its frame), what it does (⟳ turns, ↔ slides, ⤳ rides a track) and how many objects are on it.

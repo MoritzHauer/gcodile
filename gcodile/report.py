@@ -53,10 +53,10 @@ def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -
         "",
         "## Zero point",
         *(["- **X0 Y0 = front-left corner** of the stock"] if st.origin == (0.0, 0.0) else
-          [f"- **X0 Y0 = front-left corner of the part** (its bounding box), not of the stock: "
-           f"{st.origin[0]:g} mm right of and {st.origin[1]:g} mm behind the stock's front-left corner "
-           f"when the part sits in the middle of the stock",
-           "- The outline's cutter runs a cutter radius outside it, at small negative X and Y"]),
+          [f"- **X0 Y0 = front-left corner of the cut's outer edge** (where the cutter reaches furthest left and "
+           f"front), not of the stock: {st.origin[0]:g} mm right of and {st.origin[1]:g} mm behind the stock's "
+           f"front-left corner when the part sits in the middle of the stock",
+           "- No move goes below X0 or Y0: the cutter's edge just touches X0 and Y0 at its furthest left and front"]),
         "- **Z0 = top surface** of the stock (touch off with a sheet of paper)",
         "",
     ]
