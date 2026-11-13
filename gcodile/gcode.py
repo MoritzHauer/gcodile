@@ -38,13 +38,52 @@ class Program:
         return np.array([self.segments[0].start] + [s.end for s in self.segments])
 
 
-def parse(text: str) -> Program:
+STRICT_G = (0, 1, 4, 17, 21, 90, 94)
+STRICT_M = (2, 3, 5)
+
+
+def _strict(no: int, raw: str, line: str, words: list[tuple[str, str]], prog: Program, state: dict) -> None:
+    """The extra rules of `parse(strict=True)` for one line."""
+    bad = lambda why: prog.problems.append(f"line {no}: {why}: '{raw.strip()[:40]}'")
+    if state["ended"]:
+        bad("command after the program end (M2)")
+        return
+    if line == "%":
+        bad("not allowed here")
+        return
+    codes = {(letter, float(val)) for letter, val in words}
+    for letter, val in words:
+        v = float(val)
+        if letter == "G" and v not in STRICT_G:
+            bad(f"G{v:g} is not allowed")
+        elif letter == "M" and v not in STRICT_M:
+            bad(f"M{v:g} is not allowed")
+        elif letter == "P" and ("G", 4.0) not in codes:
+            bad("P is only allowed with G4")
+        elif letter not in "GMXYZFSP":
+            bad(f"word {letter}{val} is not allowed")
+    for code, key in ((21.0, "G21"), (90.0, "G90")):
+        if ("G", code) in codes:
+            state[key] = True
+    if any(letter in "XYZ" for letter, _ in words) and not (state.get("G21") and state.get("G90")):
+        bad("move before G21 and G90 are set")
+    if ("M", 2.0) in codes:
+        state["ended"] = True
+
+
+def parse(text: str, strict: bool = False) -> Program:
+    """Read G-code. `strict` is for files that must be checkable to the last word (the V-inlay pair): only
+    G0 G1 G4 G17 G21 G90 G94, M2 M3 M5 and the words X Y Z F S (P with G4), G21 and G90 before the first move,
+    and exactly one M2 with nothing after it. Everything else becomes a problem."""
     prog = Program()
     pos = [0.0, 0.0, 0.0]
     motion, feed, absolute, metric = None, None, True, None
+    state: dict = {"ended": False}
     for no, raw in enumerate(text.splitlines(), 1):
         prog.lengths.append(len(raw))
         line = re.sub(r"\(.*?\)|;.*", "", raw).upper().strip()
+        if strict and line:
+            _strict(no, raw, line, WORD.findall(line), prog, state)
         if not line or line == "%":
             continue
         words = WORD.findall(line)
@@ -104,6 +143,8 @@ def parse(text: str) -> Program:
             for a, b in _arc(pos, target, ij.get("I", 0.0), ij.get("J", 0.0), motion == 2):
                 prog.segments.append(Segment(a, b, False, feed, no))
         pos = target
+    if strict and not state["ended"]:
+        prog.problems.append("the file does not end with M2: it may be cut short")
     return prog
 
 

@@ -103,7 +103,9 @@ def tools(library: str) -> list[dict]:
     out = []
     for tid, t in base.items():
         o = _flat(over.get(tid, {}))
-        fields = [_field(k, v, o.get(k), n.get(f"{tid}.{k}", "")) for k, v in _flat(t).items()]
+        # a preset written on one line carries one comment for all of its values
+        fields = [_field(k, v, o.get(k), n.get(f"{tid}.{k}") or n.get(f"{tid}.{k.rsplit('.', 1)[0]}", ""))
+                  for k, v in _flat(t).items()]
         for f in fields:
             if f["key"].startswith("presets.") and not f["note"]:
                 f["note"] = "FLKA Shapeoko checklist: the upper limit for now"

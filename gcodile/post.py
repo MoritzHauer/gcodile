@@ -11,8 +11,8 @@ if TYPE_CHECKING:
     from .job import Job
 
 
-def _num(v: float) -> str:
-    s = f"{v:.3f}".rstrip("0").rstrip(".")
+def _num(v: float, places: int = 3) -> str:
+    s = f"{v:.{places}f}".rstrip("0").rstrip(".")
     return "0" if s == "-0" else s
 
 
@@ -75,7 +75,8 @@ def air_frame(toolpaths: list[Toolpath], safe_z: float, spindle_by_gcode: bool =
     ]
 
 
-def to_gcode(job: Job, toolpaths: list[Toolpath]) -> str:
+def to_gcode(job: Job, toolpaths: list[Toolpath], precision: int = 3) -> str:
+    """`precision` = decimals of X, Y and Z (3 = 1 um; the V-inlay pair writes 5)."""
     tool_ids = {tp.tool_id for tp in toolpaths}
     if len(tool_ids) != 1:
         raise ValueError("one G-code file per tool (tool changes are manual)")
@@ -106,8 +107,8 @@ def to_gcode(job: Job, toolpaths: list[Toolpath]) -> str:
             words = []
             for axis, v in (("X", m.x), ("Y", m.y), ("Z", m.z)):
                 last = state[axis]
-                if last is None or abs(last - v) > 5e-4:
-                    words.append(f"{axis}{_num(v)}")
+                if last is None or abs(last - v) > 0.5 * 10.0 ** -precision:
+                    words.append(f"{axis}{_num(v, precision)}")
                     state[axis] = v
             if not words:
                 continue

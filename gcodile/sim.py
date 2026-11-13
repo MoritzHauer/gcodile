@@ -1,7 +1,7 @@
 """Material-removal simulation on a height map, plus a preview image.
 
 Works on parsed G-code, so it shows what the machine will really do.
-Supports flat and ball end mills; V-bits can be added as another kernel.
+Supports flat and ball end mills and V-bits. The grid snaps X and Y: for exact heights see sweep.py.
 """
 from __future__ import annotations
 
@@ -30,6 +30,8 @@ def _kernel(tool: Tool, res: float, shrink: float = 0.0) -> np.ndarray:
         k = np.zeros_like(d)
     elif tool.type == "ball":
         k = tool.radius - np.sqrt(np.clip(tool.radius ** 2 - d ** 2, 0, None))
+    elif tool.type == "vbit" and tool.angle:
+        k = np.maximum(0.0, d - tool.tip_flat / 2) / math.tan(math.radians(tool.angle / 2))
     else:
         raise NotImplementedError(f"simulation for tool type {tool.type} not implemented yet")
     k[d > tool.radius - shrink] = np.inf

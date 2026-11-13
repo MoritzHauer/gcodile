@@ -4,6 +4,9 @@
 # owner does not have it is a typical value (ESTIMATE); measure the real cutter.
 #
 # Fields: type = "flat" | "ball" | "vbit"; diameter, flute_length in mm;
+# vbit: angle = included angle in degrees, tip_flat = diameter of the flat at the tip (0 = a point),
+# diameter = largest cutting diameter, flute_length = usable cutting length, shank_diameter,
+# verify = what to measure on the real cutter;
 # owned = the owner has this cutter (builds warn when a job needs one that is not owned);
 # preset: rpm, feed (mm/min), plunge (mm/min), stepdown (mm).
 # Preset keys: wood, foam, aluminium (a material in tools/materials.toml names its preset).
@@ -55,3 +58,32 @@ flutes = 1
 flute_length = 10.0     # ESTIMATE
 owned = false
 presets.aluminium = { rpm = 24000, feed = 500, plunge = 100, stepdown = 0.2 }
+
+# V-bits for V-carve inlays (`gcodile inlay`, docs/inlay.md). The owner has both; the 0.2 mm flat tip is the
+# owner's statement. The other dimensions are typical values for 1/8" single-flute engraving bits
+# (docs/inlay.md lists the sources): measure the real bits. Feeds are conservative first values, not from the
+# FLKA checklist.
+
+[v-30deg-1f]
+type = "vbit"
+angle = 30.0
+flutes = 1
+owned = true
+diameter = 3.175        # VERIFY largest cutting diameter (assumed equal to the 1/8" shank)
+shank_diameter = 3.175  # VERIFY
+flute_length = 6.0      # VERIFY usable cutting length (ESTIMATE)
+tip_flat = 0.2          # stated by the owner: flat at the tip, diameter
+verify = "Measure the bit: largest cutting diameter, shank and usable cutting length."
+presets.wood = { rpm = 18000, feed = 180, plunge = 50, stepdown = 0.5 }  # ESTIMATE: careful first values
+
+[v-60deg-1f]
+type = "vbit"
+angle = 60.0
+flutes = 1
+owned = true
+diameter = 3.175        # VERIFY largest cutting diameter (assumed equal to the 1/8" shank)
+shank_diameter = 3.175  # VERIFY
+flute_length = 3.0      # VERIFY usable cutting length (ESTIMATE)
+tip_flat = 0.2          # stated by the owner: flat at the tip, diameter
+verify = "Measure the bit: largest cutting diameter, shank and usable cutting length."
+presets.wood = { rpm = 18000, feed = 180, plunge = 50, stepdown = 0.5 }  # ESTIMATE: careful first values

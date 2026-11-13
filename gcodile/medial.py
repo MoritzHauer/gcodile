@@ -1,0 +1,228 @@
+"""The medial axis of a region: the lines whose points are equally far from two parts of the outline.
+
+A V-bit that runs along them, deeper where the outline is further away, cuts the region's walls on both sides
+at once. The lines come from the Voronoi diagram of the outline's segments (pyvoronoi, Boost.Polygon): straight
+where two edges or two corners face each other, a parabola between a corner and an edge. Every point carries
+its exact distance to the outline, computed from the two outline parts and not from the diagram.
+
+pyvoronoi is loaded on first use: gcodile works without it, only the V-inlay needs it.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+from shapely.geometry.base import BaseGeometry
+
+SCALE = 100_000        # diagram units per mm (the outline is rounded to 0.01 um)
+INT_LIMIT = 2 ** 30    # Boost Voronoi takes 32-bit integers; keep a factor of two in hand
+
+
+class EngineMissing(RuntimeError):
+    """pyvoronoi is not installed."""
+
+
+@dataclass
+class MedialPath:
+    """One line of the medial axis. `xy` (n, 2) are its points in order, `rho` (n,) their distance to the
+    outline. Between two points the true line and its distance differ from the straight line by at most the
+    `xy_error` asked for. `a` and `b` number the junctions at its ends (lines that meet share the number)."""
+    xy: np.ndarray
+    rho: np.ndarray
+    a: int
+    b: int
+
+
+def _engine():
+    try:
+        import pyvoronoi
+    except ImportError as e:   # pragma: no cover - exercised by a test that hides the module
+        raise EngineMissing("pyvoronoi is not installed") from e
+    return pyvoronoi
+
+
+def _polygons(g: BaseGeometry) -> list:
+    if g.geom_type == "Polygon":
+        return [] if g.is_empty else [g]
+    return [p for p in getattr(g, "geoms", []) if p.geom_type == "Polygon" and not p.is_empty]
+
+
+def _dist_seg(p: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Distance of points p (n, 2) to the segment a-b."""
+    v = b - a
+    u = np.clip(((p - a) @ v) / (v @ v), 0.0, 1.0)
+    return np.hypot(*(p - (a + u[:, None] * v)).T)
+
+
+def _refine(f, u0: float, u1: float, tol: float, depth: int = 0) -> list[float]:
+    """Parameters between u0 and u1 (u1 included) so that straight lines between the points f(u) stay within
+    tol of f: sideways error plus distance error. f(u) -> (x, y, rho)."""
+    p0, p1 = f(u0), f(u1)
+
+    def off(w: float) -> float:
+        q = f(u0 + w * (u1 - u0))
+        dx, dy, dr = (q[k] - ((1 - w) * p0[k] + w * p1[k]) for k in range(3))
+        return math.hypot(dx, dy) + abs(dr)
+
+    # a parabola is furthest from its chord in the middle; the look off-centre is for the other curves
+    if depth >= 20 or (off(0.5) <= tol and off(0.25) <= tol and off(0.75) <= tol):
+        return [u1]
+    um = (u0 + u1) / 2
+    return _refine(f, u0, um, tol, depth + 1) + _refine(f, um, u1, tol, depth + 1)
+
+
+def _straight(va: np.ndarray, vb: np.ndarray, site: tuple) -> Callable[[float], tuple[float, float, float]]:
+    """A straight line of the diagram from va to vb: u in 0..1 -> (x, y, distance to the outline part)."""
+    def f(u: float) -> tuple[float, float, float]:
+        p = va + u * (vb - va)
+        rho = np.hypot(*(p - site[0])) if site[1] is None else _dist_seg(p[None, :], site[0], site[1])[0]
+        return float(p[0]), float(p[1]), float(rho)
+    return f
+
+
+def _parabola(va: np.ndarray, vb: np.ndarray, focus: np.ndarray,
+              seg: tuple) -> Callable[[float], tuple[float, float, float]] | None:
+    """The line between a corner (`focus`) and an edge (`seg`): a parabola, by its place along the edge."""
+    d = seg[1] - seg[0]
+    d = d / np.hypot(*d)
+    n = np.array([-d[1], d[0]])
+    dist = float((focus - seg[0]) @ n)
+    if abs(dist) < 1e-12:
+        return None
+    if dist < 0:
+        n, dist = -n, -dist
+    sf = float((focus - seg[0]) @ d)
+    sa, sb = float((va - seg[0]) @ d), float((vb - seg[0]) @ d)
+
+    def f(u: float) -> tuple[float, float, float]:
+        s = sa + u * (sb - sa)
+        rho = (s - sf) ** 2 / (2 * dist) + dist / 2
+        p = seg[0] + s * d + rho * n
+        return float(p[0]), float(p[1]), float(rho)
+    return f
+
+
+def medial_paths(region: BaseGeometry, xy_error: float = 0.0001, max_rho: float | None = None) -> list[MedialPath]:
+    """The medial axis lines inside `region` (polygons with holes). `xy_error`: how far a line and its
+    distance together may be off between two points. With `max_rho`, lines that are further than that from
+    the outline over their whole length are left out.
+
+    Raises EngineMissing without pyvoronoi and ValueError for a region the diagram cannot hold: too large,
+    or an outline that crosses or touches itself once it is rounded to the diagram's grid.
+    """
+    polys = _polygons(region)
+    if not polys:
+        return []
+    pyvoronoi = _engine()
+    x0, y0, x1, y1 = region.bounds
+    origin = np.array([(x0 + x1) / 2, (y0 + y1) / 2])     # work near zero: full integer range for the outline
+    if max(x1 - x0, y1 - y0) / 2 * SCALE >= INT_LIMIT:
+        raise ValueError(f"the region is too large for the medial axis: {max(x1 - x0, y1 - y0):.0f} mm "
+                         f"(limit {2 * INT_LIMIT / SCALE:.0f} mm)")
+    # the outline as the diagram will see it: on its grid, without repeated points
+    rounded = []
+    for poly in polys:
+        rings = []
+        for ring in [poly.exterior, *poly.interiors]:
+            pts = np.round((np.asarray(ring.coords)[:, :2] - origin) * SCALE) / SCALE
+            pts = pts[np.concatenate([[True], np.any(pts[1:] != pts[:-1], axis=1)])]
+            if len(pts) < 4:
+                raise ValueError("the outline has a part too small for the medial axis (under 0.00001 mm)")
+            rings.append(pts)
+        rounded.append(shapely.Polygon(rings[0], rings[1:]))
+    region = shapely.MultiPolygon(rounded)
+    if not region.is_valid:
+        raise ValueError(f"the outline crosses or touches itself: {shapely.is_valid_reason(region)}")
+    pv = pyvoronoi.Pyvoronoi(SCALE)
+    for poly in rounded:
+        for ring in [poly.exterior, *poly.interiors]:
+            pts = np.asarray(ring.coords)
+            for a, b in zip(pts[:-1], pts[1:]):
+                pv.AddSegment([[float(a[0]), float(a[1])], [float(b[0]), float(b[1])]])
+    pv.Construct()
+    edges, cells = pv.GetEdges(), pv.GetCells()
+    vertices = np.array([[v.X, v.Y] for v in pv.GetVertices()], dtype=float).reshape(-1, 2)
+    shapely.prepare(region)
+
+    def site(cell):
+        if cell.contains_point:
+            return np.array(pv.RetrievePoint(cell), dtype=float) / SCALE, None
+        s = np.array(pv.RetrieveSegment(cell), dtype=float) / SCALE
+        return s[0], s[1]
+
+    out: list[MedialPath] = []
+    for i, e in enumerate(edges):
+        if not e.is_primary or e.start < 0 or e.end < 0 or i > e.twin:
+            continue
+        va, vb = vertices[e.start], vertices[e.end]
+        if np.hypot(*(vb - va)) < 1e-9:
+            continue
+        s1, s2 = site(cells[e.cell]), site(cells[edges[e.twin].cell])
+        both_edges = s1[1] is not None and s2[1] is not None
+        if e.is_linear:
+            f = _straight(va, vb, s1)
+        else:
+            curve = _parabola(va, vb, *((s1[0], s2) if s1[1] is None else (s2[0], s1)))
+            if curve is None:
+                continue
+            f = curve
+        # two edges facing each other: the distance changes evenly along the line
+        us = [1.0] if e.is_linear and both_edges else _refine(f, 0.0, 1.0, xy_error)
+        pts = np.array([f(0.0), *(f(u) for u in us)])
+        # the ends are the diagram's junctions exactly, so that lines meet
+        pts[0, :2], pts[-1, :2] = va, vb
+        # inside or outside: a line never crosses the outline, so every point between its ends must agree
+        look = np.array([f(u)[:2] for u in (0.25, 0.5, 0.75)])
+        inside = shapely.contains_xy(region, look[:, 0], look[:, 1])
+        if inside.any() != inside.all():
+            where = look[1] + origin
+            raise ValueError(f"the medial axis is not clear near X{where[0]:.3f} Y{where[1]:.3f}")
+        if not inside.all():
+            continue
+        if max_rho is not None and pts[:, 2].min() > max_rho:
+            continue
+        out.append(MedialPath(pts[:, :2] + origin, np.maximum(pts[:, 2], 0.0), int(e.start), int(e.end)))
+    return out
+
+
+def clip(path: MedialPath, lo: float, hi: float) -> list[tuple[np.ndarray, np.ndarray, bool, bool]]:
+    """The parts of a line where lo <= rho <= hi, cut exactly at the crossings (rho is taken as changing
+    evenly between two points). Each part: (xy, rho, starts at the line's start, ends at the line's end)."""
+    xy, rho = path.xy, path.rho
+    parts: list[tuple[np.ndarray, np.ndarray, bool, bool]] = []
+    cur_xy: list[np.ndarray] = []
+    cur_rho: list[float] = []
+    first = False
+
+    def close(at_end: bool) -> None:
+        nonlocal cur_xy, cur_rho, first
+        if len(cur_xy) > 1 and math.fsum(np.hypot(*np.diff(np.array(cur_xy), axis=0).T)) > 1e-9:
+            parts.append((np.array(cur_xy), np.array(cur_rho), first, at_end))
+        cur_xy, cur_rho, first = [], [], False
+
+    for k in range(len(rho) - 1):
+        r0, r1 = float(rho[k]), float(rho[k + 1])
+        # the stretch [ua, ub] of this segment that lies between lo and hi
+        if r1 == r0:
+            ua, ub = (0.0, 1.0) if lo <= r0 <= hi else (1.0, 0.0)
+        else:
+            u_lo, u_hi = (lo - r0) / (r1 - r0), (hi - r0) / (r1 - r0)
+            ua, ub = max(0.0, min(u_lo, u_hi)), min(1.0, max(u_lo, u_hi))
+        if ub - ua <= 1e-12:
+            close(False)
+            continue
+        at = lambda u, k=k, r0=r0, r1=r1: (xy[k] + u * (xy[k + 1] - xy[k]), r0 + u * (r1 - r0))
+        if ua > 0.0 or not cur_xy:
+            close(False)
+            p, r = at(ua)
+            cur_xy, cur_rho, first = [p], [r], k == 0 and ua == 0.0
+        p, r = at(ub)
+        cur_xy.append(p)
+        cur_rho.append(r)
+        if ub < 1.0:
+            close(False)
+    close(True)
+    return parts

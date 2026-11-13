@@ -481,6 +481,13 @@ def main(argv=None) -> int:
                                        "prints the result as JSON")
     k.add_argument("job", type=Path)
     k.add_argument("--out", type=Path, required=True, help="folder for the .nc, preview and SETUP.md")
+    i = sub.add_parser("inlay", help="make both boards of a V-carve inlay from a pair.json: pocket and mirrored plug, "
+                                     "checked as a pair (docs/inlay.md)")
+    i.add_argument("pair", type=Path)
+    i.add_argument("--out", type=Path, required=True, help="folder for the router files, pictures and SETUP.md")
+    i.add_argument("--allow-long-job", action="store_true",
+                   help="make a pair that takes more than 2 hours of cutting (accepts the time, skips no check)")
+    i.add_argument("--json", action="store_true", help="print the result as JSON")
     c = sub.add_parser("check", help="check and simulate any .nc file (e.g. from Estlcam)")
     c.add_argument("nc", type=Path)
     c.add_argument("--stock", required=True, help="WxDxT in mm, e.g. 100x95x6")
@@ -511,6 +518,9 @@ def main(argv=None) -> int:
     if a.cmd == "package":
         from .package import main as package_main
         return package_main(a.job, a.out)
+    if a.cmd == "inlay":
+        from .inlay_package import main as inlay_main
+        return inlay_main(a.pair, a.out, a.allow_long_job, a.json)
     if a.cmd in ("workflow", "code", "plate"):
         try:
             return {"workflow": _workflow, "code": _code, "plate": _plate}[a.cmd](a)

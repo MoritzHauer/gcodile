@@ -4,11 +4,12 @@ Levels: ERROR = do not run this file, WARNING = look at it, INFO = facts.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
 
-from . import sim
+from . import sim, sweep
 from .config import Machine, Preset, Stock, Tool
 from .gcode import MAX_LINE, Program
 
@@ -20,6 +21,8 @@ MIN_FLOOR = 0.5  # mm: a pocket floor thinner than this breaks through when the 
 class Finding:
     level: str  # "ERROR" | "WARNING" | "INFO"
     text: str
+    code: str = ""   # a stable name for findings a caller reacts to ("CUT_TOO_DEEP", "UNCHECKED_CODE")
+    value: float | None = None
 
     def __str__(self) -> str:
         return f"[{self.level}] {self.text}"
@@ -67,18 +70,56 @@ def estimate_minutes(prog: Program, machine: Machine) -> float:
     return float(np.sum(t)) / 60.0
 
 
+ENGAGE_CELL = 0.1     # mm: grid of the V-bit engagement check (exact heights at its points)
+ENGAGE_TOL = 0.02     # mm above the stepdown that still counts as one stepdown
+
+
+def vbit_usable_depth(tool: Tool) -> float:
+    """How deep a V-bit cuts before its largest diameter or the end of its cutting edge is reached."""
+    return min(tool.flute_length, (tool.diameter - tool.tip_flat) / (2 * math.tan(math.radians((tool.angle or 0) / 2))))
+
+
+def vbit_engagement(prog: Program, stock: Stock, tool: Tool, limit: float,
+                    before: list[tuple[Program, Tool]] | None = None) -> tuple[float, int]:
+    """The most material (mm, vertically) a V-bit file removes at once and the G-code line of that move.
+    The stock is what the files in `before` really left: a depth that was only planned gives no credit."""
+    c = sweep.cuts(prog, tool)
+    if not len(c):
+        return 0.0, 0
+    reach = float(np.max(c.r - np.minimum(c.a[:, 2], c.b[:, 2]) / c.inv_t)) + ENGAGE_CELL
+    lo = np.minimum(c.a[:, :2].min(axis=0), c.b[:, :2].min(axis=0)) - reach
+    hi = np.maximum(c.a[:, :2].max(axis=0), c.b[:, :2].max(axis=0)) + reach
+    cell = max(ENGAGE_CELL, math.sqrt(float(np.prod(hi - lo)) / 6e6))
+    nx, ny = (math.ceil(v / cell) for v in (hi - lo))
+    xs = lo[0] + (np.arange(nx) + 0.5) * cell
+    ys = lo[1] + (np.arange(ny) + 0.5) * cell
+    sx0, sy0, sx1, sy1 = stock.bounds
+    inside = ((xs[None, :] >= sx0) & (xs[None, :] <= sx1) & (ys[:, None] >= sy0) & (ys[:, None] <= sy1))
+    h = np.where(inside, 0.0, -1e9)   # nothing to cut beside the stock
+    earlier = [sweep.cuts(p, t) for p, t in before or []]
+    if any(len(e) for e in earlier):
+        h = np.minimum(h, sweep.surface(sweep.join(earlier), lo[0], lo[1], cell, nx, ny))
+    worst, line, _ = sweep.engagement(c, h, lo[0], lo[1], cell, limit)
+    return worst, line
+
+
 def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = None,
-          preset: Preset | None = None) -> list[Finding]:
+          preset: Preset | None = None, strict_inlay: bool = False,
+          before: list[tuple[Program, Tool]] | None = None) -> list[Finding]:
+    """`strict_inlay` is for the files of a V-inlay pair, which only fit when cut exactly as planned: feed,
+    plunge and depth per pass above the cutter's values and cuts at the stock edge are errors, not warnings.
+    `before` = the files run earlier on the same stock (their cuts count for the V-bit's depth per pass)."""
     if machine.mill is None:
         raise ValueError(f"{machine.id} is not a mill; laser checks are not implemented yet")
     m = machine.mill
     f: list[Finding] = []
     err = lambda t: f.append(Finding("ERROR", t))
-    warn = lambda t: f.append(Finding("WARNING", t))
+    warn = lambda t: f.append(Finding("ERROR" if strict_inlay else "WARNING", t))
+    advise = lambda t: f.append(Finding("WARNING", t))
     info = lambda t: f.append(Finding("INFO", t))
 
     for p in prog.problems:
-        err(p)
+        f.append(Finding("ERROR", p, "UNCHECKED_CODE"))
     long = next(((no, n) for no, n in enumerate(prog.lengths, 1) if n > MAX_LINE), None)
     if long:
         err(f"line {long[0]} is {long[1]} characters long (limit {MAX_LINE}). Senders such as CNCjs only send a line "
@@ -125,6 +166,9 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
             f"(allowed {m.max_spoilboard_cut} mm)")
     if tool and -lo[2] > tool.flute_length:
         err(f"depth {-lo[2]:.1f} mm > flute length {tool.flute_length} mm of {tool.id}")
+    elif tool and tool.type == "vbit" and tool.angle and -lo[2] > vbit_usable_depth(tool) + 1e-9:
+        err(f"depth {-lo[2]:.2f} mm is deeper than {tool.id} cuts ({vbit_usable_depth(tool):.2f} mm with its "
+            f"cutting diameter {tool.diameter:g} mm and tip {tool.tip_flat:g} mm)")
     if lo[2] > -stock.thickness + 1e-6:
         info(f"not cut through: deepest point {lo[2]:.2f} mm, stock {stock.thickness} mm")
 
@@ -168,10 +212,20 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
             warn(f"plunging at {max(plunges):.0f} mm/min (recommended {preset.plunge:.0f})")
 
     # Depth per pass, measured by carving the stock: what each move really meets
+    if preset and tool and tool.type == "vbit" and tool.angle and cut:
+        doc, line = vbit_engagement(prog, stock, tool, preset.stepdown + ENGAGE_TOL, before)
+        if doc > preset.stepdown + ENGAGE_TOL:
+            f.append(Finding("ERROR" if strict_inlay else "WARNING",
+                             f"line {line}: the V-bit removes {doc:.2f} mm at once (max {preset.stepdown:g} mm)",
+                             "CUT_TOO_DEEP", doc))
+        else:
+            info(f"Deepest V-bit cut per pass {doc:.2f} mm (max {preset.stepdown:g} mm)")
     if preset and tool and tool.type in ("flat", "ball") and cut:
         (doc, line), heights, (x0, x1, y0, _) = sim.depth_and_surface(prog, stock, tool)
         if doc > preset.stepdown + 0.01:
-            warn(f"line {line}: cuts {doc:.2f} mm deep in one pass (recommended max {preset.stepdown:g} mm)")
+            f.append(Finding("ERROR" if strict_inlay else "WARNING",
+                             f"line {line}: cuts {doc:.2f} mm deep in one pass (recommended max "
+                             f"{preset.stepdown:g} mm)", "CUT_TOO_DEEP" if strict_inlay else "", doc))
         else:
             info(f"Deepest cut per pass {doc:.2f} mm (recommended max {preset.stepdown:g} mm)")
         # Floors left under pockets and grooves: too thin, and they break through on a thinner sheet.
@@ -182,7 +236,7 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
         res = (x1 - x0) / heights.shape[1]
         if thin.sum() * res * res > 1.0:
             iy, ix = np.unravel_index(np.argmin(np.where(thin, left, np.inf)), left.shape)
-            warn(f"pocket floor only {left[iy, ix]:.2f} mm thick over {thin.sum() * res * res:.0f} mm² "
+            advise(f"pocket floor only {left[iy, ix]:.2f} mm thick over {thin.sum() * res * res:.0f} mm² "
                  f"(near X {x0 + ix * res:.1f} Y {y0 + iy * res:.1f}): it breaks through if the sheet is "
                  f"thinner than {stock.thickness:g} mm")
     lo_rpm, hi_rpm = m.spindle_rpm
@@ -190,7 +244,7 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
         if not lo_rpm <= rpm <= hi_rpm:
             err(f"spindle speed S{rpm:.0f} outside {lo_rpm}..{hi_rpm} rpm")
     if m.spindle_control == "gcode" and not prog.spindle:
-        warn("spindle is G-code controlled but the program sets no speed (S)")
+        advise("spindle is G-code controlled but the program sets no speed (S)")
 
     # End
     if pts[-1][2] < m.safe_z - 1e-6:

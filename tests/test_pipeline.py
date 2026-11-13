@@ -19,7 +19,7 @@ HEADER = "G21 G90\nG0 Z5\n"
 
 def levels(code: str, **kw) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {"ERROR": [], "WARNING": [], "INFO": []}
-    tool = TOOLS["flat-4mm-2f"]
+    tool = TOOLS[kw.get("tool", "flat-4mm-2f")]
     for f in check(gcode.parse(code), MACHINE, kw.get("stock", STOCK), tool, tool.presets["wood"]):
         out[f.level].append(f.text)
     return out
@@ -87,10 +87,14 @@ def test_first_move_lifts_z_before_xy(tmp_path):
     # a line longer than the sender lets through at once: 71 characters, a comment
     (HEADER + "(" + "x" * 69 + ")\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n",
      "line 3 is 71 characters long (limit 70)", "ERROR"),
+    # a V-bit that goes 1.2 mm into uncut wood in one pass, and one sent deeper than its cutting edge reaches
+    (HEADER + "G0 X10 Y10\nG1 Z-1.2 F50\nG1 X30 F180\nG0 Z5\n", "the V-bit removes 1.20 mm at once", "WARNING"),
+    (HEADER + "G0 X10 Y10\nG1 Z-5.9 F50\nG0 Z5\n", "is deeper than v-30deg-1f cuts (5.55 mm", "ERROR"),
 ])
 def test_checker_catches(code, expected, level):
     stock = Stock(100, 100, 30) if expected == "flute length" else STOCK
-    assert any(expected in t for t in levels(code, stock=stock)[level]), levels(code, stock=stock)
+    kw = {"stock": stock, "tool": "v-30deg-1f" if "V-bit" in expected or "v-30deg" in expected else "flat-4mm-2f"}
+    assert any(expected in t for t in levels(code, **kw)[level]), levels(code, **kw)
 
 
 def test_checker_accepts_moves_on_x0_and_y0():

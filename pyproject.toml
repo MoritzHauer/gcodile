@@ -3,7 +3,7 @@ name = "gcodile"
 version = "0.1.0"
 description = "Code-first toolchain for DIY CNC milling and laser projects"
 requires-python = ">=3.11"
-dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8", "pillow>=10.0"]
+dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8", "pillow>=10.0", "pyvoronoi>=1.2.8"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6", "mypy>=1.11", "types-shapely"]
@@ -30,7 +30,7 @@ files = ["gcodile", "tests"]
 # next step: check_untyped_defs = true (bodies of functions without annotations; 175 findings today)
 
 [[tool.mypy.overrides]]
-module = ["mpl_toolkits.*"]
+module = ["mpl_toolkits.*", "pyvoronoi"]
 ignore_missing_imports = true
 
 [tool.ruff]

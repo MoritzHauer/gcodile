@@ -1,0 +1,21 @@
+{
+ "format": "gcodile-inlay",
+ "version": 1,
+ "name": "notch",
+ "machine": "shapeoko-3-xxl",
+ "stock_xy": [80, 62],
+ "base_thickness": 10,
+ "plug_thickness": 10,
+ "vbit": "v-30deg-1f",
+ "clear_tool": "flat-4mm-2f",
+ "cut_carrier": true,
+ "pocket_depth": 0,
+ "glue_gap": 0.2,
+ "backing_gap": 1.0,
+ "regions": [
+  {"label": "Notch", "source_id": "notch",
+   "outer": [[20, 20], [50, 20], [50, 28], [54, 28], [54, 29], [50, 29], [50, 42], [43, 42], [43, 36], [38, 36],
+             [38, 42], [20, 42]],
+   "holes": [[[28, 27], [34, 27], [34, 33], [28, 33]]]}
+ ]
+}

@@ -26,6 +26,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/gcodile app projects/waves       # the image workflow in the browser (127.0.0.1)
 .venv/bin/gcodile app projects/fish        # a code project in the browser: settings, redraw objects, motion
 .venv/bin/gcodile app                      # "New project" -> plate: icons and letters on a board, colours = operations
+.venv/bin/gcodile inlay tests/fixtures/inlay-notch.json --out /tmp/notch   # V-carve inlay: pocket and plug
 .venv/bin/python -m pytest -q
 ```
 
@@ -154,6 +155,13 @@ ESTIMATE marks, and the LightBurn layer of each laser colour. Changes are a giti
 Draw in Inkscape, mark each shape as cut out, hole, pocket or engraved line (Extensions > G-Codile), and make a
 checked router file with a preview and a setup sheet. The page is the board. Install with `inkscape/install.sh`;
 the extension calls `gcodile package <job.json> --out <dir>`. See [docs/inkscape.md](docs/inkscape.md).
+
+## V-carve inlay
+
+One drawing, two boards: a pocket in the base board and a mirrored plug on a second board, cut with the same
+V-bit and glued together. `gcodile inlay pair.json --out <folder>` makes the router files for both boards, a setup
+sheet and pictures, and writes them only if the simulated plug fits the simulated pocket. Try it with
+`tests/fixtures/inlay-notch.json`. See [docs/inlay.md](docs/inlay.md).
 
 ## Layout
 

@@ -179,6 +179,10 @@ class Tool:
     flute_length: float
     presets: dict[str, Preset] = field(default_factory=dict)
     owned: bool = False                 # the owner has this cutter
+    angle: float | None = None          # vbit: included angle in degrees
+    tip_flat: float = 0.0               # vbit: diameter of the flat at the tip, mm (0 = a point)
+    shank_diameter: float | None = None
+    verify: str = ""                    # what to measure on the real cutter before trusting its numbers
 
     @property
     def radius(self) -> float:
