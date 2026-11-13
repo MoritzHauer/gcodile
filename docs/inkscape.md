@@ -59,7 +59,7 @@ Open **Extensions > G-Codile > 2 Make and check router file** and fill in:
 ## 4. Read the result
 
 The result opens in its own window. Inkscape stays usable while it is open: close it when you are done reading.
-A new result, from either dialog, closes the earlier window, so the window on screen always shows the latest run.
+A new result, from any G-Codile action, closes the earlier window, so the window on screen always shows the latest run.
 
 - **Router file ready**: the picture of the simulated board (`<drawing>_milled.png`), the board size and the
   thickness the file was made for, the cutter, one line per machined shape (what is done, how deep), where to set
@@ -75,6 +75,47 @@ A new result, from either dialog, closes the earlier window, so the window on sc
   crosses itself, a pocket as deep as the board, a shape too close to the page edge, a part narrower than the
   cutter, a page without a size in mm.
 
+## V-inlay: pocket and mirrored plug
+
+For an inlay, use the separate **Extensions > G-Codile > V-inlay: make pocket and plug files…** action.
+Select a filled closed drawing (a group or compound path works). Its filled area becomes contrasting wood;
+its holes remain base wood. Ordinary machining settings from action 1 are ignored. The page is the size of
+both boards, with XY zero at the front-left corner. Leave 10 mm around the drawing for clearing and holding.
+The action leaves the source drawing unchanged and mirrors the plug automatically.
+
+- Measure and enter **both board thicknesses**. They start at 0 (missing), never a sample-board thickness.
+  Inkscape remembers the last entries: measure every new pair.
+- Choose the **V-bit for both boards**: the owned single-flute 30° bit is the default; 60° is the shallower
+  alternative. Both have a 0.2 mm flat tip. **VERIFY** cutting diameter, shank and cutting length against the
+  actual bits; the displayed dimensions are library assumptions. Cut a small wood sample first.
+- Leave **Pocket depth** at 0 for automatic depth, up to 3 mm. **Space for glue** starts at 0.2 mm and
+  **Gap for cutting away the backing** at 1 mm. The result shows the actual depths the command used.
+- **Flat-cutter clearing** and **Cut around the plug, leaving holding tabs** start on, with the 4 mm flat cutter.
+  Without flat clearing the cut-out is disabled and you must trim by hand along `plug_trim.svg`. Turning off
+  cut-out alone also selects hand trimming. The checkbox stays visible because Inkscape's standard dialogs
+  do not change controls in response to another field.
+- **Make a job longer than 2 hours** starts off. If the command refuses a long estimate, read it and enable
+  this checkbox to retry with the same settings. V-bit-only jobs still have a hard 90-minute limit.
+- Choose an **Output folder**, or save the drawing and leave it empty to use `<saved-name>-inlay/` beside it.
+  An unsaved drawing needs an explicit folder.
+
+The Help tab shows the pocket/glue/surface gaps in a section and the rounding caused by a flat tip. Apply
+writes the command's `pair.json` input from the selection and runs the configured program as
+`gcodile inlay <temporary-pair.json> --out <folder> --json`, adding `--allow-long-job` only when requested.
+The extension does no toolpath, depth, time or fit calculation.
+
+**Inlay pair made and checked** shows the composite preview, pocket and mirrored plug file order, individual
+and total estimated times, actual depths, thicknesses and backing, cutters, tabs or hand trimming, zeroing,
+gluing and the command's grid-check sentence and floor-gap range. Use **Open the folder** and read `SETUP.md`.
+Run the numbered pocket files, then the plug files. Re-zero Z on an untouched part of the board's original top
+after every cutter change, never on the pocket floor. Remove tabs or hand-trim before gluing, turn the plug
+face down left-to-right, dry-fit it, glue and let it cure fully before removing the backing.
+
+**Inlay pair not made** shows the command's refusal sentences unchanged, labelled with the affected shape,
+with no stale success picture. Earlier generated pair files are removed; unrelated files stay. Text needs
+**Path > Object to Path**; open or crossing paths need closing or simplifying. The action uses the same result
+window as actions 1 and 2. See [V-carve inlay](inlay.md) for the files, limits and accuracy.
+
 ## 5. At the machine
 
 1. Clamp the board outside the cutter paths (see the picture).
@@ -88,5 +129,5 @@ A new result, from either dialog, closes the earlier window, so the window on sc
 - **Dialog 1 does not show a shape's current setting.** Inkscape's extension dialogs cannot read the selection
   before they open, so the dialog always opens on the last choice (the dialog says so under the choice). Look at
   the colour hint before you press Apply.
-- V-carving and inlays, several layers or boards, moving parts, the laser, other materials than wood, nesting,
+- Standalone V-carving, several layers, moving parts, the laser, other materials than wood, nesting,
   Windows and macOS installers. For those, use the code projects, plates and the workflow app (README).

@@ -57,15 +57,16 @@ def page_mm(svg):
     return size[0], size[1], size[0] / vw, size[1] / vh, vx, vy
 
 
-def shapes_in(elements):
+def shapes_in(elements, refusal=None):
     """(shape elements, sentences for objects that must become a path first) of the selection, groups opened."""
     shapes, refused = [], []
     for el in elements:
         if isinstance(el, NOT_A_PATH):
-            refused.append(reason({"text": "A text, image or clone. Convert it to a path first (Path > Object to "
-                                           "Path), then set its machining again.", "label": label(el)}))
+            refused.append(refusal(el) if refusal else reason({
+                "text": "A text, image or clone. Convert it to a path first (Path > Object to "
+                        "Path), then set its machining again.", "label": label(el)}))
         elif isinstance(el, inkex.Group):
-            s, r = shapes_in(list(el))
+            s, r = shapes_in(list(el), refusal)
             shapes += s
             refused += r
         elif isinstance(el, inkex.ShapeElement) and hasattr(el, "path"):
@@ -92,24 +93,28 @@ def set_machining(el, kind: str, depth: float, width: str = "0.5") -> None:
     style["stroke"] = KINDS[kind][1]
 
 
-def rings_mm(el, page):
+def rings_mm(el, page, flat=None, close=CLOSE, precision=4):
     """The object's outlines in mm, page bottom-left = 0,0, Y up: list of (points, closed)."""
     _, h, sx, sy, vx, vy = page
     path = el.path.to_absolute().transform(el.composed_transform())
+    if flat is not None:
+        # Inlay accuracy is in physical mm, after *all* transforms (also unequal page scales).
+        path = path.transform(inkex.Transform(f"matrix({sx},0,0,{-sy},{-vx * sx},{h + vy * sy})"))
     csp = path.to_superpath()
-    bezier.cspsubdiv(csp, FLAT / min(sx, sy))
+    bezier.cspsubdiv(csp, FLAT / min(sx, sy) if flat is None else flat)
     out = []
     for i, sub in enumerate(csp):
         pts = []
         for node in sub:
             x, y = node[1]
-            p = (round((x - vx) * sx, 4), round(h - (y - vy) * sy, 4))   # the one Y flip: SVG Y down, router Y up
+            p = (round((x - vx) * sx, precision), round(h - (y - vy) * sy, precision)) if flat is None else (
+                round(x, precision), round(y, precision))   # SVG Y down -> router Y up, exactly once
             if not pts or p != pts[-1]:
                 pts.append(p)
         if len(pts) < 2:
             continue
-        closed = _closed(path, i) or _dist(pts[0], pts[-1]) <= CLOSE
-        if closed and _dist(pts[0], pts[-1]) <= CLOSE:
+        closed = _closed(path, i) or _dist(pts[0], pts[-1]) <= close
+        if closed and _dist(pts[0], pts[-1]) <= close:
             pts = pts[:-1]
         out.append((pts, closed))
     return out

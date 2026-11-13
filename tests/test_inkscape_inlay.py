@@ -1,0 +1,303 @@
+"""The Inkscape adapter: selected SVG -> the CLI input, invocation and command-owned result wording."""
+import json
+import os
+import subprocess
+import sys
+import tomllib
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+from shapely.geometry import Polygon
+from test_package import ENV, EXT, ROOT, _python, ext
+
+from gcodile.config import load_tools
+from gcodile.inlay_model import VProfile, read_inlay, resolve_depths
+from gcodile.inlay_package import FIXED, NC_NAME, owned
+
+FIXTURE = ROOT / "tests" / "fixtures" / "inlay-notch.svg"
+REF = ROOT / "tests" / "fixtures" / "inlay-notch.json"
+SETTINGS = {"base_thickness": 10, "plug_thickness": 10, "name": "notch"}
+NS = {"i": "http://www.inkscape.org/namespace/inkscape/extension"}
+
+
+def drawing(body, settings=None, attrs='width="80mm" height="62mm" viewBox="0 0 80 62"'):
+    xml = f'<svg xmlns="http://www.w3.org/2000/svg" {attrs}>{body}</svg>'
+    return ext(f"""
+import gcodile_inlay_common as ic
+from lxml import etree
+svg = inkex.load_svg({xml.encode()!r}).getroot()
+before = etree.tostring(svg)
+try:
+    data = ic.inlay_data(svg, list(svg), {SETTINGS | (settings or {})!r})
+except gc.Refused as e:
+    data = {{"refused": e.reasons}}
+assert etree.tostring(svg) == before
+print(json.dumps(data))
+""")
+
+
+def test_cli_fixture_is_identical_in_every_field():
+    actual = ext(f"""
+import gcodile_inlay_common as ic
+svg = inkex.load_svg({str(FIXTURE)!r}).getroot()
+print(json.dumps(ic.inlay_data(svg, [svg.getElementById('notch')], {SETTINGS!r})))
+""")
+    # No geometric tolerance needed on this straight-line fixture: every point agrees exactly.
+    assert actual == json.loads(REF.read_text())
+
+
+@pytest.mark.parametrize("vbit,depth", [("v-30deg-1f", 3), ("v-60deg-1f", 1.72)])
+def test_auto_depth_is_left_to_the_command(vbit, depth):
+    data = drawing('<rect x="20" y="20" width="30" height="20"/>', {"vbit": vbit})
+    assert data["pocket_depth"] == 0
+    spec = read_inlay(data)
+    actual = resolve_depths(spec, VProfile.from_tool(load_tools("mill")[vbit]))
+    assert actual.pocket == pytest.approx(depth, abs=0.005)
+
+
+def test_groups_fill_rules_holes_islands_and_metadata_are_resolved():
+    # All same winding: evenodd makes a hole and an island; nonzero fills the whole outer rectangle.
+    path = 'M10 10H50V50H10Z M20 20H40V40H20Z M25 25H30V30H25Z'
+    for rule, count, holes in (("evenodd", 2, 1), ("nonzero", 1, 0)):
+        data = drawing(f'<g fill-rule="{rule}" transform="translate(2,3)"><g transform="scale(1.2,0.5)">'
+                       f'<path id="a" d="{path}" xmlns:g="{gc_namespace()}" g:kind="engrave" g:depth="99"/>'
+                       '</g></g>')
+        assert len(data["regions"]) == count
+        assert len(data["regions"][0]["holes"]) == holes
+        assert data["regions"][0]["outer"][0] == [14, 54]
+        assert "depth" not in data["regions"][0]
+    reverse_hole = 'M10 10H50V50H10Z M20 20V40H40V20Z'
+    assert len(drawing(f'<path d="{reverse_hole}"/>')["regions"][0]["holes"]) == 1
+    disjoint = drawing('<path d="M10 10H20V20H10Z M30 30H40V40H30Z"/>')
+    assert len(disjoint["regions"]) == 2
+
+
+def gc_namespace():
+    return "https://github.com/MoritzHauer/cnc-gcodile/inkscape"
+
+
+def test_curves_are_flattened_after_nonuniform_scaling_in_mm():
+    data = drawing('<g transform="translate(12,10) scale(5,0.5)"><circle cx="2" cy="10" r="1"/></g>',
+                   attrs='width="160mm" height="62mm" viewBox="0 0 80 62"')
+    pts = data["regions"][0]["outer"]
+    # Ellipse in physical mm: centre 44,47, radii 10,0.5. Bound every polygon chord against the SVG cubic.
+    import numpy as np
+    xy = np.array(pts)
+    assert xy[:, 0].min() == pytest.approx(34, abs=0.002)
+    assert xy[:, 0].max() == pytest.approx(54, abs=0.002)
+    assert xy[:, 1].min() == pytest.approx(46.5, abs=0.002)
+    assert xy[:, 1].max() == pytest.approx(47.5, abs=0.002)
+    # SVG's cubic circle approximation itself differs slightly from a mathematical ellipse.
+    from shapely import affinity
+    from shapely.geometry import Point
+    ellipse = affinity.scale(Point(44, 47).buffer(1, quad_segs=2048), 10, 0.5)
+    assert Polygon(pts).hausdorff_distance(ellipse) < 0.004
+
+
+@pytest.mark.parametrize("body,words", [
+    ('<text id="words">Hello</text>', "'words' is still text. In Inkscape choose Path → Object to Path"),
+    ('<g><text id="nested">Hello</text></g>', "'nested' is still text"),
+    ('<path id="open" d="M10 10L20 10L20 20"/>', "'open' must be a closed filled path without crossing edges"),
+    ('<path id="cross" d="M10 10L30 30L10 30L30 10Z"/>', "'cross' must be a closed filled path"),
+    ('<path id="near" d="M10 10H20V20L10 10.001"/>', "'near' must be a closed filled path"),
+    ('<rect id="unfilled" fill="none" x="10" y="10" width="10" height="10"/>', "'unfilled' must be"),
+    ('<path id="touch" d="M10 10H30V30H10Z M10 15H20V20H10Z"/>', "'touch' must be"),
+])
+def test_invalid_selected_geometry_has_exact_labelled_refusal(body, words):
+    data = drawing(body)
+    assert words in data["refused"][0]["text"]
+    assert data["refused"][0]["label"]
+
+
+@pytest.mark.parametrize("values", [{"base_thickness": 0}, {"plug_thickness": 0},
+                                    {"base_thickness": -1}, {"plug_thickness": "nan"}])
+def test_both_measured_thicknesses_required(values):
+    assert drawing('<rect width="10" height="10"/>', values)["refused"] == [
+        "Enter the measured thickness of both boards. No router files were made."]
+
+
+def test_selection_required_and_group_child_deduplicated():
+    data = ext(f"""
+import gcodile_inlay_common as ic
+xml = b'<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="62mm">'
+xml += b'<g id="g"><rect id="r" width="10" height="10"/></g></svg>'
+svg = inkex.load_svg(xml).getroot()
+out = ic.inlay_data(svg, [svg.getElementById('g'), svg.getElementById('r')], {SETTINGS!r})
+try:
+    ic.inlay_data(svg, [], {SETTINGS!r})
+except gc.Refused as e:
+    out['empty_selection'] = e.reasons
+print(json.dumps(out))
+""")
+    assert len(data["regions"]) == 1
+    assert "Select the filled drawing" in data["empty_selection"][0]
+
+
+def test_clearing_and_manual_trim():
+    body = '<rect x="20" y="20" width="10" height="10"/>'
+    data = drawing(body, {"clearing": False, "cut_carrier": True})
+    assert data["clear_tool"] is None and data["cut_carrier"] is False
+    data = drawing(body, {"cut_carrier": False})
+    assert data["clear_tool"] == "flat-4mm-2f" and data["cut_carrier"] is False
+
+
+def test_independent_menu_defaults_help_and_library_lists():
+    tree = ET.parse(EXT / "gcodile_inlay.inx")
+    assert tree.find("i:name", NS).text == "V-inlay: make pocket and plug files…"
+    assert tree.find(".//i:submenu", NS).attrib["name"] == "G-Codile"
+    params = {p.attrib["name"]: p for p in tree.findall(".//i:param", NS)}
+    for key in ("base_thickness", "plug_thickness", "pocket_depth"):
+        assert float(params[key].text) == 0
+    assert params["clearing"].text == params["cut_carrier"].text == "true"
+    assert params["allow_long_job"].text == "false"
+    lib = tomllib.loads((ROOT / "tools" / "mill.toml").read_text())
+    vbits = params["vbit"].findall("i:option", NS)
+    assert vbits[0].attrib["value"] == "v-30deg-1f"
+    assert {v.attrib["value"] for v in vbits} == {k for k, t in lib.items() if t["type"] == "vbit" and t.get("owned")}
+    for v in vbits:
+        t = lib[v.attrib["value"]]
+        assert f'{t["angle"]:g}°' in v.text and f'{t["tip_flat"]:g} mm flat tip' in v.text
+        assert f'{t["flutes"]} flute' in v.text and "VERIFY" in v.text
+    assert {v.attrib["value"] for v in params["clear_tool"].findall("i:option", NS)} == {
+        k for k, t in lib.items() if t["type"] == "flat" and "wood" in t.get("presets", {})}
+    text = " ".join(tree.getroot().itertext()) + " ".join(p.attrib.get("gui-text", "") for p in params.values())
+    for words in ("Make a job longer than 2 hours", "90 minutes", "Pocket depth:", "Glue gap:", "Surface gap:",
+                  "The plug is mirrored for you", "Leave the plug on its backing", "large tip can lose a sharp point"):
+        assert words in text
+
+
+def test_failure_report_never_uses_a_picture_and_preserves_refusal():
+    sentence = "This pair is estimated at 3 h 1 min. Turn on 'Make a job longer than 2 hours'."
+    result = {"ok": False, "problems": [{"text": sentence, "label": "Notch"}], "pictures": ["pair_preview.png"]}
+    report = ext(f"import gcodile_inlay_common as ic\nprint(json.dumps(ic.result_report({result!r}, '/tmp/out')))")
+    assert report[0] == "Inlay pair not made" and report[1] is None
+    assert report[2][0][1] == [sentence + " (shape: Notch)"]
+
+
+def test_cleanup_agrees_with_command_and_preserves_unrelated_files(tmp_path):
+    files = [*FIXED, "notch_01_pocket_flat-4mm-2f.nc", "other.nc", "notes.txt", "../outside.txt"]
+    for f in files:
+        (tmp_path / f).write_text("old")
+    (tmp_path / "result.json").write_text(json.dumps({"manifest": {"custom.png": "hash", "../outside.txt": "hash"}}))
+    (tmp_path / "custom.png").write_text("old")
+    command_names = {p.name for p in owned(tmp_path)}
+    result = ext(f"""
+import gcodile_inlay_common as ic, os
+assert ic.FIXED == {FIXED!r}
+assert ic.NC_NAME.pattern == {NC_NAME.pattern!r}
+ic.clear({str(tmp_path)!r})
+print(json.dumps(os.listdir({str(tmp_path)!r})))
+""")
+    assert set(result) == {"other.nc", "notes.txt"}
+    assert command_names == set(files[:-1]) - {"other.nc", "notes.txt"} | {"custom.png"}
+    assert (tmp_path.parent / "outside.txt").read_text() == "old"
+
+
+@pytest.mark.parametrize("allow", [False, True])
+def test_invocation_result_window_and_source_unchanged(tmp_path, allow):
+    # A command stand-in records the exact canonical pair and argv, then speaks the real result protocol.
+    program = tmp_path / "gcodile"
+    saved = tmp_path / "invocation.json"
+    result = {"ok": True, "setup": "## 1 Cut the pocket\n- command-owned depths\n## Fit check\n- Checked verbatim.\n",
+              "pictures": ["pair_preview.png"], "manifest": {"pair_preview.png": "sha", "SETUP.md": "sha"}}
+    program.write_text(f'''#!{sys.executable}
+import sys,json
+from pathlib import Path
+Path({str(saved)!r}).write_text(json.dumps([sys.argv[1:],json.loads(Path(sys.argv[2]).read_text())]))
+print(json.dumps({result!r}))
+''')
+    program.chmod(0o755)
+    window = tmp_path / "report.json"
+    args = ['--id=notch', '--base_thickness=10', '--plug_thickness=10', f'--out_dir={tmp_path / "out"}',
+            f'--allow_long_job={str(allow).lower()}', str(FIXTURE)]
+    code = f"""
+import gcodile_inlay as action, gcodile_window
+
+def show(*args):
+    with open({str(window)!r}, 'w') as f: json.dump(args, f)
+    return True
+
+gcodile_window.show = show
+action.MakeInlay().run({args!r})
+print(json.dumps(True))
+"""
+    before = FIXTURE.read_bytes()
+    run = subprocess.run([_python(), "-c", "import json\n" + code], env={**ENV, "GCODILE": str(program)},
+                         capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    argv, pair = json.loads(saved.read_text())
+    assert argv[0] == "inlay" and argv[2:5] == ["--out", str(tmp_path / "out"), "--json"]
+    assert ("--allow-long-job" in argv) is allow
+    assert not Path(argv[1]).exists()  # temporary input removed
+    assert pair["vbit"] == "v-30deg-1f" and pair["pocket_depth"] == 0
+    assert pair["regions"] == json.loads(REF.read_text())["regions"]
+    head, picture, sections, folder = json.loads(window.read_text())
+    assert head == "Inlay pair made and checked"
+    assert picture == str(tmp_path / "out" / "pair_preview.png") and folder == str(tmp_path / "out")
+    assert sections[:2] == [["1 Cut the pocket", ["command-owned depths"]], ["Fit check", ["Checked verbatim."]]]
+    assert FIXTURE.read_bytes() == before
+
+
+def test_installer_copies_inlay_action_to_isolated_profile(tmp_path):
+    env = {**os.environ, "INKSCAPE_EXTENSIONS": str(tmp_path)}
+    run = subprocess.run(["sh", str(EXT / "install.sh"), str(Path(sys.executable).with_name("gcodile"))],
+                         env=env, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    for file in ("gcodile_inlay.py", "gcodile_inlay_common.py", "gcodile_inlay.inx", "gcodile_inlay_help.svg"):
+        assert (tmp_path / "gcodile" / file).read_bytes() == (EXT / file).read_bytes()
+
+
+def test_local_refusal_clears_old_pair_and_window_picture(tmp_path):
+    for file in (*FIXED, "notch_02_pocket_v-30deg-1f.nc", "mine.txt"):
+        (tmp_path / file).write_text("old")
+    args = ['--id=notch', '--base_thickness=10', '--plug_thickness=0', f'--out_dir={tmp_path}', str(FIXTURE)]
+    report = ext(f"""
+import gcodile_inlay as action, gcodile_window
+seen = []
+gcodile_window.show = lambda *args: seen.append(args) or True
+action.MakeInlay().run({args!r})
+print(json.dumps(seen[0]))
+""")
+    assert report[0] == "Inlay pair not made" and report[1] is None
+    assert report[2][0][1] == ["Enter the measured thickness of both boards. No router files were made."]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["mine.txt"]
+
+
+def test_saved_folder_default_and_unsaved_document_message(tmp_path):
+    args = ['--id=notch', '--base_thickness=0', '--plug_thickness=0', str(FIXTURE)]
+    saved = tmp_path / "my-drawing.svg"
+    reports = ext(f"""
+import gcodile_inlay as action, gcodile_window, os
+seen = []
+gcodile_window.show = lambda *args: seen.append(args) or True
+os.environ['DOCUMENT_PATH'] = {str(saved)!r}
+action.MakeInlay().run({args!r})
+os.environ['DOCUMENT_PATH'] = ''
+action.MakeInlay().run({args!r})
+print(json.dumps(seen))
+""")
+    assert reports[0][3] == str(tmp_path / "my-drawing-inlay")
+    assert reports[1][3] is None
+    assert "Save the drawing first, or choose an output folder" in reports[1][2][0][1][0]
+
+
+def test_command_long_job_refusal_reaches_shared_window_unchanged(tmp_path):
+    from gcodile.inlay_model import MESSAGES
+    sentence = MESSAGES["INLAY_LONG_JOB"].format(total="3 h 0 min", pocket="1 h 0 min", plug="2 h 0 min")
+    result = {"ok": False, "problems": [{"code": "INLAY_LONG_JOB", "text": sentence, "label": "Notch"}],
+              "pictures": ["pair_preview.png"]}
+    args = ['--id=notch', '--base_thickness=10', '--plug_thickness=10', f'--out_dir={tmp_path}', str(FIXTURE)]
+    report = ext(f"""
+import gcodile_inlay as action, gcodile_window
+from types import SimpleNamespace
+seen = []
+gcodile_window.show = lambda *args: seen.append(args) or True
+action.gc.program = lambda: '/configured/gcodile'
+action.subprocess.run = lambda *args, **kwargs: SimpleNamespace(
+    stdout=json.dumps({result!r}), stderr='', returncode=1)
+action.MakeInlay().run({args!r})
+print(json.dumps(seen[0]))
+""")
+    assert report[0] == "Inlay pair not made" and report[1] is None
+    assert report[2][0][1] == [sentence + " (shape: Notch)"]

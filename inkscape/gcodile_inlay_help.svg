@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="235" viewBox="0 0 620 235">
+  <rect width="620" height="235" fill="#fff"/>
+  <g font-family="sans-serif" font-size="13" fill="#222">
+    <text x="14" y="20" font-weight="bold">Assembled section (gaps exaggerated)</text>
+    <path d="M20 100H80L115 172H205L240 100H300V200H20Z" fill="#d9b382" stroke="#70502b"/>
+    <path d="M65 60H255V82H233L201 155H119L87 82H65Z" fill="#8a5a33" stroke="#57391e"/>
+    <text x="116" y="77" fill="white">Plug backing</text>
+    <text x="26" y="193">Base</text>
+    <path d="M43 100V172M38 100H48M38 172H48 M160 155V172M155 155H165M155 172H165 M278 82V100M273 82H283M273 100H283" fill="none" stroke="#175c9b" stroke-width="2"/>
+    <text x="23" y="140" fill="#175c9b">D</text>
+    <text x="172" y="167" fill="#175c9b">G</text>
+    <text x="288" y="94" fill="#175c9b">C</text>
+    <text x="20" y="224">D: pocket depth   G: glue gap   C: surface / backing gap</text>
+    <text x="345" y="20" font-weight="bold">Flat tip rounds a sharp point</text>
+    <path d="M370 170V55H490" fill="none" stroke="#777" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="M381 170V84Q381 66 399 66H490" fill="none" stroke="#187147" stroke-width="4"/>
+    <text x="345" y="195" fill="#777">Dashed: original drawing</text>
+    <text x="345" y="216" fill="#187147">Green: tip-aware rounded outline</text>
+  </g>
+</svg>

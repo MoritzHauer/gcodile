@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="62mm" viewBox="0 0 80 62">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="80mm" height="62mm" viewBox="0 0 80 62">
   <!-- The public V-inlay test drawing: the same outline as inlay-notch.json (there Y points to the back). -->
-  <path id="notch" fill="#333" fill-rule="evenodd"
+  <path id="notch" inkscape:label="Notch" fill="#333" fill-rule="evenodd"
         d="M20 42H50V34H54V33H50V20H43V26H38V20H20Z M28 35H34V29H28Z"/>
 </svg>

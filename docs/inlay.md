@@ -12,6 +12,12 @@ written.
 .venv/bin/gcodile inlay tests/fixtures/inlay-notch.json --out out/notch
 ```
 
+In Inkscape 1.2 and newer, install with `inkscape/install.sh`, select the filled drawing and choose
+**Extensions > G-Codile > V-inlay: make pocket and plug files…**. Enter both measured thicknesses, choose the
+V-bit and output folder, then Apply. The Help tab explains the three gaps and shows a section. The result window
+shows both boards, cut order, actual depths, file times and the fit check. The SVG is unchanged.
+See [the Inkscape instructions](inkscape.md#v-inlay-pocket-and-mirrored-plug).
+
 This is version one: wood, straight-sided V-bits with a small flat tip, one colour, one side.
 
 ## What you get
@@ -37,7 +43,9 @@ Without a flat cutter (`"clear_tool": null`) there are only files 02 and 04, and
 **A pair that fails leaves nothing to cut.** If any check fails, the folder holds no router file, picture or setup
 sheet of this run or of an earlier one, only `result.json` with the reason. A new pocket never ends up next to an
 old plug. Files in the folder that the command did not make are left alone. The command prints the reason and
-returns exit code 1 (0 for a pair that was made). `--json` prints `result.json` instead of the text.
+returns exit code 1 (0 for a pair that was made). `--json` prints `result.json` instead of the text. Its `setup` field is the same text as `SETUP.md`, so frontends
+can display the command's cutter, workholding, zeroing and glue instructions without rederiving them. It is empty
+on failure.
 
 ## The input: `pair.json`
 
@@ -198,7 +206,6 @@ missing."; nothing else in gcodile needs it.
 
 ## Not in this version
 
-- The Inkscape action for inlays (the command is ready for it: it reads one file and writes one folder).
 - Other materials than wood, flat tips above 0.5 mm, rounded tips.
 - Known gap: the public fixture with a 0.1 mm tip at 60° is refused, because one floor pass on the plug would take
   0.54 mm at once (the limit is 0.5 mm). The refusal is right; the planner should split that pass. Tips of 0.1,

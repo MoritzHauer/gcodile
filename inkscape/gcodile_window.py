@@ -172,6 +172,8 @@ def window(headline, picture, sections, folder, ready) -> bool:
     win.connect("map-event", lambda *_a: ready())
     win.show_all()
     close.grab_focus()
+    # Keep the preview visible when a long report's footer receives keyboard focus.
+    GLib.idle_add(lambda: scroll.get_vadjustment().set_value(0))
     Gtk.main()
     return True
 

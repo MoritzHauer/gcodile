@@ -76,6 +76,7 @@ class InlayResult:
     pictures: list[str] = field(default_factory=list)
     manifest: dict[str, str] = field(default_factory=dict)      # every file of the pair: name -> sha256
     machine: str = ""
+    setup: str = ""         # same setup sheet as on disk, for frontends to show the command's instructions
 
     @property
     def title(self) -> str:
@@ -95,6 +96,7 @@ class InlayResult:
                         "plug": round(self.minutes("plug"), 1), "note": TIMES},
             "fit": fit, "notes": self.notes, "pictures": self.pictures, "zero_point": ZERO,
             "manifest": self.manifest, "folder": str(self.out),
+            "setup": self.setup if self.ok else "",
         }
 
     def summary(self) -> str:
@@ -248,7 +250,8 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
     (stage / "pair.json").write_text(json.dumps(spec.data, indent=1) + "\n", encoding="utf-8")
     (stage / "checks.json").write_text(json.dumps({"fit": fit.as_dict(), "files": findings}, indent=1) + "\n",
                                        encoding="utf-8")
-    (stage / "SETUP.md").write_text(setup_sheet(plan, res), encoding="utf-8")
+    res.setup = setup_sheet(plan, res)
+    (stage / "SETUP.md").write_text(res.setup, encoding="utf-8")
 
 
 # ---------------------------------------------------------------- setup sheet
@@ -309,6 +312,8 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
         + (" (automatic: the most this bit and these boards allow)" if d.automatic else ""),
         f"- Plug: cut **{mm(d.plug_cut)} mm** deep; it goes **{mm(d.insertion)} mm** into the pocket, which leaves "
         f"**{mm(d.glue_gap)} mm** for glue under it and **{mm(d.backing_gap)} mm** between the two boards.",
+        f"- Backing left on the inlay board: **{mm(spec.plug_thickness - d.plug_cut)} mm**. "
+        "Leave it on until the glue has set.",
         "",
         "## 1 Cut the pocket",
         "Base board.",

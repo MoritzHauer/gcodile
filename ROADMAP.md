@@ -114,7 +114,8 @@ workflow/:   image -> shapes -> layers -> material -> process -> simulate -> fil
 - ✅ V-carve inlay: `gcodile inlay pair.json --out <folder>` makes the pocket and the mirrored plug for a V-bit with a
   flat tip and checks the finished files as a pair ([docs/inlay.md](docs/inlay.md)). V-bits in the tool library and
   the simulation, own medial-axis toolpaths (`gcodile/medial.py`, with `pyvoronoi`).
-- Next: the Inkscape action for inlays; a test cut with the two owned bits, then measured values instead of VERIFY
+- ✅ Inkscape whole-job action for the checked inlay pair, with both owned V-bits ([instructions](docs/inkscape.md#v-inlay-pocket-and-mirrored-plug)).
+- Next: a test cut with the two owned bits, then measured values instead of VERIFY
   and ESTIMATE; plain V-carving (signs, letters) as an operation of a job.
 
 ### Phase 6 – Reliefs

@@ -76,6 +76,8 @@ def test_one_command_makes_the_checked_pair(made):
         first = prog.segments[0]
         assert first.rapid and first.start[:2] == first.end[:2] and first.end[2] > 0
     sheet = (out / "SETUP.md").read_text()
+    assert res["setup"] == sheet
+    assert "Backing left on the inlay board: **8.2 mm**" in sheet
     for text in ("Shapeoko 3 XXL", "thickness **10 mm**", "flat tip 0.2 mm", "**VERIFY:** Measure the bit", MEASURE,
                  REZERO, "## 1 Cut the pocket", "## 2 Cut the mirrored plug", "## 3 Remove tabs and glue",
                  "ESTIMATE", "**mirrored**", *FOUR):
