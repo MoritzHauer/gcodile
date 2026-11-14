@@ -484,7 +484,11 @@ def main(argv=None) -> int:
     i = sub.add_parser("inlay", help="make both boards of a V-carve inlay from a pair.json: pocket and mirrored plug, "
                                      "checked as a pair (docs/inlay.md)")
     i.add_argument("pair", type=Path)
-    i.add_argument("--out", type=Path, required=True, help="folder for the router files, pictures and SETUP.md")
+    i.add_argument("--out", type=Path, help="folder for the router files, pictures and SETUP.md (required unless "
+                                          "--outline)")
+    i.add_argument("--outline", action="store_true",
+                   help="make no files: give the outline this V-bit can make of the drawing, its sharp points and "
+                        "too thin parts rounded off, and what that loses (board thicknesses not needed)")
     i.add_argument("--allow-long-job", action="store_true",
                    help="make a pair that takes more than 2 hours of cutting (accepts the time, skips no check)")
     i.add_argument("--json", action="store_true", help="print the result as JSON")
@@ -518,7 +522,12 @@ def main(argv=None) -> int:
     if a.cmd == "package":
         from .package import main as package_main
         return package_main(a.job, a.out)
+    if a.cmd == "inlay" and a.outline:
+        from .inlay_outline import main as outline_main
+        return outline_main(a.pair, a.json)
     if a.cmd == "inlay":
+        if a.out is None:
+            ap.error("inlay: --out is required (unless --outline)")
         from .inlay_package import main as inlay_main
         return inlay_main(a.pair, a.out, a.allow_long_job, a.json)
     if a.cmd in ("workflow", "code", "plate"):

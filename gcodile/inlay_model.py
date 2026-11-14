@@ -259,8 +259,9 @@ def merge_close_points(shape: BaseGeometry) -> BaseGeometry | None:
     return out if out.is_valid and not out.is_empty else None
 
 
-def read_inlay(data: dict) -> InlaySpec:
-    """The pair a `pair.json` describes. Raises InlayProblem for anything unusable."""
+def read_inlay(data: dict, boards: bool = True) -> InlaySpec:
+    """The pair a `pair.json` describes. Raises InlayProblem for anything unusable. `boards=False` is for the
+    outline preview (`inlay_outline`), which does not depend on the boards: their thicknesses may be missing."""
     if not isinstance(data, dict) or data.get("format") != FORMAT or data.get("version") != VERSION:
         raise _bad(f"This is not a {FORMAT} file of version {VERSION}.")
     unknown = sorted(set(data) - KEYS)
@@ -273,10 +274,14 @@ def read_inlay(data: dict) -> InlaySpec:
     if (not isinstance(xy, list) or len(xy) != 2
             or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0 for v in xy)):
         raise _bad("'stock_xy' must be the board's width and height in mm.")
+    thickness = {}
     for key in ("base_thickness", "plug_thickness"):
         v = data.get(key)
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
-            raise InlayProblem("THICKNESS_REQUIRED")
+            if boards:
+                raise InlayProblem("THICKNESS_REQUIRED")
+            v = 0.0
+        thickness[key] = float(v)
     clear = data.get("clear_tool")
     if clear is not None and (not isinstance(clear, str) or not clear):
         raise _bad("'clear_tool' must be a cutter id or null.")
@@ -308,7 +313,7 @@ def read_inlay(data: dict) -> InlaySpec:
         raise InlayProblem("INVALID_REGION", label, shape=label)
     name = "".join(c if c.isalnum() or c in "-_" else "-" for c in data["name"]).strip("-") or "inlay"
     return InlaySpec(name=name, machine=data["machine"], stock_x=float(xy[0]), stock_y=float(xy[1]),
-                     base_thickness=float(data["base_thickness"]), plug_thickness=float(data["plug_thickness"]),
+                     base_thickness=thickness["base_thickness"], plug_thickness=thickness["plug_thickness"],
                      vbit=data["vbit"], clear_tool=clear, cut_carrier=carrier,
                      pocket_depth=_number(data, "pocket_depth", 0.0), glue_gap=_number(data, "glue_gap", GLUE_GAP),
                      backing_gap=_number(data, "backing_gap", BACKING_GAP), regions=tuple(regions),

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="80mm" height="62mm" viewBox="0 0 80 62">
+  <!-- A small synthetic V-inlay drawing for the outline preview: a round leaf with a sharp point tapering to
+       nothing on the right, a 0.12 mm stem on the left and a round hole, in a rotated and scaled group. -->
+  <g id="layer" inkscape:label="Leaf" transform="translate(6,2) rotate(-12 30 30) scale(1.1)">
+    <path id="leaf" inkscape:label="Leaf" fill="#2b7a2b" fill-rule="evenodd"
+          d="M 37.858,28.5 L 50,30 L 37.858,31.5 A 8,8 0 0 1 22.0002,30.06 L 12,30.06 L 12,29.94 L 22.0002,29.94
+             A 8,8 0 0 1 37.858,28.5 Z M 28,30 A 2,2 0 1 0 32,30 A 2,2 0 1 0 28,30 Z"/>
+  </g>
+</svg>

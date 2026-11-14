@@ -188,7 +188,8 @@ Every refusal is one plain sentence with what to change. The most common ones:
 | You read | What to do |
 |---|---|
 | "Enter the measured thickness of both boards." | Measure them and put both in the file |
-| "… has a … mm line. This … mm tip needs at least … mm here." | Widen the line or use a bit with a smaller tip |
+| "… has a … mm line. This … mm tip needs at least … mm here." | Widen the line, use a bit with a smaller tip, or let the tip make the outline (below) |
+| "This tip would change the outline by … mm of …" | Soften that point, use a smaller tip, or let the tip make the outline (below) |
 | "… can cut … mm deep with the entered size and tip. This plug needs … mm." | Depth 0 (automatic), a smaller depth, or another bit |
 | "The pocket leaves only … mm below it." / "… of backing." | A thicker board or a smaller depth |
 | "The plug needs room for its carrier, cutter and clamps." | Move or shrink the drawing, or use a larger board: 10 mm free all round |
@@ -197,6 +198,24 @@ Every refusal is one plain sentence with what to change. The most common ones:
 | "The plug may hit the pocket near X…, Y…" | The pair would not fit there. Report it with the pair file: this should not happen for a drawing the planner accepted |
 | "This pair needs … fit-check points" / "The fit could not be checked …" | A smaller or simpler drawing |
 | "The V-inlay engine is missing." | `pip install -e .` again: the package `pyvoronoi` is missing |
+
+### The outline this tip can make
+
+For a point or line too thin for the tip, `--outline` shows what the tip can make instead. It writes no files
+and needs no board thicknesses:
+
+```bash
+.venv/bin/gcodile inlay pair.json --outline          # sentences; --json adds the outline per shape
+```
+
+The outline is the drawing as both boards would really have it: every part narrower than the tip plus 0.1 mm is
+left out, every point too sharp for the tip ends in a round of that width, and inward corners are filled as far
+as the tip cannot reach into them. It comes from the same section geometry the pair is planned with, not from a
+generic rounding. The answer names where and by how much the outline loses detail ("loses up to 9.99 mm near
+X12, Y30") and checks the outline again with the pair's width and corner checks. A shape with no part wide
+enough gets no outline and says so. The outline is a preview: a pair made from it runs every check again,
+including fit, cutters, stock, machine and holding. In Inkscape the action adds it as a coloured path above the
+drawing ([Inkscape](inkscape.md#the-outline-this-v-bit-can-make)).
 
 ## Installation
 
@@ -219,5 +238,7 @@ missing."; nothing else in gcodile needs it.
   files it wrote. `GCODILE_SLOW=1` adds the qualification runs: other tip sizes, the plain grid at 30°.
 - `tests/test_inlay_package.py`: what the command leaves in the folder, also when it fails.
 - `tests/test_inlay_fit.py`: the fit check, and that it refuses every kind of broken pair.
+- `tests/test_inlay_outline.py`: `--outline` on a thin-pointed leaf (`tests/fixtures/inlay-thin-point.svg` in
+  Inkscape): what it loses, that it reads back unchanged and passes the outline checks.
 - `tests/test_inlay_paths.py`, `test_inlay_model.py`, `test_inlay_gcode.py`, `test_medial.py`, `test_vbit_sim.py`: the
   planner and its parts.

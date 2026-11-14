@@ -6,6 +6,11 @@
     <page name="pair" gui-text="Pocket and plug">
       <label>Make a pocket in the base board and a matching mirrored plug in the inlay board.</label>
       <label>Select the filled drawing first. Holes remain base wood. The page is the common board size.</label>
+      <param name="action" type="optiongroup" appearance="radio" gui-text="Apply">
+        <option value="make">Make and check the pocket and plug files</option>
+        <option value="outline">Add the outline this V-bit can make (no files; board thicknesses not needed)</option>
+      </param>
+      <label>The outline is a rounded copy above the drawing: sharp points and parts too thin for the V-bit's tip are rounded off, the drawing stays unchanged. Make the pair from the outline alone.</label>
       <param name="machine" type="optiongroup" appearance="combo" gui-text="Machine">
         <option value="shapeoko-3-xxl">Shapeoko 3 XXL</option>
       </param>

@@ -161,7 +161,8 @@ the extension calls `gcodile package <job.json> --out <dir>`. See [docs/inkscape
 One drawing, two boards: a pocket in the base board and a mirrored plug on a second board, cut with the same
 V-bit and glued together. `gcodile inlay pair.json --out <folder>` makes the router files for both boards, a setup
 sheet and pictures, and writes them only if the simulated plug fits the simulated pocket. Try it with
-`tests/fixtures/inlay-notch.json`. See [docs/inlay.md](docs/inlay.md).
+`tests/fixtures/inlay-notch.json`. For a drawing too thin or too pointed for the bit's tip, `--outline` shows the
+outline the tip can make instead (Inkscape adds it as a path above the drawing). See [docs/inlay.md](docs/inlay.md).
 
 ## Layout
 

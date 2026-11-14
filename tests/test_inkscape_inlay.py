@@ -301,3 +301,154 @@ print(json.dumps(seen[0]))
 """)
     assert report[0] == "Inlay pair not made" and report[1] is None
     assert report[2][0][1] == [sentence + " (shape: Notch)"]
+
+
+# ---------------------------------------------------------------- the outline this V-bit can make
+
+THIN = ROOT / "tests" / "fixtures" / "inlay-thin-point.svg"
+GCODILE = str(Path(sys.executable).with_name("gcodile"))
+
+
+def outline_run(svg_in, svg_out, *ids, extra=()):
+    """Run the action's outline mode with the real command; returns the window report."""
+    args = [*(f"--id={i}" for i in ids), "--action=outline", *extra, f"--output={svg_out}", str(svg_in)]
+    code = f"""
+import gcodile_inlay as action, gcodile_window
+seen = []
+gcodile_window.show = lambda *args: seen.append(args) or True
+action.MakeInlay().run({args!r})
+print(json.dumps(seen[0]))
+"""
+    run = subprocess.run([_python(), "-c", "import json\n" + code], env={**ENV, "GCODILE": GCODILE},
+                         capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    return json.loads(run.stdout)
+
+
+def outlines(svg_file):
+    root = ET.parse(svg_file).getroot()
+    key = "{https://github.com/MoritzHauer/cnc-gcodile/inkscape}outline-of"
+    return root, [el for el in root.iter() if key in el.attrib], key
+
+
+def test_outline_lies_above_the_drawing_in_its_group_and_is_replaced_not_duplicated(tmp_path):
+    first, second = tmp_path / "first.svg", tmp_path / "second.svg"
+    before = THIN.read_bytes()
+    head, picture, sections, folder = outline_run(THIN, first, "leaf")
+    assert head == "V-inlay outline added" and picture is None and folder is None
+    titles = [s[0] for s in sections]
+    assert titles == ["The drawing as it is", "What the outline changes", "Check of the outline", "Next"]
+    assert "0.13 mm line" in sections[0][1][0]
+    assert any("cannot be cut with this tip" in r for r in sections[1][1])
+    assert "passes this tip's width and corner checks" in sections[2][1][0]
+    assert THIN.read_bytes() == before
+    root, [made], key = outlines(first)
+    group = root.find(".//{http://www.w3.org/2000/svg}g")
+    kids = list(group)
+    assert kids[0].get("id") == "leaf" and kids[1] is made        # directly above, same group
+    assert made.get(key) == "leaf" and "transform" not in made.attrib
+    assert made.get("{http://www.inkscape.org/namespaces/inkscape}label") == "Leaf (V-inlay outline, 0.2 mm tip)"
+    original = ET.parse(THIN).getroot().find(".//{http://www.w3.org/2000/svg}path")
+    assert kids[0].attrib == original.attrib                                   # the drawing is unchanged,
+    assert group.get("transform") == "translate(6,2) rotate(-12 30 30) scale(1.1)"   # also where it lies
+    # applying again replaces the outline (also when it is applied to the outlined document)
+    outline_run(first, second, "leaf")
+    _, again, _ = outlines(second)
+    assert len(again) == 1 and again[0].get("d") == made.get("d")
+
+
+def test_outline_read_back_in_mm_is_the_commands_outline(tmp_path):
+    out = tmp_path / "out.svg"
+    outline_run(THIN, out, "leaf")
+    _, [made], _ = outlines(out)
+    data = ext(f"""
+import gcodile_inlay_common as ic
+svg = inkex.load_svg({str(THIN)!r}).getroot()
+data, sources = ic.outline_data(svg, [svg.getElementById('leaf')], {{"name": "leaf"}})
+done = inkex.load_svg({str(out)!r}).getroot()
+back = ic.inlay_data(done, [done.getElementById({made.get('id')!r})], {SETTINGS!r})
+print(json.dumps([data, back]))
+""")
+    pair, back = data
+    assert pair["base_thickness"] == 0 and pair["regions"][0]["source_id"] == "s0"
+    from gcodile.inlay_outline import make_outline
+    shape = make_outline(pair)["shapes"][0]
+    expected = Polygon(shape["regions"][0]["outer"], shape["regions"][0]["holes"])
+    [region] = back["regions"]
+    assert region["label"] == "Leaf (V-inlay outline, 0.2 mm tip)" and len(region["holes"]) == 1
+    actual = Polygon(region["outer"], region["holes"])
+    # the same outline in board mm after the group's rotation and scale, both ways. The path is written with
+    # 6 decimals (1e-6 mm here), so only rounding may differ: far below the 0.2 mm tip and the 0.15 mm the
+    # pair allows an outline to change. Before the transforms were kept as written, inkex's 6-digit rewrite
+    # of the group's transform shifted the drawing by about 1e-4 mm, which this catches.
+    assert actual.symmetric_difference(expected).area < 1e-5
+    assert actual.hausdorff_distance(expected) < 1e-5
+
+
+def test_outline_and_its_drawing_never_go_into_one_pair_silently(tmp_path):
+    out = tmp_path / "out.svg"
+    outline_run(THIN, out, "leaf")
+    _, [made], _ = outlines(out)
+    oid = made.get("id")
+    data = ext(f"""
+import gcodile_inlay_common as ic
+svg = inkex.load_svg({str(out)!r}).getroot()
+answers = {{}}
+for name, ids, fn in (("group", ["layer"], ic.inlay_data), ("both", ["leaf", {oid!r}], ic.inlay_data),
+                      ("outline", [{oid!r}], ic.inlay_data), ("again", [{oid!r}], ic.outline_data)):
+    try:
+        r = fn(svg, [svg.getElementById(i) for i in ids], {SETTINGS!r})
+        answers[name] = r if isinstance(r, dict) else r[0]
+    except gc.Refused as e:
+        answers[name] = {{"refused": e.reasons}}
+print(json.dumps(answers))
+""")
+    for name in ("group", "both"):
+        assert "and the drawing it was made from are both selected" in data[name]["refused"][0]["text"]
+    assert len(data["outline"]["regions"]) == 1          # the outline alone is a normal drawing for the pair
+    assert "is already a V-inlay outline" in data["again"]["refused"][0]["text"]
+
+
+def test_outline_of_a_drawing_without_id_is_replaced_by_position(tmp_path):
+    src = tmp_path / "noid.svg"
+    src.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="62mm" viewBox="0 0 80 62">'
+                   '<g id="g" transform="translate(5,5)"><path d="M10 10H30L20 10.5Z M10 20H30V30H10Z"/></g></svg>')
+    first, second = tmp_path / "1.svg", tmp_path / "2.svg"
+    head, _, sections, _ = outline_run(src, first, "g")
+    assert head == "V-inlay outline added"
+    root, [made], key = outlines(first)
+    assert made.get(key) == "" and list(root.find("{http://www.w3.org/2000/svg}g"))[1] is made
+    assert "id" not in next(iter(root.find("{http://www.w3.org/2000/svg}g"))).attrib
+    outline_run(first, second, "g")      # the group holds the drawing and its outline: the outline is made again
+    assert len(outlines(second)[1]) == 1
+    _, [made], _ = outlines(first)
+    head, _, sections, _ = outline_run(first, tmp_path / "3.svg", made.get("id"))
+    assert head == "No V-inlay outline added" and "is already a V-inlay outline" in sections[0][1][0]
+
+
+def test_outline_not_added_when_nothing_is_wide_enough(tmp_path):
+    src = tmp_path / "hair.svg"
+    src.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="62mm" viewBox="0 0 80 62">'
+                   '<path id="hair" d="M10 10H30V10.12H10Z"/></svg>')
+    head, _, sections, _ = outline_run(src, tmp_path / "out.svg", "hair")
+    assert head == "No V-inlay outline added"
+    assert any("No part of 'hair' is as wide as the 0.3 mm" in r for s in sections for r in s[1])
+    assert not (tmp_path / "out.svg").exists() or not outlines(tmp_path / "out.svg")[1]
+
+
+def test_tip_refusal_points_to_the_outline_and_menu_offers_it():
+    rows = ext("""
+import gcodile_inlay_common as ic
+thin = [{"code": "FEATURE_TOO_THIN", "text": "'path690' has a 0.12 mm line.", "label": "path690"}]
+long = [{"code": "INLAY_LONG_JOB", "text": "Too long.", "label": ""}]
+print(json.dumps([ic.refusal_rows(thin), ic.refusal_rows(long), ic.result_report({"ok": False, "problems": thin}, "/x")]))
+""")
+    thin, long, report = rows
+    assert thin[0] == "'path690' has a 0.12 mm line. (shape: path690)" and "Add the outline this V-bit can make" in thin[1]
+    assert long == ["Too long."]
+    assert report[2][0][1] == thin
+    tree = ET.parse(EXT / "gcodile_inlay.inx")
+    action = next(p for p in tree.findall(".//i:param", NS) if p.attrib["name"] == "action")
+    options = action.findall("i:option", NS)
+    assert [o.attrib["value"] for o in options] == ["make", "outline"]       # the first one is the default
+    assert options[1].text.startswith("Add the outline this V-bit can make")

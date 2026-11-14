@@ -116,6 +116,27 @@ with no stale success picture. Earlier generated pair files are removed; unrelat
 **Path > Object to Path**; open or crossing paths need closing or simplifying. The action uses the same result
 window as actions 1 and 2. See [V-carve inlay](inlay.md) for the files, limits and accuracy.
 
+### The outline this V-bit can make
+
+When the pair is refused because a line or point is too thin for the tip ("… has a 0.12 mm line. This 0.2 mm
+tip needs at least 0.3 mm here." or "This tip would change the outline …"), set **Apply** to **Add the outline
+this V-bit can make** and apply with the same selection and V-bit. Board thicknesses are not needed.
+
+- The drawing stays unchanged. A magenta, half-transparent path is added directly above each selected shape in
+  the same group, named `<shape> (V-inlay outline, 0.2 mm tip)`. It is the outline both boards would really
+  have: thin parts are gone, points too sharp for the tip are round, inward corners are filled as far as the tip
+  cannot reach. It is computed by `gcodile inlay --outline` from the pair's own geometry, not by rounding the
+  stroke ([V-carve inlay](inlay.md#the-outline-this-tip-can-make)).
+- The result window first repeats why the drawing is refused, then where and by how much the outline loses
+  detail, and whether the outline passes the tip's width and corner checks. A shape too thin everywhere gets
+  no outline; the window says so.
+- Applying again replaces the outline (also when the group holding both is selected). An outline selected on
+  its own is not outlined again.
+- To make the pair from the outline, select **only the outline**, set **Apply** back to **Make and check the
+  pocket and plug files** and apply: every check runs then, including fit, cutters, stock and holding.
+  Selecting the outline together with its drawing (or the group holding both) is refused, so the two are never
+  combined. Hide or delete the drawing if you like; the outline does not need it.
+
 ## 5. At the machine
 
 1. Clamp the board outside the cutter paths (see the picture).
