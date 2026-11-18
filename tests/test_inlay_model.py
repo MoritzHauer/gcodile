@@ -29,7 +29,8 @@ def test_old_tool_constructors_still_work():
     assert TOOLS["flat-4mm-2f"].angle is None
 
 
-@pytest.mark.parametrize("tool_id, angle, length", [("v-30deg-1f", 30.0, 6.0), ("v-60deg-1f", 60.0, 3.0)])
+@pytest.mark.parametrize("tool_id, angle, length", [("v-30deg-1f", 30.0, 6.0), ("v-45deg-1f", 45.0, 4.0),
+                                                     ("v-60deg-1f", 60.0, 3.0)])
 def test_owned_vbits(tool_id, angle, length):
     t = TOOLS[tool_id]
     assert (t.type, t.angle, t.flutes, t.owned, t.tip_flat) == ("vbit", angle, 1, True, 0.2)
@@ -67,9 +68,10 @@ def test_profile(angle, tip):
 
 
 def test_profile_numbers_of_the_owned_bits():
-    p30, p60 = VProfile.from_tool(TOOLS["v-30deg-1f"]), VProfile.from_tool(TOOLS["v-60deg-1f"])
+    p30, p45, p60 = (VProfile.from_tool(TOOLS[x]) for x in ("v-30deg-1f", "v-45deg-1f", "v-60deg-1f"))
     assert p30.usable_depth == pytest.approx(5.551426, abs=1e-6)
     assert p60.usable_depth == pytest.approx(2.576426, abs=1e-6)
+    assert p45.usable_depth == pytest.approx(3.591143, abs=1e-6)
     assert p30.depth_for_width(1.0) == pytest.approx(1.49282, abs=1e-5)
     assert p60.depth_for_width(1.0) == pytest.approx(0.69282, abs=1e-5)
 
@@ -86,7 +88,8 @@ def test_unsupported_tips_are_refused(tool, has):
     assert "flat tip up to 0.5 mm" in e.value.text
 
 
-@pytest.mark.parametrize("tool_id, d, e, plug", [("v-30deg-1f", 3.0, 2.8, 3.8), ("v-60deg-1f", 1.72, 1.52, 2.52)])
+@pytest.mark.parametrize("tool_id, d, e, plug", [("v-30deg-1f", 3.0, 2.8, 3.8), ("v-45deg-1f", 2.74, 2.54, 3.54),
+                                                  ("v-60deg-1f", 1.72, 1.52, 2.52)])
 def test_automatic_depth(tool_id, d, e, plug):
     depths = resolve_depths(read_inlay(pair(vbit=tool_id)), VProfile.from_tool(TOOLS[tool_id]))
     assert depths.automatic

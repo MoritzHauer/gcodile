@@ -279,7 +279,7 @@ def findings(plan):
     return out
 
 
-@pytest.mark.parametrize("vbit_id", ["v-30deg-1f", "v-60deg-1f"])
+@pytest.mark.parametrize("vbit_id", ["v-30deg-1f", "v-45deg-1f", "v-60deg-1f"])
 def test_files_pass_the_strict_check(vbit_id):
     plan = inlay.plan_pair(pair([ELL], vbit=vbit_id))
     assert [f.name for f in plan.files] == [

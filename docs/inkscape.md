@@ -85,8 +85,9 @@ The action leaves the source drawing unchanged and mirrors the plug automaticall
 
 - Measure and enter **both board thicknesses**. They start at 0 (missing), never a sample-board thickness.
   Inkscape remembers the last entries: measure every new pair.
-- Choose the **V-bit for both boards**: the owned single-flute 30° bit is the default; 60° is the shallower
-  alternative. Both have a 0.2 mm flat tip. **VERIFY** cutting diameter, shank and cutting length against the
+- Choose the **V-bit for both boards**: the owned single-flute 30° bit is the default; 45° and 60° are shallower
+  alternatives. The 30° and 60° bits have the owner's stated 0.2 mm flat tip; it is assumed for the 45° bit.
+  **VERIFY** cutting diameter, shank and cutting length against the
   actual bits; the displayed dimensions are library assumptions. Cut a small wood sample first.
 - Leave **Pocket depth** at 0 for automatic depth, up to 3 mm. **Space for glue** starts at 0.2 mm and
   **Gap for cutting away the backing** at 1 mm. The result shows the actual depths the command used.

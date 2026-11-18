@@ -18,7 +18,7 @@ TOOLS = load_tools("mill")
 STOCK = Stock(80, 62, 10)
 NOTCH = Polygon([(20, 20), (50, 20), (50, 28), (54, 28), (54, 29), (50, 29), (50, 42), (43, 42), (43, 36), (38, 36),
                  (38, 42), (20, 42)], [[(28, 27), (34, 27), (34, 33), (28, 33)]])
-BITS = [("v-30deg-1f", 3.0), ("v-60deg-1f", 1.72)]
+BITS = [("v-30deg-1f", 3.0), ("v-45deg-1f", 2.74), ("v-60deg-1f", 1.72)]
 EPS = 0.004     # mm: points this close to a section's edge are not judged
 
 

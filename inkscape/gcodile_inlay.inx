@@ -19,9 +19,10 @@
       <label>0 means missing. Inkscape remembers these fields: measure both boards for every new pair.</label>
       <param name="vbit" type="optiongroup" appearance="combo" gui-text="V-bit for both boards">
         <option value="v-30deg-1f">30°, 1 flute, 0.2 mm flat tip — owned (VERIFY dimensions)</option>
+        <option value="v-45deg-1f">45°, 1 flute, 0.2 mm flat tip (assumed) — owned (VERIFY dimensions)</option>
         <option value="v-60deg-1f">60°, 1 flute, 0.2 mm flat tip — owned (VERIFY dimensions)</option>
       </param>
-      <label>VERIFY: measure cutting diameter, shank and cutting length. Library: diameter 3.175 mm; length 6 mm (30°), 3 mm (60°). Cut a small wood sample first.</label>
+      <label>VERIFY: measure cutting diameter, shank and cutting length. Library: diameter 3.175 mm; length 6 mm (30°), 4 mm (45° assumed), 3 mm (60°). Cut a small wood sample first.</label>
       <param name="pocket_depth" type="float" min="0" max="20" precision="2" gui-text="Pocket depth (mm; 0 = deepest this V-bit allows, up to 3 mm)">0</param>
       <param name="glue_gap" type="float" min="0" max="10" precision="2" gui-text="Space for glue under the inlay (mm)">0.2</param>
       <param name="backing_gap" type="float" min="0" max="10" precision="2" gui-text="Gap for cutting away the backing (mm)">1.0</param>

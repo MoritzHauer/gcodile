@@ -1,5 +1,5 @@
 """V-carve inlay, step 6: the command that makes a pair, and what it leaves in the folder. On small coupons;
-the public fixture is made for both owned bits in tests/test_inlay_acceptance.py."""
+the public fixture is made for all three owned bits in tests/test_inlay_acceptance.py."""
 import json
 import shutil
 import subprocess

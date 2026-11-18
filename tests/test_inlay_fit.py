@@ -1,5 +1,5 @@
 """V-carve inlay, step 5: the fit check on the files as they will be cut. Small coupons here; the public
-fixture is checked for both owned bits in tests/test_inlay_acceptance.py."""
+fixture is checked for all three owned bits in tests/test_inlay_acceptance.py."""
 import functools
 import math
 import re

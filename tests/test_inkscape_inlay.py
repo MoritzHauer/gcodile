@@ -47,7 +47,7 @@ print(json.dumps(ic.inlay_data(svg, [svg.getElementById('notch')], {SETTINGS!r})
     assert actual == json.loads(REF.read_text())
 
 
-@pytest.mark.parametrize("vbit,depth", [("v-30deg-1f", 3), ("v-60deg-1f", 1.72)])
+@pytest.mark.parametrize("vbit,depth", [("v-30deg-1f", 3), ("v-45deg-1f", 2.74), ("v-60deg-1f", 1.72)])
 def test_auto_depth_is_left_to_the_command(vbit, depth):
     data = drawing('<rect x="20" y="20" width="30" height="20"/>', {"vbit": vbit})
     assert data["pocket_depth"] == 0

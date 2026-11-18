@@ -28,7 +28,7 @@ def test_library_knows_what_the_owner_has():
     mats = load_materials()
     assert mats["multiplex"].thicknesses == (3.0, 4.0, 8.0) and mats["multiplex"].sheet == (600.0, 1000.0)
     assert "mdf" in mats and mats["mdf"].verify  # MDF sizes are not known yet
-    assert {t for t, tool in TOOLS.items() if tool.owned} == {"flat-4mm-2f", "v-30deg-1f", "v-60deg-1f"}
+    assert {t for t, tool in TOOLS.items() if tool.owned} == {"flat-4mm-2f", "v-30deg-1f", "v-45deg-1f", "v-60deg-1f"}
     assert TOOLS["flat-4mm-2f"].flute_length == 22.0
     assert Stock(10, 10, 3, "multiplex").preset == "wood" and Stock(10, 10, 3, "foam").preset == "foam"
 

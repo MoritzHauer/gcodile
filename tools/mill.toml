@@ -59,8 +59,8 @@ flute_length = 10.0     # ESTIMATE
 owned = false
 presets.aluminium = { rpm = 24000, feed = 500, plunge = 100, stepdown = 0.2 }
 
-# V-bits for V-carve inlays (`gcodile inlay`, docs/inlay.md). The owner has both; the 0.2 mm flat tip is the
-# owner's statement. The other dimensions are typical values for 1/8" single-flute engraving bits
+# V-bits for V-carve inlays (`gcodile inlay`, docs/inlay.md). The owner has all three; the 0.2 mm flat tip is the
+# owner's statement for the 30° and 60° bits and an assumption for the 45° bit. The other dimensions are typical values for 1/8" single-flute engraving bits
 # (docs/inlay.md lists the sources): measure the real bits. Feeds are conservative first values, not from the
 # FLKA checklist.
 
@@ -74,6 +74,18 @@ shank_diameter = 3.175  # VERIFY
 flute_length = 6.0      # VERIFY usable cutting length (ESTIMATE)
 tip_flat = 0.2          # stated by the owner: flat at the tip, diameter
 verify = "Measure the bit: largest cutting diameter, shank and usable cutting length."
+presets.wood = { rpm = 18000, feed = 180, plunge = 50, stepdown = 0.5 }  # ESTIMATE: careful first values
+
+[v-45deg-1f]
+type = "vbit"
+angle = 45.0
+flutes = 1              # VERIFY (assumed like the 30° and 60° bits)
+owned = true
+diameter = 3.175        # VERIFY largest cutting diameter (assumed equal to the 1/8" shank)
+shank_diameter = 3.175  # VERIFY
+flute_length = 4.0      # VERIFY usable cutting length (ESTIMATE)
+tip_flat = 0.2          # ESTIMATE: assumed like the 30° and 60° bits; the owner did not state it
+verify = "Measure the bit: flat tip, largest cutting diameter, shank, usable cutting length and flutes."
 presets.wood = { rpm = 18000, feed = 180, plunge = 50, stepdown = 0.5 }  # ESTIMATE: careful first values
 
 [v-60deg-1f]

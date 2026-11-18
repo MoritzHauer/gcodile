@@ -74,15 +74,17 @@ on failure.
 
 The drawing needs 10 mm of free board around it: the plug is cleared that far.
 
-## The two owned V-bits
+## The owned V-bits
 
 | Id | Angle | Flutes | Flat tip | Largest cutting diameter | Cutting length | Automatic pocket depth on 10 mm boards |
 |---|---|---|---|---|---|---|
 | `v-30deg-1f` | 30° | 1 | 0.2 mm (stated by the owner) | 3.175 mm **VERIFY** | 6 mm **VERIFY** | 3.00 mm (plug cut 3.80 mm) |
+| `v-45deg-1f` | 45° | 1 | 0.2 mm (assumed; not stated by the owner) | 3.175 mm **VERIFY** | 4 mm **VERIFY** | 2.74 mm (plug cut 3.54 mm) |
 | `v-60deg-1f` | 60° | 1 | 0.2 mm (stated by the owner) | 3.175 mm **VERIFY** | 3 mm **VERIFY** | 1.72 mm (plug cut 2.52 mm) |
 
-- The 0.2 mm flat tip is the owner's statement. The cutting diameter and cutting length are typical values for
-  1/8" single-flute engraving bits, not measurements: **measure the real bits** and correct `tools/mill.toml`.
+- The 0.2 mm flat tip is the owner's statement for the 30° and 60° bits and an assumption for the 45° bit. The
+  cutting diameter and cutting length are typical values for 1/8" single-flute engraving bits, not measurements:
+  **measure the real bits** and correct `tools/mill.toml`.
   The cutting length limits how deep the plug can be cut, so a shorter real bit means a shallower pocket.
 - Speeds are **ESTIMATE**, careful first values: 18,000 rpm, feed 180 mm/min, plunge 50 mm/min, 0.5 mm per pass.
   They are not from the FLKA checklist. Raise nothing before a test cut.
@@ -107,6 +109,8 @@ spindle start and gluing.
 |---|---|---|---|---|---|
 | `v-30deg-1f` | 0.4 min | 12.0 min | 1.7 min | 36.9 min | 51 min |
 | `v-60deg-1f` | 0.3 min | 7.7 min | 1.6 min | 25.7 min | 35 min |
+
+There is no reproducible documented method for the fixture time rows, so no 45° estimate is listed.
 
 - A pair of more than **2 hours** is only made with `--allow-long-job`. The flag accepts the time and skips no
   check.
@@ -228,13 +232,13 @@ missing."; nothing else in gcodile needs it.
 - Other materials than wood, flat tips above 0.5 mm, rounded tips.
 - Known gap: the public fixture with a 0.1 mm tip at 60° is refused, because one floor pass on the plug would take
   0.54 mm at once (the limit is 0.5 mm). The refusal is right; the planner should split that pass. Tips of 0.1,
-  0.3 and 0.5 mm at 30° and 0.3 and 0.5 mm at 60° pass, as do both owned bits (0.2 mm).
+  0.3 and 0.5 mm at 30° and 0.3 and 0.5 mm at 60° pass, as do all three owned bits (0.2 mm).
 - Drawings beyond the limits above, several colours, two-sided inlays.
 - Removing the plug's backing by machine. Live control of the mill.
 
 ## Tests
 
-- `tests/test_inlay_acceptance.py` runs the command on the public fixture for both owned bits and measures the
+- `tests/test_inlay_acceptance.py` runs the command on the public fixture for all three owned bits and measures the
   files it wrote. `GCODILE_SLOW=1` adds the qualification runs: other tip sizes, the plain grid at 30°.
 - `tests/test_inlay_package.py`: what the command leaves in the folder, also when it fails.
 - `tests/test_inlay_fit.py`: the fit check, and that it refuses every kind of broken pair.

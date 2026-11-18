@@ -1,5 +1,5 @@
 """V-carve inlay, acceptance: one command makes the pocket files and the plug files of the public fixture
-(tests/fixtures/inlay-notch.json) for each of the two owned V-bits, and the pair fits. Everything here is
+(tests/fixtures/inlay-notch.json) for each of the three owned V-bits, and the pair fits. Everything here is
 measured on the files the command left in the folder.
 
 The longer qualification runs (cutters with other tips, the plain grid at 30 degrees) only run with
@@ -23,7 +23,7 @@ from gcodile.inlay_package import MADE, changed_files, make_inlay_package
 
 FIXTURE = Path(__file__).parent / "fixtures" / "inlay-notch.json"
 FLAT = "flat-4mm-2f"
-POCKET = {30: 3.0, 60: 1.72}        # automatic: the most each bit and a 10 mm board allow
+POCKET = {30: 3.0, 45: 2.74, 60: 1.72}  # automatic: the most each bit and a 10 mm board allow
 slow = pytest.mark.skipif(not os.environ.get("GCODILE_SLOW"), reason="qualification run: set GCODILE_SLOW=1")
 
 
@@ -66,7 +66,7 @@ class Made:
         return [min(s.start[2], s.end[2]) for s in self.prog(number).segments if not s.rapid]
 
 
-@pytest.fixture(scope="module", params=[30, 60])
+@pytest.fixture(scope="module", params=[30, 45, 60])
 def made(request, tmp_path_factory) -> Made:
     """The command, run once for each owned bit, as a user runs it."""
     folder = tmp_path_factory.mktemp(f"notch{request.param}")
@@ -79,7 +79,7 @@ def made(request, tmp_path_factory) -> Made:
 
 def test_fixture_names_an_owned_bit():
     assert json.loads(FIXTURE.read_text())["vbit"] == "v-30deg-1f"
-    for angle in (30, 60):
+    for angle in (30, 45, 60):
         bit = TOOLS[f"v-{angle}deg-1f"]
         assert bit.owned and bit.flutes == 1 and bit.tip_flat == 0.2 and bit.angle == angle
 
@@ -131,7 +131,7 @@ def test_thin_line_and_island_are_kept(made):
     d = made.result["depths"]
     # the line 1 mm wide: the flat tip reaches as deep as the line's width lets it, and no deeper
     line = (0.5 - made.vbit.tip_flat / 2) / made.tan
-    assert line == pytest.approx({30: 1.4928, 60: 0.6928}[made.angle], abs=1e-4) and line < d["pocket_mm"]
+    assert line == pytest.approx({30: 1.4928, 45: 0.9657, 60: 0.6928}[made.angle], abs=1e-4) and line < d["pocket_mm"]
     spots = [(52.0, 28.5), (31.0, 30.0), (25.0, 24.0), (52.0, 26.0), (15.0, 17.0)]
     #        line          island        body          beside line   outside the plate
     pocket = made.heights("pocket", spots)
@@ -151,10 +151,13 @@ def test_plug_is_mirrored_on_its_board(made):
     X 28..34, is cleared at X 46..52 of the 80 mm board."""
     d = made.result["depths"]
     cut = -d["plug_cut_mm"]
-    lying = made.heights("plug", [(49.0, 30.0), (31.0, 30.0), (28.0, 28.5), (25.0, 28.5), (55.0, 28.5)], mirrored=False)
+    line = (0.5 - made.vbit.tip_flat / 2) / made.tan
+    left_of_line = 25.0 + (1.0 - line)
+    body_point_x = 31.0 if made.angle != 45 else 36.0
+    lying = made.heights("plug", [(49.0, 30.0), (body_point_x, 30.0), (28.0, 28.5),
+                                   (left_of_line, 28.5), (55.0, 28.5)], mirrored=False)
     assert lying[0] == pytest.approx(cut, abs=1e-4) and lying[1] == 0
     # the line, drawn to the right of the body at X 50..54, stands at X 26..30; left of it the board is cleared
-    line = (0.5 - made.vbit.tip_flat / 2) / made.tan
     assert lying[2] == pytest.approx(-(d["insertion_mm"] - line), abs=0.03)
     assert lying[3] == pytest.approx(cut, abs=1e-4) and lying[4] == 0
 
