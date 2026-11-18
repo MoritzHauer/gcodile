@@ -11,6 +11,7 @@ The plug is glued face down into the pocket. Symbols, all in mm, depths positive
     {"format": "gcodile-inlay", "version": 1, "name": "notch", "machine": "shapeoko-3-xxl",
      "stock_xy": [80, 62], "base_thickness": 10, "plug_thickness": 10,
      "vbit": "v-30deg-1f", "clear_tool": "flat-4mm-2f" | null, "cut_carrier": true,
+     "plug_face_depth": 0 (0 = off), "clear_outside": false,
      "pocket_depth": 0 (0 = automatic), "glue_gap": 0.2, "backing_gap": 1.0,
      "regions": [{"label": "Notch", "source_id": "path1", "outer": [[x, y], ...], "holes": [[[x, y], ...]]}]}
 
@@ -180,8 +181,15 @@ class InlaySpec:
     glue_gap: float
     backing_gap: float
     regions: tuple[Region, ...]
+    plug_face_depth: float = 0.0     # the flat cutter first faces the whole plug board this far down; 0 = off
+    clear_outside: bool = False      # the flat cutter clears the whole plug board outside the drawing
     shape: BaseGeometry = field(repr=False, compare=False, default=None)   # type: ignore[assignment]
     data: dict = field(repr=False, compare=False, default_factory=dict)    # the input as read
+
+    @property
+    def plug_board(self) -> float:
+        """Thickness of the plug board the pair is planned on: after facing, if it is faced."""
+        return self.plug_thickness - self.plug_face_depth
 
     def label_at(self, x: float, y: float) -> str:
         """The label of the drawn shape at or nearest to a point."""
@@ -211,7 +219,8 @@ class Depths:
 
 
 KEYS = {"format", "version", "name", "machine", "stock_xy", "base_thickness", "plug_thickness", "vbit",
-        "clear_tool", "cut_carrier", "pocket_depth", "glue_gap", "backing_gap", "regions"}
+        "clear_tool", "cut_carrier", "pocket_depth", "glue_gap", "backing_gap", "regions", "plug_face_depth",
+        "clear_outside"}
 REGION_KEYS = {"label", "source_id", "outer", "holes"}
 
 
@@ -285,11 +294,26 @@ def read_inlay(data: dict, boards: bool = True) -> InlaySpec:
     clear = data.get("clear_tool")
     if clear is not None and (not isinstance(clear, str) or not clear):
         raise _bad("'clear_tool' must be a cutter id or null.")
-    carrier = data.get("cut_carrier", clear is not None)
+    outside = data.get("clear_outside", False)
+    if not isinstance(outside, bool):
+        raise _bad("'clear_outside' must be true or false.")
+    carrier = data.get("cut_carrier", clear is not None and not outside)
     if not isinstance(carrier, bool):
         raise _bad("'cut_carrier' must be true or false.")
+    if carrier and outside:
+        raise _bad("Choose one: cut the plug out ('cut_carrier') or clear the whole board outside the drawing "
+                   "('clear_outside'), not both.")
     if carrier and clear is None:
         raise _bad("Cutting the plug out needs a flat cutter: name one in 'clear_tool' or set 'cut_carrier' to false.")
+    if outside and clear is None:
+        raise _bad("Clearing the whole board outside the drawing ('clear_outside') needs a flat cutter: name one in "
+                   "'clear_tool' or set 'clear_outside' to false.")
+    face = _number(data, "plug_face_depth", 0.0)
+    if face < 0:
+        raise _bad("'plug_face_depth' must be 0 (off) or a positive depth in mm.")
+    if face > 0 and clear is None:
+        raise _bad("Facing the inlay board ('plug_face_depth') needs a flat cutter: name one in 'clear_tool' or set "
+                   "'plug_face_depth' to 0.")
     entries = data.get("regions")
     if not isinstance(entries, list) or not entries:
         raise _bad("Nothing to inlay: the file has no shapes.")
@@ -317,7 +341,7 @@ def read_inlay(data: dict, boards: bool = True) -> InlaySpec:
                      vbit=data["vbit"], clear_tool=clear, cut_carrier=carrier,
                      pocket_depth=_number(data, "pocket_depth", 0.0), glue_gap=_number(data, "glue_gap", GLUE_GAP),
                      backing_gap=_number(data, "backing_gap", BACKING_GAP), regions=tuple(regions),
-                     shape=shape, data=data)
+                     plug_face_depth=face, clear_outside=outside, shape=shape, data=data)
 
 
 def resolve_depths(spec: InlaySpec, profile: VProfile) -> Depths:
@@ -328,7 +352,7 @@ def resolve_depths(spec: InlaySpec, profile: VProfile) -> Depths:
     usable = profile.usable_depth - DEPTH_RESERVE
     by_bit = min(usable, usable + g - c)
     by_base = spec.base_thickness - MIN_BASE_FLOOR
-    by_backing = spec.plug_thickness - MIN_BACKING + g - c
+    by_backing = spec.plug_board - MIN_BACKING + g - c
     largest = math.floor(100 * min(by_bit, by_base, by_backing) + 1e-9) / 100
     automatic = d_in == 0
     d = math.floor(100 * min(AUTO_DEPTH, largest) + 1e-9) / 100 if automatic else d_in
@@ -338,7 +362,7 @@ def resolve_depths(spec: InlaySpec, profile: VProfile) -> Depths:
         if probe > by_base + 1e-9:
             raise InlayProblem("BASE_TOO_THIN", remaining=mm(spec.base_thickness - probe), dmax=shown)
         if probe > by_backing + 1e-9:
-            raise InlayProblem("BACKING_TOO_THIN", remaining=mm(spec.plug_thickness - (probe - g + c)), dmax=shown)
+            raise InlayProblem("BACKING_TOO_THIN", remaining=mm(spec.plug_board - (probe - g + c)), dmax=shown)
         if probe > by_bit + 1e-9:
             raise InlayProblem("VBIT_TOO_SMALL", tool=profile.tool_id, hsafe=mm(usable),
                                needed=mm(max(probe, probe - g + c)), dmax=shown)

@@ -12,7 +12,7 @@ from shapely.geometry import Polygon
 from test_package import ENV, EXT, ROOT, _python, ext
 
 from gcodile.config import load_tools
-from gcodile.inlay_model import VProfile, read_inlay, resolve_depths
+from gcodile.inlay_model import InlayProblem, VProfile, read_inlay, resolve_depths
 from gcodile.inlay_package import FIXED, NC_NAME, owned
 
 FIXTURE = ROOT / "tests" / "fixtures" / "inlay-notch.svg"
@@ -136,10 +136,25 @@ print(json.dumps(out))
 
 def test_clearing_and_manual_trim():
     body = '<rect x="20" y="20" width="10" height="10"/>'
-    data = drawing(body, {"clearing": False, "cut_carrier": True})
-    assert data["clear_tool"] is None and data["cut_carrier"] is False
-    data = drawing(body, {"cut_carrier": False})
-    assert data["clear_tool"] == "flat-4mm-2f" and data["cut_carrier"] is False
+    data = drawing(body, {"clearing": False, "around_plug": "cut_out"})
+    assert data["clear_tool"] is None and data["cut_carrier"] is False and data["clear_outside"] is False
+    data = drawing(body, {"around_plug": "clear_around"})
+    assert data["clear_tool"] == "flat-4mm-2f" and data["cut_carrier"] is False and data["clear_outside"] is False
+
+
+@pytest.mark.parametrize("around, carrier, outside", [("cut_out", True, False), ("clear_around", False, False),
+                                                       ("clear_board", False, True)])
+def test_around_the_plug_and_facing(around, carrier, outside):
+    body = '<rect x="20" y="20" width="10" height="10"/>'
+    data = drawing(body, {"around_plug": around, "plug_face_depth": 0.3})
+    assert (data["cut_carrier"], data["clear_outside"], data["plug_face_depth"]) == (carrier, outside, 0.3)
+    spec = read_inlay(data)                                  # the command takes each choice
+    assert (spec.cut_carrier, spec.clear_outside, spec.plug_face_depth) == (carrier, outside, 0.3)
+    assert drawing(body)["plug_face_depth"] == 0 and drawing(body)["cut_carrier"] is True
+    if outside:      # without clearing the command refuses, naming the option
+        with pytest.raises(InlayProblem) as e:
+            read_inlay(drawing(body, {"around_plug": around, "clearing": False}))
+        assert "'clear_outside'" in e.value.text
 
 
 def test_independent_menu_defaults_help_and_library_lists():
@@ -149,7 +164,14 @@ def test_independent_menu_defaults_help_and_library_lists():
     params = {p.attrib["name"]: p for p in tree.findall(".//i:param", NS)}
     for key in ("base_thickness", "plug_thickness", "pocket_depth"):
         assert float(params[key].text) == 0
-    assert params["clearing"].text == params["cut_carrier"].text == "true"
+    assert params["clearing"].text == "true" and float(params["plug_face_depth"].text) == 0
+    assert params["plug_face_depth"].attrib["gui-text"] == "Face the inlay board's top first (mm below Z0; 0 = off)"
+    around = params["around_plug"]
+    assert around.attrib["gui-text"] == "Around the plug" and around.attrib["appearance"] == "radio"
+    assert [(o.attrib["value"], o.text) for o in around.findall("i:option", NS)] == [
+        ("cut_out", "Cut it out with holding tabs"), ("clear_around", "Clear 10 mm around only"),
+        ("clear_board", "Clear the whole board outside the drawing (no cut-out)")]
+    assert "cut_carrier" not in params
     assert params["allow_long_job"].text == "false"
     lib = tomllib.loads((ROOT / "tools" / "mill.toml").read_text())
     vbits = params["vbit"].findall("i:option", NS)
@@ -452,3 +474,11 @@ print(json.dumps([ic.refusal_rows(thin), ic.refusal_rows(long), ic.result_report
     options = action.findall("i:option", NS)
     assert [o.attrib["value"] for o in options] == ["make", "outline"]       # the first one is the default
     assert options[1].text.startswith("Add the outline this V-bit can make")
+
+
+def test_result_window_shows_the_glue_step_of_a_board_cleared_all_over():
+    setup = "## 2 Cut the mirrored plug\n- a.nc\n## 3 Glue\n1. Nothing to cut out: the whole inlay board is the plate.\n"
+    result = {"ok": True, "setup": setup, "manifest": {"a.nc": "x"}, "pictures": []}
+    report = ext(f"import gcodile_inlay_common as ic\nprint(json.dumps(ic.result_report({result!r}, '/tmp/out')))")
+    assert [s[0] for s in report[2]][:2] == ["2 Cut the mirrored plug", "3 Glue"]
+    assert "Nothing to cut out" in report[2][1][1][0]

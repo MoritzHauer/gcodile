@@ -105,10 +105,12 @@ def vbit_engagement(prog: Program, stock: Stock, tool: Tool, limit: float,
 
 def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = None,
           preset: Preset | None = None, strict_inlay: bool = False,
-          before: list[tuple[Program, Tool]] | None = None) -> list[Finding]:
+          before: list[tuple[Program, Tool]] | None = None, faced: float = 0.0) -> list[Finding]:
     """`strict_inlay` is for the files of a V-inlay pair, which only fit when cut exactly as planned: feed,
     plunge and depth per pass above the cutter's values and cuts at the stock edge are errors, not warnings.
-    `before` = the files run earlier on the same stock (their cuts count for the V-bit's depth per pass)."""
+    `before` = the files run earlier on the same stock (their cuts count for the V-bit's depth per pass).
+    `faced` = mm the file itself first faces off the whole stock top: the cutting length a deeper cut needs
+    counts from there."""
     if machine.mill is None:
         raise ValueError(f"{machine.id} is not a mill; laser checks are not implemented yet")
     m = machine.mill
@@ -164,8 +166,8 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
     if lo[2] < floor - 1e-6:
         err(f"cuts {-(lo[2] + stock.thickness):.2f} mm into the spoilboard "
             f"(allowed {m.max_spoilboard_cut} mm)")
-    if tool and -lo[2] > tool.flute_length:
-        err(f"depth {-lo[2]:.1f} mm > flute length {tool.flute_length} mm of {tool.id}")
+    if tool and -lo[2] - faced > tool.flute_length:
+        err(f"depth {-lo[2] - faced:.1f} mm > flute length {tool.flute_length} mm of {tool.id}")
     elif tool and tool.type == "vbit" and tool.angle and -lo[2] > vbit_usable_depth(tool) + 1e-9:
         err(f"depth {-lo[2]:.2f} mm is deeper than {tool.id} cuts ({vbit_usable_depth(tool):.2f} mm with its "
             f"cutting diameter {tool.diameter:g} mm and tip {tool.tip_flat:g} mm)")

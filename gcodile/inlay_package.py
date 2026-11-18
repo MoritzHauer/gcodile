@@ -9,6 +9,7 @@ Files in the folder that are not from this command are left alone.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import hashlib
 import json
 import os
@@ -185,6 +186,16 @@ def make_inlay_package(spec: InlaySpec, out: Path, allow_long_job: bool = False)
     return res
 
 
+def _raised(prog: gcode.Program, dz: float) -> gcode.Program:
+    """The file with every height `dz` higher: a file zeroed on the original top, seen from the faced one.
+    The facing itself then runs on that surface and cuts nothing the pair is checked on."""
+    if not dz:
+        return prog
+    lift = lambda p: (p[0], p[1], p[2] + dz)
+    return dataclasses.replace(prog, segments=[dataclasses.replace(s, start=lift(s.start), end=lift(s.end))
+                                               for s in prog.segments])
+
+
 def changed_files_of(manifest: dict[str, str], out: Path) -> list[str]:
     return [n for n, sha in manifest.items() if not (out / n).is_file() or _sha(out / n) != sha]
 
@@ -209,7 +220,8 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
         deepest = -min((min(s.start[2], s.end[2]) for s in cutting), default=0.0)
         res.files.append(InlayFile(f.name, f.role, f.tool.id, preset.rpm, check.estimate_minutes(prog, machine),
                                    f.descent / preset.plunge, deepest, _sha(path)))
-        parsed.append((f, prog, preset))
+        # the plug's files as the pair is planned: from the faced surface, if the board is faced
+        parsed.append((f, prog, preset, _raised(prog, f.raised)))
     # time first: it needs no long check to refuse a pair nobody wants to wait for
     total = res.minutes()
     if spec.clear_tool is None and total > VONLY_LIMIT:
@@ -218,9 +230,10 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
         raise InlayProblem("INLAY_LONG_JOB", total=duration(total), pocket=duration(res.minutes("pocket")),
                            plug=duration(res.minutes("plug")))
     findings: list[dict] = []
-    for f, prog, preset in parsed:
-        stock = plan.base if f.role == "pocket" else plan.board
-        for x in check.check(prog, machine, stock, f.tool, preset, strict_inlay=True, before=before.get(f.role)):
+    for f, prog, preset, planned in parsed:
+        stock = f.stock or (plan.base if f.role == "pocket" else plan.board)
+        for x in check.check(prog, machine, stock, f.tool, preset, strict_inlay=True, before=before.get(f.role),
+                             faced=f.raised):
             findings.append({"file": f.name, "level": x.level, "text": x.text})
             if x.level != "ERROR":
                 continue
@@ -230,10 +243,10 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
                 res.problems.append(InlayProblem("INLAY_CUT_TOO_DEEP", depth=mm(x.value), limit=mm(preset.stepdown)))
             else:
                 res.problems.append(InlayProblem("INLAY_CHECK_FAILED", why=f"{f.name}: {x.text}"))
-        before.setdefault(f.role, []).append((prog, f.tool))
+        before.setdefault(f.role, []).append((planned, f.tool))
     if res.problems:
         return
-    fit = verify_pair(spec, [(f.role, prog, f.tool) for f, prog, _ in parsed])
+    fit = verify_pair(spec, [(f.role, planned, f.tool) for f, _, _, planned in parsed])
     res.fit = fit
     res.problems += fit.problems
     if res.problems:
@@ -245,7 +258,7 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
             raise InlayProblem("INLAY_CHECK_FAILED", why=f"{made.name} changed while it was checked.")
     assert fit.preview is not None
     res.pictures = pictures(plan, fit, fit.preview, stage)
-    if not spec.cut_carrier:
+    if not spec.cut_carrier and not spec.clear_outside:
         (stage / "plug_trim.svg").write_text(trim_svg(plan), encoding="utf-8")
     (stage / "pair.json").write_text(json.dumps(spec.data, indent=1) + "\n", encoding="utf-8")
     (stage / "checks.json").write_text(json.dumps({"fit": fit.as_dict(), "files": findings}, indent=1) + "\n",
@@ -264,6 +277,10 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
     by_hand = mill.spindle_control != "gcode"
     tools = {f.cutter: plan.config.tools[f.cutter] for f in res.files}
     carrier = plan.mirror(plan.carrier).bounds
+    face = next((f.raised for f in plan.files if f.raised > 0), 0.0)
+    faced = ("the top of the drawing itself, the only part of the faced surface that is left" if spec.clear_outside
+             else "an untouched part of the faced surface")
+    backing = spec.plug_board - d.plug_cut
 
     def cutter(t) -> str:
         if t.type == "vbit":
@@ -281,8 +298,25 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
             rows.append(f"- `{f.name}` with **{f.cutter}** ({spin}): about **{f.minutes:.1f} min**, deepest cut "
                         f"{mm(f.deepest)} mm")
         if len(rows) > 1:
-            rows.append(f"- After the cutter change: {REZERO}")
+            if board == "plug" and face:
+                rows.append(f"- After the cutter change: re-zero Z on {faced}, not on the original top and never "
+                            "on the cleared floor.")
+            else:
+                rows.append(f"- After the cutter change: {REZERO}")
         return rows
+
+    if spec.clear_outside:
+        holding = ["- Clamp the base board outside the cutter paths (see the pictures), on a spoilboard.",
+                   "- The inlay board cannot be clamped on its top: the whole top outside the drawing is milled. Hold "
+                   "it on the spoilboard with double-sided tape, or with side clamps that stay below the plug's bottom "
+                   f"(lower than {mm(backing)} mm above the spoilboard)."]
+    else:
+        holding = ["- Clamp each board outside the cutter paths (see the pictures), on a spoilboard."]
+    zero = [f"- {ZERO}, for both boards. Touch Z off on the top of the board with a sheet of paper."]
+    if face:
+        zero.append(f"- Inlay board: the flat cutter's file is zeroed on the original top and first faces the whole "
+                    f"board {mm(face, 3)} mm down. The V-bit's file is zeroed on the faced surface: {faced}, not on "
+                    "the original top.")
 
     lines = [
         f"# Setup sheet: inlay pair '{spec.name}'",
@@ -297,11 +331,15 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
         f"**{spec.base_thickness:g} mm**.",
         f"- Inlay board (gets the plug): **{spec.stock_x:g} x {spec.stock_y:g} mm**, thickness "
         f"**{spec.plug_thickness:g} mm**. It is cut **mirrored** left to right, because it goes into the pocket face down.",
+        *([f"- The inlay board's whole top is faced **{mm(face, 3)} mm** down first, which leaves it "
+           f"**{mm(spec.plug_board, 3)} mm** thick."] if face else []),
+        *(["- The flat cutter clears the whole inlay board outside the drawing down to the plug's bottom: the plug "
+           "stands on the board, nothing is cut out."] if spec.clear_outside else []),
         "- Measure both thicknesses. If one differs, make the pair again with the measured value.",
-        "- Clamp each board outside the cutter paths (see the pictures), on a spoilboard.",
+        *holding,
         "",
         "## Zero point",
-        f"- {ZERO}, for both boards. Touch Z off on the top of the board with a sheet of paper.",
+        *zero,
         "",
         "## Cutters",
         *[f"- {cutter(t)}" for t in tools.values()],
@@ -312,7 +350,7 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
         + (" (automatic: the most this bit and these boards allow)" if d.automatic else ""),
         f"- Plug: cut **{mm(d.plug_cut)} mm** deep; it goes **{mm(d.insertion)} mm** into the pocket, which leaves "
         f"**{mm(d.glue_gap)} mm** for glue under it and **{mm(d.backing_gap)} mm** between the two boards.",
-        f"- Backing left on the inlay board: **{mm(spec.plug_thickness - d.plug_cut)} mm**. "
+        f"- Backing left on the inlay board: **{mm(backing)} mm**. "
         "Leave it on until the glue has set.",
         "",
         "## 1 Cut the pocket",
@@ -326,11 +364,18 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
     if spec.cut_carrier:
         lines += [
             f"- The flat cutter also cuts around the plug's plate (X {mm(carrier[0], 1)} to {mm(carrier[2], 1)}, "
-            f"Y {mm(carrier[1], 1)} to {mm(carrier[3], 1)} mm), {mm(spec.plug_thickness + 0.8)} mm deep: through the "
+            f"Y {mm(carrier[1], 1)} to {mm(carrier[3], 1)} mm), {mm(spec.plug_thickness + 0.8)} mm deep"
+            + (" from the original top" if face else "") + ": through the "
             "board and 0.8 mm into the spoilboard. Four tabs, 6 mm wide and 2 mm high, hold the plate.",
             "",
             "## 3 Remove tabs and glue",
             "1. Cut the four tabs with a fine saw or a chisel and take the plate with the plug out of the board.",
+        ]
+    elif spec.clear_outside:
+        lines += [
+            "",
+            "## 3 Glue",
+            "1. Nothing to cut out: the whole inlay board is the plug's plate. Take it off the spoilboard.",
         ]
     else:
         lines += [
@@ -364,7 +409,7 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
         "## At the machine",
         "1. Clamp the board, put in the cutter the file names, set the zero point.",
         "2. Run the file and stay at the machine. One file per cutter, in the order of their numbers.",
-        f"3. {REZERO}",
+        f"3. {REZERO}" + (" On the inlay board, the V-bit's file is zeroed on the faced surface." if face else ""),
     ]
     return "\n".join(lines) + "\n"
 

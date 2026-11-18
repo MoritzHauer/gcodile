@@ -138,6 +138,35 @@ def test_read_inlay():
     assert spec.label_at(52, 28.5) == "Notch" and spec.mirror_x(20) == 60
 
 
+def without(*keys, **changes) -> dict:
+    data = pair(**changes)
+    for k in keys:
+        data.pop(k)
+    return data
+
+
+def test_plug_options_default_off_and_old_files_keep_working():
+    old = without("clear_outside", "plug_face_depth")
+    spec = read_inlay(old)
+    assert (spec.plug_face_depth, spec.clear_outside, spec.cut_carrier) == (0.0, False, True)
+    assert spec.plug_board == spec.plug_thickness == 10.0
+    assert read_inlay(without("cut_carrier")).cut_carrier is True          # with a flat cutter: cut out
+    # clearing the whole board: no cut-out, unless asked for, which is refused above
+    spec = read_inlay(without("cut_carrier", clear_outside=True, plug_face_depth=0.3))
+    assert (spec.clear_outside, spec.cut_carrier, spec.plug_face_depth) == (True, False, 0.3)
+    assert spec.plug_board == pytest.approx(9.7)
+    assert read_inlay(pair(clear_outside=True, cut_carrier=False)).clear_outside is True
+
+
+def test_facing_counts_against_the_backing():
+    p30 = VProfile.from_tool(TOOLS["v-30deg-1f"])
+    # 5.3 mm faced 0.3 mm leaves the 5 mm board of test_board_limits
+    assert resolve_depths(read_inlay(pair(plug_thickness=5.3, plug_face_depth=0.3)), p30).pocket == pytest.approx(2.2)
+    with pytest.raises(InlayProblem) as e:
+        resolve_depths(read_inlay(pair(plug_thickness=5.3, plug_face_depth=0.3, pocket_depth=3.0)), p30)
+    assert e.value.code == "BACKING_TOO_THIN" and "only 1.2 mm of backing" in e.value.text
+
+
 @pytest.mark.parametrize("changes, code, text", [
     ({"version": 2}, "INLAY_FILE", "not a gcodile-inlay file of version 1"),
     ({"colour": "red"}, "INLAY_FILE", "Unknown entry 'colour'"),
@@ -145,6 +174,14 @@ def test_read_inlay():
     ({"plug_thickness": None}, "THICKNESS_REQUIRED", "No router files were made"),
     ({"glue_gap": float("nan")}, "INLAY_FILE", "'glue_gap' must be a number"),
     ({"clear_tool": None, "cut_carrier": True}, "INLAY_FILE", "needs a flat cutter"),
+    ({"clear_outside": True}, "INLAY_FILE", "Choose one"),
+    ({"clear_outside": 1}, "INLAY_FILE", "'clear_outside' must be true or false"),
+    ({"clear_outside": True, "cut_carrier": False, "clear_tool": None}, "INLAY_FILE",
+     "Clearing the whole board outside the drawing ('clear_outside') needs a flat cutter"),
+    ({"plug_face_depth": -0.1}, "INLAY_FILE", "'plug_face_depth' must be 0 (off) or a positive depth"),
+    ({"plug_face_depth": "0.3"}, "INLAY_FILE", "'plug_face_depth' must be a number"),
+    ({"plug_face_depth": 0.3, "cut_carrier": False, "clear_tool": None}, "INLAY_FILE",
+     "Facing the inlay board ('plug_face_depth') needs a flat cutter"),
     ({"regions": []}, "INLAY_FILE", "no shapes"),
     ({"regions": [{"label": "Bow", "outer": [[0, 0], [10, 10], [10, 0], [0, 10]]}]}, "INVALID_REGION",
      "'Bow' must be a closed filled path without crossing edges"),

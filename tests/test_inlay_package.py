@@ -167,3 +167,46 @@ def test_unreadable_pair_file(folder, tmp_path, capsys):
     (tmp_path / "pair.json").write_text(json.dumps({**data(), "vbit": "v-90deg-none"}))
     assert inlay_package.main(tmp_path / "pair.json", folder, as_json=True) == 1
     assert json.loads(capsys.readouterr().out)["problems"][0]["code"] == "INLAY_FILE"
+
+
+def test_faced_board_cleared_all_over(tmp_path):
+    """Both plug board options, with the drawing nearer to the board's edge than a cut-out allows: the pair is
+    checked on the whole board, file 03 faces first, and the setup sheet says how to zero and hold the board."""
+    near = [[x - 10.4, y] for x, y in ELL]                  # 1.6 mm from the left edge
+    spec = read_inlay(data([near], plug_face_depth=0.3, clear_outside=True))
+    res = make_inlay_package(spec, tmp_path)
+    assert res.ok, [p.text for p in res.problems]
+    assert names(tmp_path) == sorted(FOUR + REST)          # no plug_trim.svg: there is nothing to trim
+    saved = json.loads((tmp_path / "result.json").read_text())
+    assert [f["deepest_mm"] for f in saved["files"]][2:] == pytest.approx([2.1, 1.8], abs=1e-4)
+    assert not [c for c in json.loads((tmp_path / "checks.json").read_text())["files"] if c["level"] != "INFO"]
+    three = (tmp_path / FOUR[2]).read_text()
+    assert "(Material: wood, 40 x 36 x 10 mm)" in three and three.index("(Face the inlay board)") < three.index(
+        "(Clearing the board outside the plug)")
+    assert "(Material: wood, 40 x 36 x 9.7 mm)" in (tmp_path / FOUR[3]).read_text()
+    sheet = (tmp_path / "SETUP.md").read_text()
+    for text in ("faced **0.3 mm** down first, which leaves it **9.7 mm** thick", "nothing is cut out",
+                 "cannot be clamped on its top", "double-sided tape", "side clamps that stay below the plug's bottom",
+                 "The V-bit's file is zeroed on the faced surface: the top of the drawing itself",
+                 "Backing left on the inlay board: **7.9 mm**", "## 3 Glue", "Nothing to cut out"):
+        assert text in sheet
+    assert "## 3 Remove tabs" not in sheet and "plug_trim.svg" not in sheet
+    plug = sheet[sheet.index("## 2 Cut the mirrored plug"):sheet.index("## 3 Glue")]
+    assert REZERO not in plug and "re-zero Z on the top of the drawing itself" in plug
+    # the old rule refuses the same drawing with a cut-out or without the whole board cleared
+    for other in ({"cut_carrier": True}, {"cut_carrier": False}):
+        res = make_inlay_package(read_inlay(data([near], plug_face_depth=0.3, **other)), tmp_path)
+        assert [p.code for p in res.problems] == ["INLAY_OUTSIDE_STOCK"]
+
+
+def test_faced_board_with_a_cut_out(tmp_path):
+    spec = read_inlay(data(plug_face_depth=0.5))
+    res = make_inlay_package(spec, tmp_path)
+    assert res.ok, [p.text for p in res.problems]
+    assert names(tmp_path) == sorted(FOUR + REST)
+    sheet = (tmp_path / "SETUP.md").read_text()
+    for text in ("faced **0.5 mm** down first", "an untouched part of the faced surface", "## 3 Remove tabs and glue",
+                 "10.8 mm deep from the original top", "Clamp each board outside the cutter paths",
+                 "Backing left on the inlay board: **7.7 mm**"):
+        assert text in sheet
+    assert "double-sided tape" not in sheet

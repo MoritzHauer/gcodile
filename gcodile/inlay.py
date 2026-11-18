@@ -59,6 +59,7 @@ NEAR = 1.0              # mm: a corner's ladder pass carries on from the one abo
 OPENING_LIMIT = 0.001   # mm: how much a section may change when it is opened by the tip once more
 OVERCUT = 0.8           # mm into the spoilboard when the plug's carrier is cut out
 CLEARING_MARGIN = 10.0  # mm around the drawing that is cleared on the plug board
+EDGE_ROOM = 1.0         # mm: with the whole board cleared, the plug's widest outline stays this far inside its edges
 CARRIER_MARGIN = 6.0    # mm around the drawing that stays as the plug's carrier
 TABS = Tabs(count=4, width=6.0, height=2.0)
 PRECISION = 5           # decimals of the pair's G-code
@@ -388,6 +389,8 @@ class PlannedFile:
     text: str                   # the G-code as it will be written
     toolpaths: list[Toolpath] = field(repr=False, default_factory=list)
     descent: float = 0.0        # mm the V-bit goes down at plunge feed through space that is already cut
+    stock: Stock | None = None  # the board as this file is zeroed on it
+    raised: float = 0.0         # mm this file's Z0 lies above the surface its board is planned from (the facing)
 
 
 @dataclass
@@ -399,7 +402,7 @@ class InlayPlan:
     clearing: BaseGeometry              # drawing coordinates: what the plug board is cleared around
     carrier: BaseGeometry               # drawing coordinates: the plate the plug stays on
     base: Stock
-    board: Stock
+    board: Stock                        # the plug board as the pair is planned on it: after facing, if faced
     files: list[PlannedFile]
     budget: dict[str, float]            # mm of height each half may be off by, by cause
     outline_change: dict[str, float]    # mm the flat tip moves the drawn outline: "outward" and "inward" corners
@@ -546,9 +549,11 @@ def _swept(text: str, depth: float, radius: float) -> BaseGeometry:
 
 def _v_moves(shape: BaseGeometry, profile: VProfile, preset: Preset, safe_z: float, depth: float, ref: float,
              cap: BaseGeometry, rest: BaseGeometry, cut: BaseGeometry, glue_gap: float,
-             ladders: list[tuple[str, list[Chain]]]) -> tuple[list[tuple[str, list[Move]]], float]:
+             ladders: list[tuple[str, list[Chain]]], keep: tuple[float, float] | None = None,
+             ) -> tuple[list[tuple[str, list[Move]]], float]:
     """One board's V-bit work in the drawing's coordinates: (label, moves) in cutting order, and the mm it
-    goes down at plunge feed through space that is already cut."""
+    goes down at plunge feed through space that is already cut. With `keep` = the board's size, carving lines
+    that lie wholly beyond the board are left out (the region then reaches past its edges on purpose)."""
     t = profile.tan
     out: list[tuple[str, list[Move]]] = []
     here = (0.0, 0.0)
@@ -561,8 +566,17 @@ def _v_moves(shape: BaseGeometry, profile: VProfile, preset: Preset, safe_z: flo
             out.append((label, simplify(c.moves, t)))
             here = (c.moves[-1].x, c.moves[-1].y)
 
+    lines = carve_lines(shape, profile, depth, ref)
+    if keep is not None:
+        on = [bool(np.all((ln[:, 0] >= 0) & (ln[:, 0] <= keep[0]) & (ln[:, 1] >= 0) & (ln[:, 1] <= keep[1])))
+              for ln in lines]
+        off = [bool(np.all((ln[:, 0] < 0) | (ln[:, 0] > keep[0]) | (ln[:, 1] < 0) | (ln[:, 1] > keep[1])))
+               for ln in lines]
+        if not all(a or b for a, b in zip(on, off)):
+            raise InlayProblem("INLAY_CHECK_FAILED", why="A V-bit line would run over the inlay board's edge.")
+        lines = [ln for ln, a in zip(lines, on) if a]
     c = Cutting(safe_z, preset.feed, preset.plunge)
-    cut_in_levels(c, carve_lines(shape, profile, depth, ref), preset.stepdown, t)
+    cut_in_levels(c, lines, preset.stepdown, t)
     done("V carving", c)
     if not rest.is_empty:
         c = Cutting(safe_z, preset.feed, preset.plunge)
@@ -578,6 +592,13 @@ def _v_moves(shape: BaseGeometry, profile: VProfile, preset: Preset, safe_z: flo
             _cut_chains(c, chains, here)
             done(label, c)
     return out, descent
+
+
+def _lowered(path: Toolpath, depth: float) -> Toolpath:
+    """A flat cutter path made for the faced board, as it runs from the original top: every feed move `depth`
+    deeper. Rapids keep their heights, which are above the original top."""
+    return Toolpath(path.tool_id, path.rpm, [m if m.rapid else Move(m.x, m.y, m.z - depth, m.feed) for m in path.moves],
+                    path.label)
 
 
 def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str, ...] = ()) -> InlayPlan:
@@ -599,20 +620,27 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
         # the widest offset would leave out points of the drawing again (see flat_tip_sections)
         raise InlayProblem("INLAY_FIT_UNRESOLVED")
 
+    face = round(spec.plug_face_depth, PRECISION)      # as the file writes it: the facing then lies exactly on Z0
     x0, y0, x1, y1 = shape.bounds
-    clearing = box(x0 - CLEARING_MARGIN, y0 - CLEARING_MARGIN, x1 + CLEARING_MARGIN, y1 + CLEARING_MARGIN)
+    whole = box(0, 0, spec.stock_x, spec.stock_y)       # the board; the mirror leaves it where it is
     carrier = box(x0 - CARRIER_MARGIN, y0 - CARRIER_MARGIN, x1 + CARRIER_MARGIN, y1 + CARRIER_MARGIN)
-    # room on the board: the V-bit runs along the edge of the clearing, the flat cutter around the carrier
-    room = max(CLEARING_MARGIN + vbit.radius, CARRIER_MARGIN + flat.diameter if flat and spec.cut_carrier else 0.0)
-    fits = box(0, 0, spec.stock_x, spec.stock_y).buffer(1e-9).covers(box(x0 - room, y0 - room, x1 + room, y1 + room))
+    if spec.clear_outside:
+        # the whole board is cleared: only the plug itself needs room, its widest outline at its bottom
+        clearing = whole
+        fits = whole.buffer(-EDGE_ROOM, join_style="mitre").covers(shape.buffer(depths.backing_gap * t, quad_segs=QUAD))
+    else:
+        clearing = box(x0 - CLEARING_MARGIN, y0 - CLEARING_MARGIN, x1 + CLEARING_MARGIN, y1 + CLEARING_MARGIN)
+        # room on the board: the V-bit runs along the edge of the clearing, the flat cutter around the carrier
+        room = max(CLEARING_MARGIN + vbit.radius, CARRIER_MARGIN + flat.diameter if flat and spec.cut_carrier else 0.0)
+        fits = whole.buffer(1e-9).covers(box(x0 - room, y0 - room, x1 + room, y1 + room))
     area, clamps = config.machine.work_area, mill.clamp_area
     for size, limit in ((spec.stock_x, 0), (spec.stock_y, 1)):
         fits = fits and size <= clamps[limit] and (not area or size <= area[limit])
     if not fits:
         raise InlayProblem("INLAY_OUTSIDE_STOCK")
-    through = spec.plug_thickness + OVERCUT
+    through = spec.plug_board + OVERCUT      # below the plug board's planned top: the faced surface, if faced
     if flat is not None:
-        deepest = max(D, plug_depth, through if spec.cut_carrier else 0.0)
+        deepest = max(D, plug_depth, through if spec.cut_carrier else 0.0, face)
         if deepest > flat.flute_length:
             raise InlayProblem("INLAY_CHECK_FAILED", why=f"'{flat.id}' cuts {mm(flat.flute_length)} mm deep, "
                                f"this pair needs {mm(deepest)} mm from it.")
@@ -624,25 +652,39 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
     outline_change = check_outline(spec, profile, sections)
     mirror = lambda g: scale(g, xfact=-1, yfact=1, origin=(spec.stock_x / 2, 0))
     base = Stock(spec.stock_x, spec.stock_y, spec.base_thickness)
-    board = Stock(spec.stock_x, spec.stock_y, spec.plug_thickness)
+    board = Stock(spec.stock_x, spec.stock_y, spec.plug_board)
+    raw = Stock(spec.stock_x, spec.stock_y, spec.plug_thickness)     # the plug board before facing
     files: list[PlannedFile] = []
     counts: dict[str, int] = {}
     try:
         pocket_chains, plug_chains, thin_chains = symmetric_tip_relief(shape, profile, D, E, sections=sections)
         _stable(spec, profile, sections, [k / 1e9 for k in sorted(sections._at)])
         counts = {"pocket_corners": len(pocket_chains), "plug_corners": len(plug_chains), "thin": len(thin_chains)}
+        plug_region = clearing.difference(shape)
+        v_region, keep = plug_region, None
+        if spec.clear_outside and flat is not None:
+            # the flat cutter runs out past the board's edges by its radius, so no lip is left: its floor ends
+            # one radius beyond them and its centre reaches the edges, never further. The V-bit's region reaches
+            # 1 mm beyond its full-depth inset, so that its floor clearing reaches the edges too where the flat
+            # cutter does not fit; its lines along that far outline lie wholly beyond the board and are left out
+            plug_region = whole.buffer(flat.radius + (plug_depth - E) * t, join_style="mitre").difference(shape)
+            v_region = whole.buffer(r0 + (plug_depth - E) * t + 1.0, join_style="mitre").difference(shape)
+            keep = (spec.stock_x, spec.stock_y)
         halves = [
-            ("pocket", 1, shape, base, D, 0.0, [("Corner matching", [] if "pocket_corners" in omit else pocket_chains)]),
-            ("plug", 3, clearing.difference(shape), board, plug_depth, -E,
+            ("pocket", 1, shape, shape, base, D, 0.0,
+             [("Corner matching", [] if "pocket_corners" in omit else pocket_chains)]),
+            ("plug", 3, plug_region, v_region, board, plug_depth, -E,
              [("Corner matching", [] if "plug_corners" in omit else plug_chains),
               ("Thin part clearing", [] if "thin" in omit else thin_chains)]),
         ]
         flat_floor = False
-        for role, number, region, stock, depth, ref, ladders in halves:
+        for role, number, region, v_area, stock, depth, ref, ladders in halves:
             flip = role == "plug" and "mirror" not in omit
             placed = (lambda g: mirror(g)) if flip else (lambda g: g)
             job = Job(f"{spec.name} {role}", config.machine, stock, tools=config.tools)
-            cap = region.buffer(-(r0 + (depth + ref) * t), quad_segs=QUAD)      # where the tip can be at full depth
+            inset = r0 + (depth + ref) * t
+            cap = region.buffer(-inset, quad_segs=QUAD)      # where the tip can be at full depth
+            v_cap = cap if v_area is region else v_area.buffer(-inset, quad_segs=QUAD)
             floor = cap.buffer(r0, quad_segs=QUAD)
             if role == "pocket":
                 flat_floor = not cap.is_empty
@@ -652,27 +694,40 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
                 wide = _wide(floor, flat.radius)
                 if not wide.is_empty:
                     ops.append(Pocket(placed(wide), flat.id, depth, open_edges=False,
-                                      label="Pocket floor" if role == "pocket" else "Clearing around the plug"))
+                                      label="Pocket floor" if role == "pocket" else
+                                      "Clearing the board outside the plug" if spec.clear_outside else
+                                      "Clearing around the plug"))
                 if role == "plug" and spec.cut_carrier:
                     ops.append(Profile(placed(carrier), flat.id, through, side="outside", tabs=TABS,
                                        label="Cut out the plug's carrier, tabs hold it"))
-                if ops:
+                raised = face if role == "plug" else 0.0
+                if ops or raised > 0:
                     paths = [op.generate(job) for op in ops]
-                    text = to_gcode(job, paths, precision=PRECISION)
+                    out_job = job
+                    if raised > 0:
+                        # the facing first, from the original top; the rest from the same zero, as deep again
+                        # as the facing went
+                        out_job = Job(f"{spec.name} {role}", config.machine, raw, tools=config.tools)
+                        facing = Pocket(whole.buffer(flat.radius, join_style="mitre"), flat.id, raised,
+                                        open_edges=False, label="Face the inlay board").generate(out_job)
+                        paths = [facing, *(_lowered(p, raised) for p in paths)]
+                    text = to_gcode(out_job, paths, precision=PRECISION)
                     files.append(PlannedFile(number, role, flat, f"{spec.name}_{number:02}_{role}_{flat.id}.nc",
-                                             text, paths))
-                    cut = placed(_swept(text, depth, flat.radius))
-            rest = cap if cut.is_empty else cap.difference(cut).buffer(OVERLAP, quad_segs=16).intersection(cap)
+                                             text, paths, stock=out_job.stock, raised=raised))
+                    cut = placed(_swept(text, depth + raised, flat.radius))
+            rest = v_cap if cut.is_empty else v_cap.difference(cut).buffer(OVERLAP, quad_segs=16).intersection(v_cap)
+            if keep is not None:
+                rest = rest.intersection(whole)
             if "rest" in omit:
                 rest = box(0, 0, 0, 0)
-            parts, descent = _v_moves(region, profile, v_preset, mill.safe_z, depth, ref, cap, rest, cut,
-                                      depths.glue_gap, ladders)
+            parts, descent = _v_moves(v_area, profile, v_preset, mill.safe_z, depth, ref, v_cap, rest, cut,
+                                      depths.glue_gap, ladders, keep)
             w = spec.stock_x
             paths = [Toolpath(vbit.id, v_preset.rpm,
                               [Move(w - m.x, m.y, m.z, m.feed) for m in moves] if flip else moves, label)
                      for label, moves in parts]
             files.append(PlannedFile(number + 1, role, vbit, f"{spec.name}_{number + 1:02}_{role}_{vbit.id}.nc",
-                                     to_gcode(job, paths, precision=PRECISION), paths, descent))
+                                     to_gcode(job, paths, precision=PRECISION), paths, descent, stock=stock))
     except EngineMissing as e:
         raise InlayProblem("INLAY_ENGINE_MISSING") from e
     reach = (r0 + D * t) * 1.5

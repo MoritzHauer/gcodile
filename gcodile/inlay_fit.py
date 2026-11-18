@@ -275,10 +275,13 @@ def verify_pair(spec: InlaySpec, files: Sequence[tuple[str, Program, Tool]], *, 
     # the plate the plug stays on, in the drawing's coordinates: the area that is checked
     shape = spec.shape
     bx0, by0, bx1, by1 = shape.bounds
-    x0, y0 = bx0 - CARRIER_MARGIN, by0 - CARRIER_MARGIN
+    x0, y0, xe, ye = bx0 - CARRIER_MARGIN, by0 - CARRIER_MARGIN, bx1 + CARRIER_MARGIN, by1 + CARRIER_MARGIN
+    if spec.clear_outside:
+        # the plate is the whole board, whose edges may be nearer to the drawing: there is no wood beyond them
+        x0, y0, xe, ye = max(x0, 0.0), max(y0, 0.0), min(xe, spec.stock_x), min(ye, spec.stock_y)
     unit = math.lcm(sweep.LEAF, STRIDE)
-    nx = int((bx1 - bx0 + 2 * CARRIER_MARGIN) / GRID + 1e-6) // unit * unit
-    ny = int((by1 - by0 + 2 * CARRIER_MARGIN) / GRID + 1e-6) // unit * unit
+    nx = int((xe - x0) / GRID + 1e-6) // unit * unit
+    ny = int((ye - y0) / GRID + 1e-6) // unit * unit
     x1, y1 = x0 + nx * GRID, y0 + ny * GRID
     carrier = box(x0, y0, x1, y1)
     problems: dict[str, InlayProblem] = {}

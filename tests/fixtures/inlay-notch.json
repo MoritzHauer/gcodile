@@ -9,6 +9,8 @@
  "vbit": "v-30deg-1f",
  "clear_tool": "flat-4mm-2f",
  "cut_carrier": true,
+ "clear_outside": false,
+ "plug_face_depth": 0,
  "pocket_depth": 0,
  "glue_gap": 0.2,
  "backing_gap": 1.0,

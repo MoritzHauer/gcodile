@@ -26,19 +26,22 @@ This is version one: wood, straight-sided V-bits with a small flat tip, one colo
 |---|---|
 | `<name>_01_pocket_<flat cutter>.nc` | Base board: the flat cutter clears the pocket floor |
 | `<name>_02_pocket_<v-bit>.nc` | Base board: the V-bit cuts the walls, the floor's edge and the corners |
-| `<name>_03_plug_<flat cutter>.nc` | Inlay board: the flat cutter clears around the plug and cuts its plate out, held by tabs |
+| `<name>_03_plug_<flat cutter>.nc` | Inlay board: the flat cutter faces the board (if asked), clears around the plug and cuts its plate out, held by tabs (or clears the whole board outside the drawing) |
 | `<name>_04_plug_<v-bit>.nc` | Inlay board: the V-bit cuts the plug's walls and corners |
 | `SETUP.md` | The setup sheet: boards, zero point, cutters, order, depths, times, gluing |
 | `pair_preview.png` | Both boards after cutting and a cut through the glued pair |
 | `pocket_milled.png`, `plug_milled.png` | Each board from above, simulated from its files |
 | `fit.png` | The space between the boards with the plug pushed in |
 | `result.json`, `checks.json`, `pair.json` | The result with every file's SHA-256, the fit check's numbers, the input |
-| `plug_trim.svg` | Only without a flat cutter: the line to saw the plug's plate out along |
+| `plug_trim.svg` | Only when the plate is not cut out and the board is not cleared all over: the line to saw the plug's plate out along |
 
 Run the files in the order of their numbers. One file per cutter; after the cutter change, **re-zero Z on an
-untouched part of this board's original top, never the pocket floor.**
+untouched part of this board's original top, never the pocket floor.** A faced inlay board is the one exception:
+file 03 is zeroed on its original top and faces it first; file 04 is zeroed on the **faced surface** (with the
+whole board cleared, that is the top of the drawing itself, the only part of it left).
 
 Without a flat cutter (`"clear_tool": null`) there are only files 02 and 04, and you saw the plate out yourself.
+Facing and clearing the whole board need a flat cutter.
 
 **A pair that fails leaves nothing to cut.** If any check fails, the folder holds no router file, picture or setup
 sheet of this run or of an earlier one, only `result.json` with the reason. A new pocket never ends up next to an
@@ -53,7 +56,7 @@ on failure.
 {
  "format": "gcodile-inlay", "version": 1, "name": "notch", "machine": "shapeoko-3-xxl",
  "stock_xy": [80, 62], "base_thickness": 10, "plug_thickness": 10,
- "vbit": "v-30deg-1f", "clear_tool": "flat-4mm-2f", "cut_carrier": true,
+ "vbit": "v-30deg-1f", "clear_tool": "flat-4mm-2f", "cut_carrier": true, "clear_outside": false, "plug_face_depth": 0,
  "pocket_depth": 0, "glue_gap": 0.2, "backing_gap": 1.0,
  "regions": [
   {"label": "Notch", "outer": [[20, 20], [50, 20], [50, 42], [20, 42]], "holes": [[[28, 27], [34, 27], [34, 33], [28, 33]]]}
@@ -67,12 +70,21 @@ on failure.
 - `base_thickness` and `plug_thickness`: measure both boards. There is no default.
 - `vbit` and `clear_tool` are ids from `tools/mill.toml`. `clear_tool` may be `null` (V-bit only).
 - `cut_carrier`: the flat cutter cuts the plug's plate (the drawing plus 6 mm all round) out of its board, 0.8 mm
-  into the spoilboard, with four tabs. Default: yes when there is a flat cutter.
+  into the spoilboard, with four tabs. Default: yes when there is a flat cutter, unless `clear_outside` is on.
+- `clear_outside` (default false): instead of the plate being cut out, the flat cutter clears the whole inlay
+  board outside the drawing down to the plug's bottom, running past the board's edges by its radius, so no lip
+  is left. Nothing is cut out and there are no tabs. It cannot go together with `"cut_carrier": true`. The board
+  cannot be clamped on its top: hold it with double-sided tape, or side clamps that stay below the plug's bottom.
+- `plug_face_depth` (default 0 = off): file 03 first faces the whole inlay board this many mm below Z0 on its
+  original top, then cuts the rest from the same zero, as deep again. File 04 is zeroed on the faced surface.
+  `plug_thickness` stays the measured thickness; the backing and the cutters' reach count from the faced surface.
 - `pocket_depth`: 0 means automatic, which is 3 mm or the most the bit and the boards allow.
 - `glue_gap` (default 0.2): the space left under the plug for glue. `backing_gap` (default 1.0): the space left
   between the two boards, so the plug seats on its walls and not on its backing.
 
-The drawing needs 10 mm of free board around it: the plug is cleared that far.
+The drawing needs 10 mm of free board around it: the plug is cleared that far. With `clear_outside` only the
+plug itself needs room: its widest outline (the drawing at the plug's bottom, widened by its wall) must lie at
+least 1 mm inside every edge of the board. The fit is then checked on the whole board.
 
 ## The owned V-bits
 
@@ -196,7 +208,7 @@ Every refusal is one plain sentence with what to change. The most common ones:
 | "This tip would change the outline by … mm of …" | Soften that point, use a smaller tip, or let the tip make the outline (below) |
 | "… can cut … mm deep with the entered size and tip. This plug needs … mm." | Depth 0 (automatic), a smaller depth, or another bit |
 | "The pocket leaves only … mm below it." / "… of backing." | A thicker board or a smaller depth |
-| "The plug needs room for its carrier, cutter and clamps." | Move or shrink the drawing, or use a larger board: 10 mm free all round |
+| "The plug needs room for its carrier, cutter and clamps." | Move or shrink the drawing, or use a larger board: 10 mm free all round, or about 1.3 mm with `clear_outside` |
 | "This pair is estimated at …" | `--allow-long-job`, or a smaller drawing; 60° is shallower and faster |
 | "Using only the V-bit would take about …" | Name a flat cutter in `clear_tool` |
 | "The plug may hit the pocket near X…, Y…" | The pair would not fit there. Report it with the pair file: this should not happen for a drawing the planner accepted |

@@ -34,8 +34,13 @@
         <option value="flat-6mm-2f">Flat 6 mm, 2 flutes</option>
         <option value="flat-8mm-2f">Flat 8 mm, 2 flutes</option>
       </param>
-      <param name="cut_carrier" type="bool" gui-text="Cut around the plug, leaving holding tabs">true</param>
-      <label>Cut-out needs flat clearing. With clearing off, cut-out is disabled; trim by hand using plug_trim.svg. Uncheck cut-out to trim by hand with clearing on.</label>
+      <param name="plug_face_depth" type="float" min="0" max="10" precision="2" gui-text="Face the inlay board's top first (mm below Z0; 0 = off)">0</param>
+      <param name="around_plug" type="optiongroup" appearance="radio" gui-text="Around the plug">
+        <option value="cut_out">Cut it out with holding tabs</option>
+        <option value="clear_around">Clear 10 mm around only</option>
+        <option value="clear_board">Clear the whole board outside the drawing (no cut-out)</option>
+      </param>
+      <label>Facing and clearing the whole board need flat clearing. With clearing off, cut-out is disabled; trim by hand using plug_trim.svg, as with "Clear 10 mm around only". Clearing the whole board needs the drawing only 1 mm plus the plug's wall inside the board's edges, and the board then cannot be clamped on its top: use double-sided tape.</label>
       <param name="allow_long_job" type="bool" gui-text="Make a job longer than 2 hours">false</param>
       <label>Times are estimates. V-bit-only jobs are limited to 90 minutes; the checkbox does not change that limit.</label>
       <param name="out_dir" type="path" mode="folder" gui-text="Output folder"></param>
@@ -46,8 +51,8 @@
       <image width="620" height="235">gcodile_inlay_help.svg</image>
       <label>The plug is mirrored for you. Cut both boards from their top face. Leave the plug on its backing until the glue has set.</label>
       <label>A flat tip rounds sharp corners. A large tip can lose a sharp point; excessive loss is refused. Measure the real cutters and cut a small wood sample first.</label>
-      <label>Zero X/Y at the front-left corner of each board and Z at its original top. After every cutter change, re-zero Z on an untouched part of the original top, never the pocket floor.</label>
-      <label>Read the result and SETUP.md: cut pocket files first, then mirrored plug files, remove tabs or hand-trim, turn the plug face down left-to-right, try it dry, glue and let it cure fully, then remove the backing and sand flush. Keep clamps outside the cutter paths.</label>
+      <label>Zero X/Y at the front-left corner of each board and Z at its original top. After every cutter change, re-zero Z on an untouched part of the original top, never the pocket floor. A faced inlay board is the exception: its V-bit file is zeroed on the faced surface (with the whole board cleared, that is the top of the drawing).</label>
+      <label>Read the result and SETUP.md: cut pocket files first, then mirrored plug files, remove tabs or hand-trim (nothing to do when the whole board is cleared), turn the plug face down left-to-right, try it dry, glue and let it cure fully, then remove the backing and sand flush. Keep clamps outside the cutter paths; a board cleared all over is held with double-sided tape or side clamps below the plug's bottom.</label>
     </page>
   </param>
   <effect needs-live-preview="false">

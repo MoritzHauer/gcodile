@@ -199,6 +199,61 @@ def test_setup_sheet(made):
         assert text in sheet, text
 
 
+OPTIONS: dict[str, dict] = {"face": {"plug_face_depth": 0.3},
+                            "outside": {"clear_outside": True, "cut_carrier": False},
+                            "both": {"plug_face_depth": 0.3, "clear_outside": True, "cut_carrier": False}}
+
+
+@pytest.fixture(scope="module")
+def options(tmp_path_factory) -> dict:
+    """The fixture with the plug board faced, cleared all over, and both, made side by side by the command."""
+    runs = {}
+    for key, changes in OPTIONS.items():
+        folder = tmp_path_factory.mktemp(f"notch-{key}")
+        (folder / "pair.json").write_text(json.dumps(fixture(30, **changes)))
+        runs[key] = (folder / "out", subprocess.Popen(
+            [sys.executable, "-m", "gcodile", "inlay", str(folder / "pair.json"), "--out", str(folder / "out")],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
+    done = {}
+    for key, (out, proc) in runs.items():
+        text, _ = proc.communicate(timeout=900)
+        assert proc.returncode == 0, key + ": " + text
+        done[key] = (out, json.loads((out / "result.json").read_text()), (out / "SETUP.md").read_text())
+    return done
+
+
+def plug_heights(out: Path, points: list, face: float) -> np.ndarray:
+    """The plug board after files 03 and 04, as it lies on the machine, from its faced surface."""
+    files = [(inlay_package._raised(gcode.parse((out / f"notch_03_plug_{FLAT}.nc").read_text(), strict=True), face),
+              TOOLS[FLAT]),
+             (gcode.parse((out / "notch_04_plug_v-30deg-1f.nc").read_text(), strict=True), TOOLS["v-30deg-1f"])]
+    return sweep.heights_at(sweep.join([sweep.cuts(p, t) for p, t in files]), np.array(points, dtype=float))
+
+
+@pytest.mark.parametrize("key", list(OPTIONS))
+def test_plug_board_options_on_the_fixture(options, key):
+    out, result, sheet = options[key]
+    face, outside = OPTIONS[key].get("plug_face_depth", 0.0), OPTIONS[key].get("clear_outside", False)
+    assert result["ok"] and result["fit"]["max_overlap_with_margins_mm"] <= 0.05
+    checks = json.loads((out / "checks.json").read_text())
+    assert checks["fit"]["problems"] == [] and not [f for f in checks["files"] if f["level"] != "INFO"]
+    d = result["depths"]
+    assert d["pocket_mm"] == 3.0 and d["plug_cut_mm"] == 3.8                  # 10 mm less the facing is enough
+    three = gcode.parse((out / f"notch_03_plug_{FLAT}.nc").read_text(), strict=True)
+    deepest = -min(min(s.start[2], s.end[2]) for s in three.segments)
+    assert deepest == pytest.approx(10.8 if not outside else 3.8 + face, abs=1e-4)   # from the original top
+    assert ("faced **0.3 mm** down first" in sheet) == bool(face)
+    assert ((out / "plug_trim.svg").exists(), "Four tabs" in sheet) == (False, not outside)
+    # spots on the plug's board beyond the 10 mm clearing: a corner, beside it, the far corner; and the body
+    lying = plug_heights(out, [(1.0, 1.0), (75.0, 30.0), (79.0, 61.0), (34.0, 30.0)], face)
+    if outside:
+        assert lying[:3] == pytest.approx([-3.8] * 3, abs=1e-4)              # cleared up to the board's edges
+        assert "double-sided tape" in sheet and "## 3 Glue" in sheet
+    else:
+        assert lying[:3] == pytest.approx([0.0] * 3, abs=1e-9)
+    assert lying[3] == 0                                                     # the body stands, at the faced top
+
+
 def run_plain(made: Made) -> None:
     plain = inlay_fit.verify_pair(made.spec, made.files(), shortcut=False).check()
     fit = made.result["fit"]

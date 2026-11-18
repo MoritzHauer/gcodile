@@ -80,7 +80,8 @@ A new result, from any G-Codile action, closes the earlier window, so the window
 For an inlay, use the separate **Extensions > G-Codile > V-inlay: make pocket and plug files…** action.
 Select a filled closed drawing (a group or compound path works). Its filled area becomes contrasting wood;
 its holes remain base wood. Ordinary machining settings from action 1 are ignored. The page is the size of
-both boards, with XY zero at the front-left corner. Leave 10 mm around the drawing for clearing and holding.
+both boards, with XY zero at the front-left corner. Leave 10 mm around the drawing for clearing and holding,
+unless the whole board is cleared (below).
 The action leaves the source drawing unchanged and mirrors the plug automatically.
 
 - Measure and enter **both board thicknesses**. They start at 0 (missing), never a sample-board thickness.
@@ -91,10 +92,18 @@ The action leaves the source drawing unchanged and mirrors the plug automaticall
   actual bits; the displayed dimensions are library assumptions. Cut a small wood sample first.
 - Leave **Pocket depth** at 0 for automatic depth, up to 3 mm. **Space for glue** starts at 0.2 mm and
   **Gap for cutting away the backing** at 1 mm. The result shows the actual depths the command used.
-- **Flat-cutter clearing** and **Cut around the plug, leaving holding tabs** start on, with the 4 mm flat cutter.
-  Without flat clearing the cut-out is disabled and you must trim by hand along `plug_trim.svg`. Turning off
-  cut-out alone also selects hand trimming. The checkbox stays visible because Inkscape's standard dialogs
-  do not change controls in response to another field.
+- **Flat-cutter clearing** starts on, with the 4 mm flat cutter.
+- **Face the inlay board's top first** (mm below Z0; 0 = off) starts at 0. File 03 then faces the whole
+  inlay board first, from its original top; the V-bit's file 04 is zeroed on the faced surface.
+- **Around the plug** chooses one of three:
+  - **Cut it out with holding tabs** (the default): the plate is cut out, 0.8 mm into the spoilboard.
+  - **Clear 10 mm around only**: you trim by hand along `plug_trim.svg`. Without flat clearing the cut-out
+    is disabled and this is what you get.
+  - **Clear the whole board outside the drawing (no cut-out)**: the whole inlay board outside the drawing is
+    cleared to the plug's bottom. The drawing then only needs its plug's widest outline 1 mm inside the
+    board's edges, and the board is held with double-sided tape or side clamps below the plug's bottom.
+  Facing and clearing the whole board need flat clearing; without it the command refuses. The controls stay
+  visible because Inkscape's standard dialogs do not change controls in response to another field.
 - **Make a job longer than 2 hours** starts off. If the command refuses a long estimate, read it and enable
   this checkbox to retry with the same settings. V-bit-only jobs still have a hard 90-minute limit.
 - Choose an **Output folder**, or save the drawing and leave it empty to use `<saved-name>-inlay/` beside it.
@@ -109,8 +118,9 @@ The extension does no toolpath, depth, time or fit calculation.
 and total estimated times, actual depths, thicknesses and backing, cutters, tabs or hand trimming, zeroing,
 gluing and the command's grid-check sentence and floor-gap range. Use **Open the folder** and read `SETUP.md`.
 Run the numbered pocket files, then the plug files. Re-zero Z on an untouched part of the board's original top
-after every cutter change, never on the pocket floor. Remove tabs or hand-trim before gluing, turn the plug
-face down left-to-right, dry-fit it, glue and let it cure fully before removing the backing.
+after every cutter change, never on the pocket floor; on a faced inlay board, on the faced surface. Remove tabs
+or hand-trim before gluing (nothing to do on a board cleared all over), turn the plug face down left-to-right,
+dry-fit it, glue and let it cure fully before removing the backing.
 
 **Inlay pair not made** shows the command's refusal sentences unchanged, labelled with the affected shape,
 with no stale success picture. Earlier generated pair files are removed; unrelated files stay. Text needs

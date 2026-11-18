@@ -16,12 +16,13 @@ class MakeInlay(inkex.EffectExtension):
         pars.add_argument("--tab")
         pars.add_argument("--action", default="make")
         for field, default in (("base_thickness", 0), ("plug_thickness", 0), ("pocket_depth", 0),
-                               ("glue_gap", 0.2), ("backing_gap", 1.0)):
+                               ("glue_gap", 0.2), ("backing_gap", 1.0), ("plug_face_depth", 0)):
             pars.add_argument("--" + field, type=float, default=default)
         pars.add_argument("--vbit", default="v-30deg-1f")
         pars.add_argument("--clear_tool", default="flat-4mm-2f")
         pars.add_argument("--machine", default="shapeoko-3-xxl")
-        for field, default in (("clearing", True), ("cut_carrier", True), ("allow_long_job", False)):
+        pars.add_argument("--around_plug", default="cut_out")
+        for field, default in (("clearing", True), ("allow_long_job", False)):
             pars.add_argument("--" + field, type=inkex.Boolean, default=default)
         pars.add_argument("--out_dir", default="")
 

@@ -8,7 +8,7 @@ import pytest
 import shapely
 from shapely.geometry import LineString, Polygon, box
 
-from gcodile import check, gcode, inlay, medial, sweep
+from gcodile import check, gcode, inlay, inlay_package, medial, sweep
 from gcodile.config import Preset, Tool, load_machine, load_tools
 from gcodile.inlay_model import InlayProblem, VProfile, read_inlay
 
@@ -51,7 +51,9 @@ def cut(plan, bounds=None, cell=0.05):
     w = plan.spec.stock_x
 
     def half(role):
-        return sweep.join([sweep.cuts(gcode.parse(f.text, strict=True), f.tool, mirror_x=w if role == "plug" else None)
+        # as the pair is checked: a faced board's files from its faced surface
+        return sweep.join([sweep.cuts(inlay_package._raised(gcode.parse(f.text, strict=True), f.raised), f.tool,
+                                      mirror_x=w if role == "plug" else None)
                            for f in plan.files if f.role == role])
 
     x0, y0, x1, y1 = bounds or plan.carrier.bounds
@@ -273,9 +275,10 @@ def findings(plan):
     for f in plan.files:
         prog = gcode.parse(f.text, strict=True)
         stock = plan.base if f.role == "pocket" else plan.board
-        out += [(f.name, x) for x in check.check(prog, MACHINE, stock, f.tool, f.tool.preset("wood"),
-                                                 strict_inlay=True, before=done.get(f.role))]
-        done.setdefault(f.role, []).append((prog, f.tool))
+        assert f.stock is not None and f.stock.thickness == (stock.thickness + f.raised)
+        out += [(f.name, x) for x in check.check(prog, MACHINE, f.stock, f.tool, f.tool.preset("wood"),
+                                                 strict_inlay=True, before=done.get(f.role), faced=f.raised)]
+        done.setdefault(f.role, []).append((inlay_package._raised(prog, f.raised), f.tool))
     return out
 
 
@@ -318,6 +321,84 @@ def test_plug_carrier_is_cut_out_last_with_tabs():
     along = sorted(y for x, y in deep if abs(x - wall) < 1e-4)
     assert along[0] == pytest.approx(17 + 22 - wall, abs=1e-4) and along[-1] == pytest.approx(22, abs=1e-4)
     assert not any(17 < x < 19 and 17 < y < 23 for x, y in deep)
+
+
+def moves(tp) -> list[tuple]:
+    return [(m.x, m.y, m.z, m.rapid) for m in tp.moves]
+
+
+def test_facing_is_the_first_block_of_the_plug_s_flat_file():
+    plain, faced = inlay.plan_pair(pair([ELL])), inlay.plan_pair(pair([ELL], plug_face_depth=0.3))
+    assert [f.name for f in faced.files] == [f.name for f in plain.files]
+    assert faced.board.thickness == pytest.approx(9.7) and plain.board.thickness == 10
+    three = faced.files[2]
+    assert (three.number, three.raised, three.stock.thickness) == (3, 0.3, 10)
+    assert [f.raised for f in faced.files] == [0, 0, 0.3, 0]
+    facing, *rest = three.toolpaths
+    assert [tp.label for tp in three.toolpaths] == ["Face the inlay board", "Clearing around the plug",
+                                                     "Cut out the plug's carrier, tabs hold it"]
+    feed = [m for m in facing.moves if not m.rapid]
+    assert min(m.z for m in feed) == pytest.approx(-0.3)
+    on = [m for m in feed if m.z == pytest.approx(-0.3)]
+    # the centre runs along the board's edges, so the cutter faces past them, and never leaves the board
+    assert (min(m.x for m in on), min(m.y for m in on), max(m.x for m in on), max(m.y for m in on)) == pytest.approx(
+        (0, 0, 40, 36), abs=1e-6)
+    assert "(Face the inlay board)" in three.text and three.text.index("(Face the inlay board)") < three.text.index(
+        "(Clearing around the plug)")
+    # the rest of the file is planned on the faced board and runs from the same zero, as deep again as the
+    # facing went: the clearing is the plain plan's, lowered; the V-bit's file is unchanged
+    lowered = [(x, y, z if r else z - 0.3, r) for x, y, z, r in moves(plain.files[2].toolpaths[0])]
+    assert all(a[:3] == pytest.approx(b[:3], abs=1e-9) and a[3] == b[3]
+               for a, b in zip(moves(rest[0]), lowered, strict=True))
+    assert min(m.z for m in rest[1].moves) == pytest.approx(-10.8)     # still 0.8 mm into the spoilboard
+    for a, b in zip(faced.files[3].toolpaths, plain.files[3].toolpaths, strict=True):
+        assert moves(a) == moves(b)
+    assert faced.files[3].descent == plain.files[3].descent
+    assert "(Material: wood, 40 x 36 x 9.7 mm)" in faced.files[3].text
+    assert not [(n, x.text) for n, x in findings(faced) if x.level != "INFO"]
+    assert cut(faced, STRIP)[4].max() < 0.012
+
+
+def test_clearing_the_whole_board_outside_the_drawing():
+    plan = inlay.plan_pair(pair([ELL], plug_face_depth=0.3, clear_outside=True))
+    assert not plan.spec.cut_carrier and plan.clearing.bounds == (0, 0, 40, 36)
+    assert [tp.label for tp in by_label(plan, 3).values()] == [
+        "Face the inlay board", "Clearing the board outside the plug"]
+    assert "Cut out" not in "".join(f.text for f in plan.files)
+    c = plan.depths.plug_cut
+    for f in plan.files[2:]:                            # every move of the plug's files stays on the board
+        xy = [(m.x, m.y) for tp in f.toolpaths for m in tp.moves]
+        assert min(min(p) for p in xy) >= -1e-9 and max(x for x, _ in xy) <= 40 + 1e-9
+        assert max(y for _, y in xy) <= 36 + 1e-9
+    assert min(m.z for tp in plan.files[2].toolpaths for m in tp.moves) == pytest.approx(-c - 0.3)
+    # the plug board as it lies on the machine, from its faced surface: everything outside the plug's widest
+    # outline is cut to the plug's bottom, up to the board's edges
+    files = [(inlay_package._raised(gcode.parse(f.text, strict=True), f.raised), f.tool) for f in plan.files[2:]]
+    cell = 0.1
+    hm = sweep.surface(sweep.join([sweep.cuts(p, t) for p, t in files]), 0.0, 0.0, cell, 400, 360)
+    x, y = np.meshgrid((np.arange(400) + 0.5) * cell, (np.arange(360) + 0.5) * cell)
+    widest = plan.mirror(plan.spec.shape.buffer(plan.depths.backing_gap * plan.profile.tan + 0.05))
+    outside = ~shapely.contains_xy(widest, x, y)
+    assert hm[outside].min() >= -c - 1e-6 and hm[outside].max() <= -c + inlay.FINE + 1e-6
+    plug_top = shapely.contains_xy(plan.mirror(plan.spec.shape.buffer(-0.3)), x, y)
+    assert hm[plug_top].max() == pytest.approx(0, abs=1e-9)    # the faced surface: the facing is the plug's top
+    assert not [(n, x.text) for n, x in findings(plan) if x.level != "INFO"]
+    assert cut(plan, STRIP)[4].max() < 0.012
+
+
+def test_clearing_the_whole_board_needs_only_1_mm_beside_the_plug():
+    small = [[10, 10], [35, 10], [35, 30], [10, 30]]          # 25 x 20 mm on a 45 x 40 mm board
+    assert problem([small], stock=(45, 40)).code == "INLAY_OUTSIDE_STOCK"
+    assert problem([small], stock=(45, 40), cut_carrier=False).code == "INLAY_OUTSIDE_STOCK"
+    plan = inlay.plan_pair(pair([small], stock=(45, 40), clear_outside=True))
+    assert [f.number for f in plan.files] == [1, 2, 3, 4]
+    assert not [(n, x.text) for n, x in findings(plan) if x.level != "INFO"]
+    # the plug's widest outline, the drawing widened by its wall below it, 1 mm inside every edge
+    wall = plan.depths.backing_gap * plan.profile.tan
+    assert problem([[[x - 9.1 + wall, y] for x, y in small]], stock=(45, 40), clear_outside=True).code == (
+        "INLAY_OUTSIDE_STOCK")                                  # 0.9 mm
+    near = inlay.plan_pair(pair([[[x - 8.9 + wall, y] for x, y in small]], stock=(45, 40), clear_outside=True))
+    assert not [(n, x.text) for n, x in findings(near) if x.level != "INFO"]
 
 
 def test_order_of_the_v_work():

@@ -135,11 +135,15 @@ def already_outline(el):
 def _pair(svg, regions, settings):
     page = gc.page_mm(svg)
     clear = settings.get("clear_tool", "flat-4mm-2f") if settings.get("clearing", True) else None
+    # "Around the plug": cut it out (needs clearing; without it the plug is trimmed by hand), clear 10 mm
+    # around it, or clear the whole board (refused by gcodile without clearing, as is the facing)
+    around = settings.get("around_plug") or ("cut_out" if settings.get("cut_carrier", True) else "clear_around")
     return {"format": "gcodile-inlay", "version": 1, "name": settings.get("name", "inlay"),
             "machine": settings.get("machine", "shapeoko-3-xxl"), "stock_xy": [page[0], page[1]],
             "base_thickness": settings["base_thickness"], "plug_thickness": settings["plug_thickness"],
             "vbit": settings.get("vbit", "v-30deg-1f"), "clear_tool": clear,
-            "cut_carrier": bool(clear and settings.get("cut_carrier", True)),
+            "cut_carrier": bool(clear and around == "cut_out"), "clear_outside": around == "clear_board",
+            "plug_face_depth": settings.get("plug_face_depth", 0),
             "pocket_depth": settings.get("pocket_depth", 0), "glue_gap": settings.get("glue_gap", 0.2),
             "backing_gap": settings.get("backing_gap", 1.0), "regions": regions}
 
@@ -279,7 +283,7 @@ def result_report(result, out):
             sections.append(current)
         elif current is not None and line.strip():
             current[1].append(line.removeprefix("- ").replace("**", "").replace("`", ""))
-    wanted = ("1 Cut the pocket", "2 Cut the mirrored plug", "3 Remove tabs and glue", "3 Trim and glue",
+    wanted = ("1 Cut the pocket", "2 Cut the mirrored plug", "3 Remove tabs and glue", "3 Trim and glue", "3 Glue",
               "Fit check", "Boards", "Zero point", "Cutters", "Depths", "Times", "At the machine")
     ordered = [s for name in wanted for s in sections if s[0] == name]
     if result.get("machine"):
