@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
-  <name>V-inlay: make pocket and plug files…</name>
+  <name>V-inlay: make pocket and plug files</name>
   <id>org.gcodile.inlay_pair</id>
   <param name="tab" type="notebook">
-    <page name="pair" gui-text="Pocket and plug">
+    <page name="boards" gui-text="Boards">
       <label>Make a pocket in the base board and a matching mirrored plug in the inlay board.</label>
       <label>Select the filled drawing first. Holes remain base wood. The page is the common board size.</label>
       <param name="action" type="optiongroup" appearance="radio" gui-text="Apply">
@@ -17,6 +17,9 @@
       <param name="base_thickness" type="float" min="0" max="100" precision="2" gui-text="Base board thickness — measure this board (mm)">0</param>
       <param name="plug_thickness" type="float" min="0" max="100" precision="2" gui-text="Inlay board thickness — measure this board (mm)">0</param>
       <label>0 means missing. Inkscape remembers these fields: measure both boards for every new pair.</label>
+      <label>Before Apply, look at every tab once: the V-bit, the gaps, clearing and the output folder are on the next tabs. Their values are kept from the last run.</label>
+    </page>
+    <page name="vbit" gui-text="V-bit and depths">
       <param name="vbit" type="optiongroup" appearance="combo" gui-text="V-bit for both boards">
         <option value="v-30deg-1f">30°, 1 flute, 0.2 mm flat tip — owned (VERIFY dimensions)</option>
         <option value="v-45deg-1f">45°, 1 flute, 0.2 mm flat tip (assumed) — owned (VERIFY dimensions)</option>
@@ -26,7 +29,8 @@
       <param name="pocket_depth" type="float" min="0" max="20" precision="2" gui-text="Pocket depth (mm; 0 = deepest this V-bit allows, up to 3 mm)">0</param>
       <param name="glue_gap" type="float" min="0" max="10" precision="2" gui-text="Space for glue under the inlay (mm)">0.2</param>
       <param name="backing_gap" type="float" min="0" max="10" precision="2" gui-text="Gap for cutting away the backing (mm)">1.0</param>
-      <separator/>
+    </page>
+    <page name="clearing" gui-text="Clearing and holding">
       <param name="clearing" type="bool" gui-text="Clear large areas with a flat cutter">true</param>
       <param name="clear_tool" type="optiongroup" appearance="combo" gui-text="Flat cutter for clearing">
         <option value="flat-4mm-2f">Flat 4 mm, 2 flutes</option>
@@ -41,10 +45,12 @@
         <option value="clear_board">Clear the whole board outside the drawing (no cut-out)</option>
       </param>
       <label>Facing and clearing the whole board need flat clearing. With clearing off, cut-out is disabled; trim by hand using plug_trim.svg, as with "Clear 10 mm around only". Clearing the whole board needs the drawing only 1 mm plus the plug's wall inside the board's edges, and the board then cannot be clamped on its top: use double-sided tape.</label>
-      <param name="allow_long_job" type="bool" gui-text="Make a job longer than 2 hours">false</param>
-      <label>Times are estimates. V-bit-only jobs are limited to 90 minutes; the checkbox does not change that limit.</label>
+    </page>
+    <page name="output" gui-text="Output">
       <param name="out_dir" type="path" mode="folder" gui-text="Output folder"></param>
       <label>Empty: &lt;saved-name&gt;-inlay beside the SVG. Unsaved drawing: choose a folder. Apply makes and checks both halves; the drawing stays unchanged.</label>
+      <param name="allow_long_job" type="bool" gui-text="Make a job longer than 2 hours">false</param>
+      <label>Times are estimates. V-bit-only jobs are limited to 90 minutes; the checkbox does not change that limit.</label>
     </page>
     <page name="help" gui-text="Help">
       <label>Pocket depth: how far the recess goes. Glue gap: space under the inserted wood. Surface gap: room between the base surface and the cut underside of the backing so you can remove it.</label>

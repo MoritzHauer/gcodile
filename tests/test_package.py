@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -207,6 +208,15 @@ def test_command_prints_machine_readable_result(tmp_path, capsys):
     assert not out["ok"] and out["errors"][0]["label"] == "Deep"
     f.write_text("{}")
     assert main(f, tmp_path / "out3") == 1
+
+
+def test_make_dialog_tabs_and_menu_names():
+    tree = ET.parse(ROOT / "inkscape" / "gcodile_make.inx")
+    ns = {"i": "http://www.inkscape.org/namespace/inkscape/extension"}
+    assert [p.attrib["gui-text"] for p in tree.findall(".//i:page", ns)] == [
+        "Board and cutter", "Holding", "Output", "Help"]
+    for inx in sorted((ROOT / "inkscape").glob("*.inx")):   # Inkscape adds "…" to an entry with a dialog itself
+        assert not ET.parse(inx).find("i:name", ns).text.endswith(("…", "...")), inx.name
 
 
 def test_dropdowns_follow_the_libraries():

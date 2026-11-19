@@ -40,19 +40,30 @@ to fix.
 
 ## 3. Make the router file
 
-Open **Extensions > G-Codile > 2 Make and check router file** and fill in:
+Open **Extensions > G-Codile > 2 Make and check router file**. The dialog has four tabs: **Board and cutter**,
+**Holding**, **Output** and **Help**.
+
+On **Board and cutter**:
 
 - **Board thickness**: measure the board and enter what you measured. The field starts empty, and Inkscape
   remembers the last value, also for another drawing: measure every new board. The result names the thickness the
   file was made for. Through cuts go 0.8 mm deeper so the parts are surely free.
 - **Cutter**: the flat cutters of the cutter library.
 - **Machine**: the machine profile.
+
+On **Holding**:
+
 - **Holding tabs**: small bridges keep cut parts in the board so they do not fly around. Recommended.
 - **Air frame**: the router first traces the outline 3 mm above the board (nothing is cut), then waits 3 s, so you
   can see that it fits and press stop if it does not. On the Shapeoko the spindle is switched by hand: it turns
   during the frame if you switched it on.
+
+On **Output**:
+
 - **Output folder**: choose a folder, or leave it empty to put the files into a folder beside the drawing
   (`<drawing>-router/`; save the drawing first).
+
+**Help** has the steps in short. Inkscape keeps every tab's values from the last run, so look at each tab once.
 
 "Make and check" does not change the drawing.
 
@@ -84,14 +95,25 @@ both boards, with XY zero at the front-left corner. Leave 10 mm around the drawi
 unless the whole board is cleared (below).
 The action leaves the source drawing unchanged and mirrors the plug automatically.
 
+The dialog has five tabs. Its values are kept from the last run, so look at every tab once before Apply.
+
+On **Boards**, choose **Apply** (make the files, or add the outline this V-bit can make, see below) and the
+**Machine**, and:
+
 - Measure and enter **both board thicknesses**. They start at 0 (missing), never a sample-board thickness.
   Inkscape remembers the last entries: measure every new pair.
+
+On **V-bit and depths**:
+
 - Choose the **V-bit for both boards**: the owned single-flute 30° bit is the default; 45° and 60° are shallower
   alternatives. The 30° and 60° bits have the owner's stated 0.2 mm flat tip; it is assumed for the 45° bit.
   **VERIFY** cutting diameter, shank and cutting length against the
   actual bits; the displayed dimensions are library assumptions. Cut a small wood sample first.
 - Leave **Pocket depth** at 0 for automatic depth, up to 3 mm. **Space for glue** starts at 0.2 mm and
   **Gap for cutting away the backing** at 1 mm. The result shows the actual depths the command used.
+
+On **Clearing and holding**:
+
 - **Flat-cutter clearing** starts on, with the 4 mm flat cutter.
 - **Face the inlay board's top first** (mm below Z0; 0 = off) starts at 0. File 03 then faces the whole
   inlay board first, from its original top; the V-bit's file 04 is zeroed on the faced surface.
@@ -104,10 +126,13 @@ The action leaves the source drawing unchanged and mirrors the plug automaticall
     board's edges, and the board is held with double-sided tape or side clamps below the plug's bottom.
   Facing and clearing the whole board need flat clearing; without it the command refuses. The controls stay
   visible because Inkscape's standard dialogs do not change controls in response to another field.
-- **Make a job longer than 2 hours** starts off. If the command refuses a long estimate, read it and enable
-  this checkbox to retry with the same settings. V-bit-only jobs still have a hard 90-minute limit.
+
+On **Output**:
+
 - Choose an **Output folder**, or save the drawing and leave it empty to use `<saved-name>-inlay/` beside it.
   An unsaved drawing needs an explicit folder.
+- **Make a job longer than 2 hours** starts off. If the command refuses a long estimate, read it and enable
+  this checkbox to retry with the same settings. V-bit-only jobs still have a hard 90-minute limit.
 
 The Help tab shows the pocket/glue/surface gaps in a section and the rounding caused by a flat tip. Apply
 writes the command's `pair.json` input from the selection and runs the configured program as
@@ -130,8 +155,9 @@ window as actions 1 and 2. See [V-carve inlay](inlay.md) for the files, limits a
 ### The outline this V-bit can make
 
 When the pair is refused because a line or point is too thin for the tip ("… has a 0.12 mm line. This 0.2 mm
-tip needs at least 0.3 mm here." or "This tip would change the outline …"), set **Apply** to **Add the outline
-this V-bit can make** and apply with the same selection and V-bit. Board thicknesses are not needed.
+tip needs at least 0.3 mm here." or "This tip would change the outline …"), set **Apply** on the **Boards** tab
+to **Add the outline this V-bit can make** and apply with the same selection and V-bit. Board thicknesses are not
+needed.
 
 - The drawing stays unchanged. A magenta, half-transparent path is added directly above each selected shape in
   the same group, named `<shape> (V-inlay outline, 0.2 mm tip)`. It is the outline both boards would really

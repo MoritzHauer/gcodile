@@ -3,7 +3,7 @@
   <name>2 Make and check router file</name>
   <id>org.gcodile.make_router_file</id>
   <param name="tab" type="notebook">
-    <page name="make" gui-text="Router file">
+    <page name="board" gui-text="Board and cutter">
       <param name="thickness" type="float" min="0" max="100" precision="2" gui-text="Board thickness in mm (measure your board, every time):">0</param>
       <param name="cutter" type="optiongroup" appearance="combo" gui-text="Cutter:">
         <option value="flat-4mm-2f">Flat 4 mm, 2 flutes</option>
@@ -14,8 +14,14 @@
       <param name="machine" type="optiongroup" appearance="combo" gui-text="Machine:">
         <option value="shapeoko-3-xxl">Shapeoko 3 XXL</option>
       </param>
+      <label>The page is the board: its bottom-left corner is the zero point.</label>
+      <label>On the other tabs: Holding: holding tabs, air frame. Output: folder (empty: a folder beside the drawing). Help: the steps.</label>
+    </page>
+    <page name="holding" gui-text="Holding">
       <param name="tabs" type="bool" gui-text="Holding tabs (small bridges keep cut parts in the board)">true</param>
       <param name="air_frame" type="bool" gui-text="Air frame: first trace the outline 3 mm above the board, nothing is cut (a spindle switched by hand turns if it is on)">false</param>
+    </page>
+    <page name="output" gui-text="Output">
       <param name="out_dir" type="path" mode="folder" gui-text="Output folder (empty: a folder beside the drawing):"></param>
     </page>
     <page name="help" gui-text="Help">

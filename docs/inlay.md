@@ -13,8 +13,10 @@ written.
 ```
 
 In Inkscape 1.2 and newer, install with `inkscape/install.sh`, select the filled drawing and choose
-**Extensions > G-Codile > V-inlay: make pocket and plug files…**. Enter both measured thicknesses, choose the
-V-bit and output folder, then Apply. The Help tab explains the three gaps and shows a section. The result window
+**Extensions > G-Codile > V-inlay: make pocket and plug files…**. The dialog has five tabs: enter both measured
+thicknesses on **Boards**, choose the V-bit on **V-bit and depths**, clearing and holding on **Clearing and
+holding** and the output folder on **Output**, then Apply. Look at every tab once before Apply: Inkscape keeps
+their values from the last run. The **Help** tab explains the three gaps and shows a section. The result window
 shows both boards, cut order, actual depths, file times and the fit check. The SVG is unchanged.
 See [the Inkscape instructions](inkscape.md#v-inlay-pocket-and-mirrored-plug).
 

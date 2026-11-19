@@ -159,7 +159,9 @@ def test_around_the_plug_and_facing(around, carrier, outside):
 
 def test_independent_menu_defaults_help_and_library_lists():
     tree = ET.parse(EXT / "gcodile_inlay.inx")
-    assert tree.find("i:name", NS).text == "V-inlay: make pocket and plug files…"
+    assert tree.find("i:name", NS).text == "V-inlay: make pocket and plug files"   # Inkscape adds the "…"
+    assert [p.attrib["gui-text"] for p in tree.findall(".//i:page", NS)] == [
+        "Boards", "V-bit and depths", "Clearing and holding", "Output", "Help"]
     assert tree.find(".//i:submenu", NS).attrib["name"] == "G-Codile"
     params = {p.attrib["name"]: p for p in tree.findall(".//i:param", NS)}
     for key in ("base_thickness", "plug_thickness", "pocket_depth"):
