@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Extensions > G-Codile > 1 Set machining for selection."""
+"""Extensions > G-Codile > 1 Set machining for selection: the Machining window, opened on the shapes' own setting."""
 import gcodile_common as gc
+import gcodile_machining
 import gcodile_window
 import inkex
 
 NOT_SET = "Machining not set. Fix this and try again:"
+HELP = ("Select one or more shapes, pick what the router should do, press Apply. The shape gets a coloured outline "
+        "as a hint: red cut out, orange hole, blue pocket, green engrave, grey not machined. Texts must be "
+        "converted first: Path > Object to Path.")
+NO_WINDOW = ("The Machining window could not open, so nothing was changed. It needs a display and GTK 3 for "
+             "Python (gi), which Inkscape ships on Linux.")
 
 
 class SetMachining(inkex.EffectExtension):
-    def add_arguments(self, pars):
-        pars.add_argument("--tab")
-        pars.add_argument("--kind", default="cut_out")
-        pars.add_argument("--depth", type=float, default=3.0)
-
     def report(self, headline, reasons, done):
         """Problems in the result window; the plain message when it cannot open. Nothing set: an abort."""
         sections = [("", reasons)]
@@ -26,16 +27,24 @@ class SetMachining(inkex.EffectExtension):
     def effect(self):
         if not self.svg.selection:
             return self.report(NOT_SET, ["Select the shapes first, then choose their machining."], False)
-        kind = self.options.kind
-        if kind != "none" and gc.KINDS[kind][2] and self.options.depth <= 0:
-            return self.report(NOT_SET, ["Enter a depth above 0 mm for Pocket and Engrave."], False)
         shapes, refused = gc.shapes_in(list(self.svg.selection.values()))
-        for el in shapes:
-            gc.set_machining(el, kind, self.options.depth)
         if not shapes:
             return self.report(NOT_SET, refused or ["Nothing in the selection can be machined."], False)
+        current = [gc.machining_of(el) for el in shapes]
+        rows = [{"label": gc.label(el), "kind": kind, "depth": depth, "said": gc.describe(kind, depth)}
+                for el, (kind, depth) in zip(shapes, current)]
+        try:
+            ans = gcodile_machining.ask(rows, gc.CHOICES, HELP)
+        except gcodile_machining.NoWindow:
+            raise inkex.AbortExtension(NO_WINDOW) from None
+        if ans is None:   # Cancel or closed: the drawing stays as it is, so Inkscape gets nothing back
+            return
+        for el, target in zip(shapes, gc.targets(current, ans.get("kind"), ans.get("depth"), ans["fallback"])):
+            if target:
+                gc.set_machining(el, *target)
         if refused:
             self.report("Machining set, except for these. Fix them and set it again:", refused, True)
+
 
 if __name__ == "__main__":
     SetMachining().run()

@@ -13,7 +13,7 @@ if [ -z "$prog" ] || [ ! -x "$prog" ]; then
 fi
 dest=${INKSCAPE_EXTENSIONS:-$(inkscape --user-data-directory 2>/dev/null || echo "$HOME/.config/inkscape")/extensions}/gcodile
 mkdir -p "$dest"
-cp "$here"/gcodile_common.py "$here"/gcodile_window.py "$here"/gcodile_set.py "$here"/gcodile_set.inx "$here"/gcodile_make.py "$here"/gcodile_make.inx \
+cp "$here"/gcodile_common.py "$here"/gcodile_window.py "$here"/gcodile_machining.py "$here"/gcodile_set.py "$here"/gcodile_set.inx "$here"/gcodile_make.py "$here"/gcodile_make.inx \
    "$here"/gcodile_inlay.py "$here"/gcodile_inlay_common.py "$here"/gcodile_inlay.inx \
    "$here"/gcodile_inlay_help.svg "$dest"/
 printf '%s\n' "$prog" > "$dest/gcodile.conf"

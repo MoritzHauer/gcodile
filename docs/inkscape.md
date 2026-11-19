@@ -22,7 +22,10 @@ goes to the machine. It only needs what Inkscape ships, plus the gcodile program
 
 ## 2. Set the machining
 
-Select one or more shapes and open **Extensions > G-Codile > 1 Set machining for selection**:
+Select one or more shapes and open **Extensions > G-Codile > 1 Set machining for selection**. The G-Codile
+**Machining** window opens. At the top it lists the selected shapes and what each one is set to now, for example
+"Frame pocket: Pocket, 3 mm deep". A new shape shows as **Not set**. Pick what the router should do and press
+**Apply**:
 
 | Choice | What the router does | Colour hint |
 |---|---|---|
@@ -32,11 +35,25 @@ Select one or more shapes and open **Extensions > G-Codile > 1 Set machining for
 | Engrave along the line | follows the line with the middle of the cutter, to the depth | green |
 | Not machined | nothing (removes the setting) | grey |
 
-The depth (mm) is used for Pocket and Engrave. A pocket shape with a hole in it (Path > Combine, or
-Path > Difference) leaves the hole standing as an island. The colour is only a hint; the setting is stored in the
-shape itself, so you can recolour shapes without losing it.
-If nothing is selected, the depth is 0 or a shape is a text, the same G-Codile window as in step 3 says what
-to fix.
+The depth (mm) is used for Pocket and Engrave, from 0.1 to 100 mm. A pocket shape with a hole in it
+(Path > Combine, or Path > Difference) leaves the hole standing as an island. The colour is only a hint; the
+setting is stored in the shape itself, so you can recolour shapes without losing it.
+
+- **The window opens on the shapes' own setting.** With one pocket selected, Pocket and its depth are already
+  chosen. With a new shape selected, no choice is marked until you pick one.
+- **Several shapes with different settings** show as mixed: no choice is marked, and when the depths differ a
+  line under the depth field lists them. Apply changes only what you change. Change only the depth, and every
+  Pocket and Engrave shape gets the new depth while each shape keeps its kind. Pick only a kind, and each shape
+  keeps its own depth (a shape that had none gets the number in the depth field).
+- **Apply** stays grey until you change something. **Cancel**, Escape or closing the window leaves the drawing
+  as it was.
+- **Inkscape waits while the window is open**, because the window writes into the drawing. Close it to go on
+  drawing.
+- V-inlay is not a setting of one shape: it makes two boards. Use its own entry, **Extensions > G-Codile >
+  V-inlay: make pocket and plug files** ([V-inlay](#v-inlay-pocket-and-mirrored-plug) below).
+- The **Help** tab of the window repeats the short version of this section.
+
+If nothing is selected or a shape is a text, the same G-Codile window as in step 3 says what to fix.
 
 ## 3. Make the router file
 
@@ -184,8 +201,5 @@ needed.
 
 ## What this version does not do yet
 
-- **Dialog 1 does not show a shape's current setting.** Inkscape's extension dialogs cannot read the selection
-  before they open, so the dialog always opens on the last choice (the dialog says so under the choice). Look at
-  the colour hint before you press Apply.
 - Standalone V-carving, several layers, moving parts, the laser, other materials than wood, nesting,
   Windows and macOS installers. For those, use the code projects, plates and the workflow app (README).

@@ -93,6 +93,73 @@ def set_machining(el, kind: str, depth: float, width: str = "0.5") -> None:
     style["stroke"] = KINDS[kind][1]
 
 
+# the choices of the Machining window, in its order and wording: (kind, wording, colour hint, needs a depth)
+CHOICES = [
+    ("cut_out", "Cut out (outside of the shape, goes through)", KINDS["cut_out"][1], False),
+    ("cut_hole", "Cut hole (inside of the shape, goes through)", KINDS["cut_hole"][1], False),
+    ("pocket", "Pocket (clear the inside to a depth)", KINDS["pocket"][1], True),
+    ("engrave", "Engrave along the line (to a depth)", KINDS["engrave"][1], True),
+    ("none", "Not machined", NONE_COLOUR, False),
+]
+
+
+def machining_of(el):
+    """(kind, depth) as set_machining stored it: kind is a KINDS key, "none" for a shape set to Not machined (no
+    kind, grey hint) or None when nothing is set; depth is a number for Pocket and Engrave, else None."""
+    kind = el.get(KIND)
+    if kind in KINDS:
+        if not KINDS[kind][2]:
+            return kind, None
+        try:
+            depth = float(el.get(DEPTH))
+        except (TypeError, ValueError):
+            depth = None
+        return kind, depth if depth and depth > 0 else None
+    if kind is None and _colour(el.style.get("stroke")) == NONE_COLOUR:
+        return "none", None
+    return None, None
+
+
+def _colour(value) -> str:
+    """A stroke colour as #rrggbb ("#999" too), or "" when it is none or not a plain colour."""
+    try:
+        return str(inkex.Color(value)).lower() if value else ""
+    except (inkex.colors.ColorError, ValueError, TypeError):
+        return ""
+
+
+def describe(kind, depth) -> str:
+    """What a shape is set to now, in the Machining window's words."""
+    if kind is None:
+        return "Not set"
+    if kind == "none":
+        return "Not machined"
+    if KINDS[kind][2]:
+        return f"{KINDS[kind][0]}, {depth:g} mm deep" if depth else f"{KINDS[kind][0]}, no depth"
+    return KINDS[kind][0]
+
+
+def targets(current, kind=None, depth=None, fallback=3.0):
+    """What Apply sets on each shape: (kind, depth), or None to leave the shape as it is.
+
+    `current` holds each shape's (kind, depth) from machining_of. `kind` and `depth` are what the user changed in
+    the window, None for unchanged: an unchanged kind keeps each shape's own kind, an unchanged depth keeps each
+    shape's own depth. A shape that gets a depth kind but has no depth of its own gets `fallback`, the depth the
+    window shows. A shape whose setting would stay the same is left alone, and so is a shape that is not set when
+    no kind was chosen."""
+    out = []
+    for own_kind, own_depth in current:
+        new_kind = kind or own_kind
+        if new_kind is None:
+            out.append(None)
+            continue
+        new_depth = None
+        if new_kind != "none" and KINDS[new_kind][2]:
+            new_depth = depth if depth is not None else own_depth if own_depth is not None else fallback
+        out.append(None if (new_kind, new_depth) == (own_kind, own_depth) else (new_kind, new_depth))
+    return out
+
+
 def rings_mm(el, page, flat=None, close=CLOSE, precision=4):
     """The object's outlines in mm, page bottom-left = 0,0, Y up: list of (points, closed)."""
     _, h, sx, sy, vx, vy = page

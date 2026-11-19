@@ -2,22 +2,7 @@
 <inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
   <name>1 Set machining for selection</name>
   <id>org.gcodile.set_machining</id>
-  <param name="tab" type="notebook">
-    <page name="set" gui-text="Machining">
-      <param name="kind" type="optiongroup" appearance="radio" gui-text="What should the router do with the selected shapes?">
-        <option value="cut_out">Cut out (outside of the shape, goes through)</option>
-        <option value="cut_hole">Cut hole (inside of the shape, goes through)</option>
-        <option value="pocket">Pocket (clear the inside to a depth)</option>
-        <option value="engrave">Engrave along the line (to a depth)</option>
-        <option value="none">Not machined</option>
-      </param>
-      <label>This dialog shows your last choice, not what the selected shape is set to.</label>
-      <param name="depth" type="float" min="0.1" max="100" precision="1" gui-text="Depth in mm (Pocket and Engrave):">3.0</param>
-    </page>
-    <page name="help" gui-text="Help">
-      <label>Select one or more shapes, pick what the router should do, press Apply. The shape gets a coloured outline as a hint: red cut out, orange hole, blue pocket, green engrave, grey not machined. The dialog opens on your last choice, not on the shape's current setting: look at the colour first. Texts must be converted first: Path > Object to Path.</label>
-    </page>
-  </param>
+  <!-- No parameters: Inkscape opens no dialog, the script opens the G-Codile Machining window itself. -->
   <effect needs-live-preview="false">
     <object-type>all</object-type>
     <effects-menu>

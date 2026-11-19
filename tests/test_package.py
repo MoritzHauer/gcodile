@@ -348,17 +348,146 @@ def test_window_titles():
 
 
 def test_set_menu_reports_through_the_same_path(tmp_path):
-    """Without a display the dialog 1 problems come as the plain message; nothing set means an abort."""
-    base = [_python(), str(EXT / "gcodile_set.py"), "--kind=pocket", f"--output={tmp_path / 'out.svg'}"]
-    run = subprocess.run([*base, "--depth=2", str(FIX / "sign.svg")], env=ENV, capture_output=True, text=True)
+    """Without a display the dialog 1 problems come as the plain message; nothing set means an abort. These come
+    before the Machining window opens."""
+    base = [_python(), str(EXT / "gcodile_set.py"), f"--output={tmp_path / 'out.svg'}"]
+    run = subprocess.run([*base, str(FIX / "sign.svg")], env=ENV, capture_output=True, text=True)
     assert run.returncode != 0 and run.stderr.strip().startswith("Machining not set. Fix this and try again:")
     assert "Select the shapes first" in run.stderr
-    run = subprocess.run([*base, "--depth=0", "--id=open1", str(FIX / "open.svg")], env=ENV, capture_output=True,
-                         text=True)
-    assert run.returncode != 0 and "Enter a depth above 0 mm" in run.stderr
-    run = subprocess.run([*base, "--depth=2", "--id=t", str(FIX / "text.svg")], env=ENV, capture_output=True,
-                         text=True)
+    run = subprocess.run([*base, "--id=t", str(FIX / "text.svg")], env=ENV, capture_output=True, text=True)
     assert run.returncode != 0 and "Machining not set" in run.stderr and "Object to Path" in run.stderr
+
+
+def test_machining_window_reads_the_current_setting():
+    """The window opens on what each shape is set to, read as set_machining stores it; not set is not a kind."""
+    out = ext(f"""
+svg = inkex.load_svg({str(FIX / "sign.svg")!r}).getroot()
+seen = {{i: gc.machining_of(svg.getElementById(i)) for i in ("outline", "frame", "name", "loose")}}
+for style in ("stroke:#000000", "fill:#999999", "stroke:url(#g)", "stroke:#999999"):
+    seen[style] = gc.machining_of(inkex.PathElement(d="M 0,0 L 1,1", style=style))
+for depth in ("abc", "0", None):   # a depth kind without a usable depth
+    el = inkex.PathElement(d="M 0,0 L 1,1")
+    el.set(gc.KIND, "pocket")
+    if depth is not None:
+        el.set(gc.DEPTH, depth)
+    seen["pocket " + str(depth)] = gc.machining_of(el)
+el = inkex.PathElement(d="M 0,0 L 1,1", style="stroke:#d40000")
+el.set(gc.KIND, "vcarve")   # a kind this version does not know: not set
+seen["unknown"] = gc.machining_of(el)
+for kind, depth in (("engrave", 0.5), ("cut_hole", 2), ("none", 0)):   # what set_machining stores reads back
+    gc.set_machining(el, kind, depth)
+    seen["set " + kind] = gc.machining_of(el)
+print(json.dumps({{k: [v, gc.describe(*v)] for k, v in seen.items()}}))
+""")
+    assert out == {
+        "outline": [["cut_out", None], "Cut out"], "frame": [["pocket", 3.0], "Pocket, 3 mm deep"],
+        "name": [["engrave", 1.0], "Engrave along the line, 1 mm deep"], "loose": [["none", None], "Not machined"],
+        "stroke:#000000": [[None, None], "Not set"], "fill:#999999": [[None, None], "Not set"],
+        "stroke:url(#g)": [[None, None], "Not set"], "stroke:#999999": [["none", None], "Not machined"],
+        "pocket abc": [["pocket", None], "Pocket, no depth"], "pocket 0": [["pocket", None], "Pocket, no depth"],
+        "pocket None": [["pocket", None], "Pocket, no depth"], "unknown": [[None, None], "Not set"],
+        "set engrave": [["engrave", 0.5], "Engrave along the line, 0.5 mm deep"],
+        "set cut_hole": [["cut_hole", None], "Cut hole"], "set none": [["none", None], "Not machined"]}
+
+
+def test_mixed_selection_keeps_what_was_not_changed():
+    """Apply sets only what the user changed: a depth change keeps each kind, a kind change keeps each depth."""
+    current = [["pocket", 3.0], ["engrave", 1.0], ["cut_out", None], [None, None], ["none", None], ["pocket", None]]
+    out = ext(f"""
+current = [tuple(c) for c in {current!r}]
+print(json.dumps({{
+    "depth only": gc.targets(current, None, 2.5, 2.5),
+    "kind only": gc.targets(current, "pocket", None, 4.0),
+    "both": gc.targets(current, "engrave", 1.5, 1.5),
+    "to cut out": gc.targets(current, "cut_out", None, 3.0),
+    "to not machined": gc.targets(current, "none", None, 3.0),
+    "nothing": gc.targets(current, None, None, 3.0),
+}}))
+""")
+    keep = None
+    assert out["depth only"] == [["pocket", 2.5], ["engrave", 2.5], keep, keep, keep, ["pocket", 2.5]]
+    assert out["kind only"] == [keep, ["pocket", 1.0], ["pocket", 4.0], ["pocket", 4.0], ["pocket", 4.0],
+                                ["pocket", 4.0]]
+    assert out["both"] == [["engrave", 1.5], ["engrave", 1.5], ["engrave", 1.5], ["engrave", 1.5], ["engrave", 1.5],
+                           ["engrave", 1.5]]
+    assert out["to cut out"] == [["cut_out", None], ["cut_out", None], keep, ["cut_out", None], ["cut_out", None],
+                                 ["cut_out", None]]
+    assert out["to not machined"] == [["none", None]] * 4 + [keep, ["none", None]]
+    assert out["nothing"] == [keep] * 5 + [["pocket", 3.0]]   # a pocket without a depth gets the depth shown
+
+
+def _machining_window():
+    spec = importlib.util.spec_from_file_location("gcodile_machining", EXT / "gcodile_machining.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_machining_window_opens_on_the_selection():
+    """What the window shows first and what its Apply hands back: only what differs from what it opened on."""
+    w = _machining_window()
+
+    def shape(kind, depth=None):
+        return {"label": "s", "kind": kind, "depth": depth, "said": ""}
+
+    assert w.start([shape("pocket", 3.0)]) == ("pocket", 3.0, [3.0])
+    assert w.start([shape(None)]) == (None, w.DEFAULT_DEPTH, [])            # not set: no kind preselected
+    assert w.start([shape("pocket", 3.0), shape("pocket", 5.0)]) == ("pocket", 3.0, [3.0, 5.0])
+    assert w.start([shape("pocket", 3.0), shape("cut_out"), shape("engrave", 3.0)]) == (None, 3.0, [3.0])
+    assert w.heading([shape("pocket", 3.0)], "pocket") == "Selected: 1 shape"
+    assert w.heading([shape(None), shape(None)], None) == "Selected: 2 shapes"
+    assert w.heading([shape("pocket", 3.0), shape(None)], None) == "Selected: 2 shapes with different settings"
+
+    assert w.answer("pocket", 3.0, "pocket", 3.0) == {"kind": None, "depth": None, "fallback": 3.0}
+    assert not w.changed(w.answer("pocket", 3.0, "pocket", 3.04))           # one decimal, as the old dialog
+    assert w.answer("pocket", 3.0, "cut_out", 3.0) == {"kind": "cut_out", "depth": None, "fallback": 3.0}
+    assert w.answer(None, 3.0, None, 2.5) == {"kind": None, "depth": 2.5, "fallback": 2.5}
+    assert w.answer(None, 3.0, "engrave", 3.0) == {"kind": "engrave", "depth": None, "fallback": 3.0}
+
+
+def test_set_menu_writes_only_what_the_window_changed(tmp_path):
+    """gcodile_set.py as Inkscape calls it, with a stand-in for the window: it gets the shapes' own settings, and
+    the drawing gets the answer of Apply, nothing at all after Cancel, and an abort when no window opens."""
+    stand_in = tmp_path / "window.py"
+    env = {**ENV, "GCODILE_MACHINING": str(stand_in)}
+    seen = tmp_path / "request.json"
+    out = tmp_path / "out.svg"
+
+    def run_with(answer, *ids):
+        stand_in.write_text(f"import shutil, sys\nshutil.copy(sys.argv[1], {str(seen)!r})\nprint({answer!r})\n")
+        out.unlink(missing_ok=True)
+        return subprocess.run([_python(), str(EXT / "gcodile_set.py"), *[f"--id={i}" for i in ids],
+                               f"--output={out}", str(FIX / "sign.svg")], env=env, capture_output=True, text=True)
+
+    def settings():
+        svg = ET.parse(out).getroot()
+        ns = "{https://github.com/MoritzHauer/cnc-gcodile/inkscape}"
+        return {el.get("id"): (el.get(ns + "kind"), el.get(ns + "depth"))
+                for el in svg.iter() if el.get("id") in ("outline", "frame", "name", "loose")}
+
+    run = run_with('{"kind": null, "depth": 2.5, "fallback": 2.5}', "frame", "name", "outline", "loose")
+    assert run.returncode == 0 and run.stderr == "", run.stderr
+    request = json.loads(seen.read_text())
+    assert [(s["label"], s["kind"], s["depth"], s["said"]) for s in request["shapes"]] == [
+        ("Frame pocket", "pocket", 3.0, "Pocket, 3 mm deep"),
+        ("Name line", "engrave", 1.0, "Engrave along the line, 1 mm deep"),
+        ("Sign outline", "cut_out", None, "Cut out"), ("Not machined", "none", None, "Not machined")]
+    assert [c[0] for c in request["choices"]] == ["cut_out", "cut_hole", "pocket", "engrave", "none"]
+    assert "last choice" not in request["help"] and request["help"].startswith("Select one or more shapes")
+    assert settings() == {"outline": ("cut_out", None), "frame": ("pocket", "2.5"), "name": ("engrave", "2.5"),
+                          "loose": (None, None)}
+
+    run = run_with('{"kind": "pocket", "depth": null, "fallback": 4.0}', "frame", "name", "outline")
+    assert run.returncode == 0, run.stderr
+    assert settings() == {"outline": ("pocket", "4"), "frame": ("pocket", "3"), "name": ("pocket", "1"),
+                          "loose": (None, None)}
+
+    run = run_with('{"cancel": true}', "frame")
+    assert run.returncode == 0 and run.stderr == "" and not out.exists()   # Cancel: nothing written back
+
+    run = run_with("", "frame")   # the window program printed nothing: no window, nothing changed
+    assert run.returncode != 0 and "The Machining window could not open" in run.stderr and not out.exists()
 
 
 def test_set_machining_keeps_a_visible_stroke_width():
