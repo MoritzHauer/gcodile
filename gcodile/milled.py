@@ -85,9 +85,10 @@ class Milled:
 def design_of(job: Job) -> list[tuple[str, BaseGeometry, float, float, str]]:
     """(kind, shape, depth, cutter radius, label) for each operation, in job coordinates.
     Kinds: "outline" (outside profile), "hole" (inside profile), "pocket" (also a groove: a profile on the line,
-    or a traced line).
+    or a traced line), "carve" (a V-carving: its region is cut, to no single depth, so it is not measured).
     Other ops are skipped."""
     from .ops import Pocket, Profile, Trace
+    from .vcarve import VCarve
     out: list[tuple[str, BaseGeometry, float, float, str]] = []
     for op in job.operations:
         op = op.as_drawn() if hasattr(op, "as_drawn") else op
@@ -101,6 +102,8 @@ def design_of(job: Job) -> list[tuple[str, BaseGeometry, float, float, str]]:
         elif isinstance(op, Trace):  # single-stroke lines: the cutter's width along them
             lines = MultiLineString([list(getattr(ln, "coords", ln)) for ln in op.lines])
             out.append(("pocket", lines.buffer(r), op.depth, r, op.label))
+        elif isinstance(op, VCarve):
+            out.append(("carve", op.region, op.max_depth, r, op.label))
     return out
 
 
@@ -126,7 +129,8 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
 
     missed = []
     features = []
-    for kind, g, depth, r, label in design:
+    measured = [d for d in design if d[0] != "carve"]
+    for kind, g, depth, r, label in measured:
         zone: BaseGeometry
         if kind == "pocket":
             zone, floor = g.buffer(-edge), -depth + tol
@@ -161,7 +165,7 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
             findings.append(Finding("WARNING", f"{op.label}: {missed_reachable:.1f} mm² reachable pocket material "
                                                f"remains (including permitted edge relief, the largest at x {c.x:.0f}, "
                                                f"y {c.y:.0f}); inspect the toolpath"))
-    for f, (_, _, _, r, _) in zip(features, design):
+    for f, (_, _, _, r, _) in zip(features, measured):
         if f.lost(r):
             findings.append(Finding("WARNING", f"{f.label}: {f.missed:.0f} mm² the {2 * r:g} mm cutter cannot reach, "
                                                f"the largest spot {f.largest:.0f} mm² (red in the milled preview)"))

@@ -104,9 +104,10 @@ class Plan:
         used: dict[str, list[str]] = {}
         for p in self.parts:
             for op in p.ops:
-                used.setdefault(op.tool, [])
-                if p.name not in used[op.tool]:
-                    used[op.tool].append(p.name)
+                for tid in (*getattr(op, "clearing", ()), op.tool):     # a V-carving's end mills, too
+                    used.setdefault(tid, [])
+                    if p.name not in used[tid]:
+                        used[tid].append(p.name)
         return used
 
 

@@ -38,8 +38,8 @@ def scatter(region, n: int, seed: int = 1) -> np.ndarray:
 def sections_match(region, profile: VProfile, depth: float, ref: float, z: np.ndarray, pts: np.ndarray,
                    heights: list[float]) -> None:
     """At every height the material removed is the region, narrowed by the wall slope and with its corners
-    rounded by the flat tip, computed from the drawing alone. Not judged: the floor inside the cap contour,
-    which this operation leaves standing, and points within EPS of a section's edge."""
+    rounded by the flat tip, computed from the drawing alone. Not judged: the floor inside the cap contour
+    (its clearing is proven in test_vcarve_clearing.py), and points within EPS of a section's edge."""
     points = shapely.points(pts)
     floor = cap_region(region, profile, depth, ref)
     walls = ~shapely.covers(floor, points)
@@ -126,7 +126,7 @@ def test_a_line_that_reaches_full_depth_stops_sinking_exactly_there():
 
 
 def test_levels_start_at_the_true_top_and_parts_are_cut_without_lifting():
-    tp, _, _ = carve(NOTCH, "v-30deg-1f", 3.0)
+    tp, _, _ = carve(NOTCH, "v-30deg-1f", 3.0, clear_floor=False)     # the walls alone (floor: test_vcarve_clearing)
     assert tp.moves[0].rapid and tp.moves[0].z == 5.0
     zs = [m.z for m in tp.moves if not m.rapid]
     first_deep = next(k for k, z in enumerate(zs) if z < -0.5 - 1e-9)

@@ -1,7 +1,9 @@
 """Machining operations. Each operation turns geometry + tool into a Toolpath.
 
 New operation types (Pocket, Drill, VCarve, Relief, ...) only need a
-`generate(job) -> Toolpath` method; everything after that is shared.
+`generate(job) -> Toolpath` method; everything after that is shared. An operation that needs
+several cutters (VCarve with clearing end mills) also has `plan(job)`, whose `toolpaths` (in
+cutting order, one per cutter) and `notes` the build uses instead (`job.toolpaths_of`).
 """
 from __future__ import annotations
 

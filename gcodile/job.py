@@ -4,7 +4,7 @@ operations -> toolpaths -> G-code -> (re-parse) -> checks -> simulation -> mille
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from shapely.geometry.base import BaseGeometry
@@ -17,6 +17,7 @@ from .milled import Milled
 from .ops import prepare_pockets
 from .post import to_gcode
 from .report import setup_sheet, write_svg
+from .toolpath import Toolpath
 
 
 @dataclass
@@ -68,12 +69,30 @@ def build(job: Job, out_dir: Path) -> list[Output]:
     return build_job(job, out_dir).outputs
 
 
+def toolpaths_of(job: Job) -> tuple[list[Toolpath], list[str]]:
+    """The toolpaths of a job's operations in order, and the notes they add. An operation with several cutters
+    (a V-carving with clearing end mills) has a `plan(job)` that gives its toolpaths in cutting order and notes."""
+    toolpaths: list[Toolpath] = []
+    notes: list[str] = []
+    for op in job.operations:
+        plan = getattr(op, "plan", None)
+        if plan is None:
+            toolpaths.append(op.generate(job))
+            continue
+        p = plan(job)
+        toolpaths += p.toolpaths
+        notes += p.notes
+    return toolpaths, notes
+
+
 def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
     if job.machine.kind != "mill":
         raise NotImplementedError(f"machine kind '{job.machine.kind}' has no pipeline yet")
     out_dir.mkdir(parents=True, exist_ok=True)
     job = prepare_pockets(job)
-    toolpaths = [op.generate(job) for op in job.operations]
+    toolpaths, notes = toolpaths_of(job)
+    if notes:
+        job = replace(job, notes=[*job.notes, *notes])
 
     # one file per tool, in operation order (tool change = new file, new Z zero)
     by_tool: dict[str, list] = {}
@@ -95,9 +114,10 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
     steps, extent, res = (sim.simulate_files([(prog, tool) for *_, tool, _, prog in files], job.stock)
                           if files else ([], None, None))
     outputs = []
-    for (nc, suffix, tool, rpm, prog), heights in zip(files, steps):
+    for n, ((nc, suffix, tool, rpm, prog), heights) in enumerate(zip(files, steps)):
         preset = tool.presets.get(job.stock.preset)
-        findings = checks.check(prog, job.machine, job.stock, tool, preset)
+        before = [(p, t) for *_, t, _, p in files[:n]]
+        findings = checks.check(prog, job.machine, job.stock, tool, preset, before=before)
         lo_rpm, hi_rpm = job.machine.as_mill().spindle_rpm
         if not lo_rpm <= rpm <= hi_rpm:
             findings.insert(0, checks.Finding(

@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import functools
 import math
-from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -45,17 +44,25 @@ from .inlay_model import (
 from .job import Job
 from .medial import EngineMissing, _polygons
 from .ops import Pocket, Profile, Tabs
+from .passes import LINK, Chain, Cutting
+from .passes import cut_chains as _cut_chains
+from .passes import cut_rows as _cut_rows
+from .passes import hatch as _hatch
+from .passes import join_lines as _join
+from .passes import ladder as _ladder
+from .passes import polylines as _polylines
+from .passes import rings as _rings
+from .passes import serpentine as _serpentine
+from .passes import wide as _wide
 from .post import to_gcode
 from .toolpath import Move, Toolpath
-from .vcarve import MEDIAL_ERROR, QUAD, SIMPLIFY, Cutting, carve_lines, cut_in_levels, simplify
+from .vcarve import MEDIAL_ERROR, QUAD, SIMPLIFY, carve_lines, cut_in_levels, simplify
 
 GUARD = 0.0003          # mm: the ladder passes keep this far from the common section
 SLIVER = 0.00001        # mm: thinner differences between two sections are rounding, not material
 LADDER = 0.01           # mm of depth between two ladder passes
 OVERLAP = 0.12          # mm: the V-bit's floor clearing reaches this far into what the flat cutter cleared
 FINE = 0.02             # mm: highest ridge the last floor pass leaves (or a quarter of the glue gap)
-LINK = 10.0             # mm: longest feed move at depth between two floor rows
-NEAR = 1.0              # mm: a corner's ladder pass carries on from the one above only this close to its end
 OPENING_LIMIT = 0.001   # mm: how much a section may change when it is opened by the tip once more
 OVERCUT = 0.8           # mm into the spoilboard when the plug's carrier is cut out
 CLEARING_MARGIN = 10.0  # mm around the drawing that is cleared on the plug board
@@ -140,88 +147,18 @@ def _real(g: BaseGeometry) -> BaseGeometry:
     return g.buffer(-SLIVER, quad_segs=16).buffer(SLIVER, quad_segs=16)
 
 
-def _polylines(g: BaseGeometry) -> list[np.ndarray]:
-    """The lines of a geometry as point arrays (n, 2), pieces that touch joined."""
-    if g.is_empty:
-        return []
-    if g.geom_type in ("MultiLineString", "GeometryCollection"):
-        parts = [p for p in getattr(g, "geoms", []) if p.geom_type in ("LineString", "LinearRing") and not p.is_empty]
-        g = shapely.line_merge(shapely.MultiLineString([list(p.coords) for p in parts])) if parts else g
-    lines = [g] if g.geom_type in ("LineString", "LinearRing") else [
-        p for p in getattr(g, "geoms", []) if p.geom_type in ("LineString", "LinearRing")]
-    return [np.asarray(ln.coords)[:, :2] for ln in lines if ln.length > 1e-7]
 
 
-def _rings(g: BaseGeometry) -> list[np.ndarray]:
-    return [np.asarray(r.coords)[:, :2] for p in _polygons(g) for r in [p.exterior, *p.interiors]]
 
 
-def _link(a, b) -> BaseGeometry:
-    return LineString([a, b]) if math.dist(a, b) > 1e-12 else Point(a)
 
 
 # ---------------------------------------------------------------- ladders: matching corners, thin parts
 
-Chain = list[tuple[float, np.ndarray]]      # passes cut one after the other without lifting: (depth, points)
 
 
-def _join(parts: list[np.ndarray], clear: Callable[[BaseGeometry], bool], closed: list[bool]) -> list[np.ndarray]:
-    """Lines of one depth joined into as few as possible: the nearest next, over a straight move where
-    `clear` allows it. A closed line may be entered anywhere."""
-    todo = list(range(len(parts)))
-    out: list[np.ndarray] = []
-    while todo:
-        if out:
-            here = out[-1][-1]
-            best = (NEAR, -1, 0)
-            for i in todo:
-                p = parts[i]
-                ks = range(len(p) - 1) if closed[i] else (0, len(p) - 1)
-                d = np.hypot(*(p[list(ks)] - here).T)
-                j = int(np.argmin(d))
-                if d[j] < best[0]:
-                    best = (float(d[j]), i, list(ks)[j])
-            _, i, k = best
-            if i >= 0:
-                p = parts[i]
-                p = np.vstack([p[k:-1], p[:k + 1]]) if closed[i] else (p[::-1] if k else p)
-                if clear(_link(here, p[0])):
-                    out[-1] = np.vstack([out[-1], p])
-                    todo.remove(i)
-                    continue
-        out.append(parts[todo.pop(0)])
-    return out
 
 
-def _ladder(depths: list[float], levels: list[list[np.ndarray]],
-            clear: Callable[[int, BaseGeometry], bool], near: float = NEAR) -> list[Chain]:
-    """Passes of rising depth as chains. A pass carries on from the end of a pass one level above when it
-    starts within `near` of it and the straight move between them, made at the upper level, is clear there
-    (`clear(level, move)`)."""
-    chains: list[Chain] = []
-    above: list[int] = []
-    for k, parts in enumerate(levels):
-        here: list[int] = []
-        for pts in parts:
-            best: tuple[float, int, bool] | None = None
-            for ci in above:
-                if ci in here:
-                    continue
-                end = chains[ci][-1][1][-1]
-                d0, d1 = math.dist(end, pts[0]), math.dist(end, pts[-1])
-                if min(d0, d1) <= near and (best is None or min(d0, d1) < best[0]):
-                    best = (min(d0, d1), ci, d1 < d0)
-            if best is not None:
-                _, ci, flip = best
-                q = pts[::-1] if flip else pts
-                if clear(k - 1, _link(chains[ci][-1][1][-1], q[0])):
-                    chains[ci].append((depths[k], q))
-                    here.append(ci)
-                    continue
-            chains.append([(depths[k], pts)])
-            here.append(len(chains) - 1)
-        above = here
-    return chains
 
 
 def symmetric_tip_relief(shape: BaseGeometry, profile: VProfile, pocket_depth: float, insertion: float,
@@ -298,78 +235,12 @@ def symmetric_tip_relief(shape: BaseGeometry, profile: VProfile, pocket_depth: f
 
 # ---------------------------------------------------------------- floors
 
-def _hatch(region: BaseGeometry, spacing: float) -> list[np.ndarray]:
-    """Rows across a region, `spacing` apart, from its front edge."""
-    if region.is_empty:
-        return []
-    x0, y0, x1, y1 = region.bounds
-    rows: list[np.ndarray] = []
-    for y in np.arange(y0, y1 + spacing, spacing):
-        rows += _polylines(LineString([(x0 - 1, y), (x1 + 1, y)]).intersection(region))
-    return rows
 
 
-def _serpentine(rows: list[np.ndarray], region: BaseGeometry, start: tuple[float, float]) -> list[np.ndarray]:
-    """Rows joined into paths, the nearest row end next. Two rows are joined by a straight move at depth only
-    where that move stays inside the region that is being cleared."""
-    if not rows:
-        return []
-    reach = region.buffer(1e-6)
-    shapely.prepare(reach)
-    ends = np.array([[r[0], r[-1]] for r in rows])
-    left = np.ones(len(rows), dtype=bool)
-    here = np.array(start, dtype=float)
-    paths: list[list[np.ndarray]] = []
-    while left.any():
-        idx = np.flatnonzero(left)
-        d = np.hypot(*(ends[idx] - here).transpose(2, 0, 1))
-        j = int(np.argmin(d))
-        i, k = int(idx[j // 2]), j % 2
-        row = rows[i][::-1] if k else rows[i]
-        gap = float(d.flat[j])
-        if paths and gap <= LINK and reach.covers(_link(here, row[0])):
-            paths[-1].append(row)
-        else:
-            paths.append([row])
-        left[i] = False
-        here = row[-1]
-    return [np.vstack(p) for p in paths]
 
 
-def _cut_rows(c: Cutting, paths: list[np.ndarray], depth: float, stepdown: float | None, cut: BaseGeometry) -> None:
-    """Cut paths at `depth`. With a stepdown each path is cut back and forth, one stepdown deeper each way,
-    without lifting: the same line at every level, so no pass meets more than one stepdown of material."""
-    for pts in paths:
-        levels = max(1, math.ceil(depth / stepdown - 1e-9)) if stepdown else 1
-        for level in range(1, levels + 1):
-            z = -min(level * stepdown, depth) if stepdown else -depth
-            if level == 1:
-                c.enter(pts[0][0], pts[0][1], z, -depth if cut.covers(Point(pts[0])) else 0.0)
-            else:
-                c.to(pts[0][0], pts[0][1], z)
-            c.along(np.column_stack([pts[1:], np.full(len(pts) - 1, z)]))
-            pts = pts[::-1]
-    c.lift()
 
 
-def _cut_chains(c: Cutting, chains: list[Chain], start: tuple[float, float]) -> None:
-    """Cut ladder chains, the nearest next. Inside a chain: over to the next pass at the level of the last,
-    then straight down to its own."""
-    todo = list(chains)
-    here = start
-    while todo:
-        chain = todo.pop(int(np.argmin([math.dist(here, ch[0][1][0]) for ch in todo])))
-        for n, (depth, pts) in enumerate(chain):
-            x, y = float(pts[0][0]), float(pts[0][1])
-            if n == 0:
-                c.enter(x, y, -depth, -depth)
-            else:
-                assert c.pos is not None
-                c.to(x, y, c.pos[2])
-                c.to(x, y, -depth)
-            c.along(np.column_stack([pts[1:], np.full(len(pts) - 1, -depth)]))
-        here = (float(chain[-1][1][-1][0]), float(chain[-1][1][-1][1]))
-    c.lift()
 
 
 # ---------------------------------------------------------------- the plan
@@ -533,9 +404,6 @@ def _tool(config: PairConfig, tool_id: str, kind: str) -> tuple[Tool, Preset]:
         raise InlayProblem("INLAY_FILE", why=f"Cutter '{tool_id}' has no speeds for wood.") from e
 
 
-def _wide(floor: BaseGeometry, radius: float) -> BaseGeometry:
-    """The parts of a floor the flat cutter fits into."""
-    return unary_union([p for p in _polygons(floor) if not p.buffer(-radius, quad_segs=16).is_empty])
 
 
 def _swept(text: str, depth: float, radius: float) -> BaseGeometry:

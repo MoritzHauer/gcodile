@@ -156,6 +156,19 @@ Draw in Inkscape, mark each shape as cut out, hole, pocket or engraved line (Ext
 checked router file with a preview and a setup sheet. The page is the board. Install with `inkscape/install.sh`;
 the extension calls `gcodile package <job.json> --out <dir>`. See [docs/inkscape.md](docs/inkscape.md).
 
+## V-carving
+
+`VCarve(region, "v-60deg-1f", max_depth, clearing=("flat-6mm-2f", "flat-2mm-2f"))` in a job.py carves a region
+with a V-bit: walls at the bit's angle, as deep as the region is wide, down to `max_depth`. Where the region is
+wider than that, the floor is cleared at `max_depth`. Each flat end mill in `clearing` (largest first, optional)
+works only where the larger ones before it left floor it fits into, a little off the V-bit's walls.
+The V-bit comes last and cleans the rest in rows close enough that no ridge stands more than `ridge` (0.05 mm)
+high, worked out from its real shape, flat tip included. It also cleans inside corners its flat tip reaches by
+rising toward them. Every cutter cuts no more than its stepdown at once. The build makes one file per cutter in
+that order, each with a tool change and a new Z zero. The setup sheet notes how much floor is still more than
+0.05 mm high and where, and names apart the corners a flat tip cannot reach. `clear_floor=False` leaves the floor
+standing as before. The V-bit's file is checked against the stock the end mills left.
+
 ## V-carve inlay
 
 One drawing, two boards: a pocket in the base board and a mirrored plug on a second board, cut with the same

@@ -52,7 +52,7 @@ from shapely.ops import substring, unary_union
 
 from .check import Finding
 from .config import Machine, Stock, load_machine, load_tools
-from .job import Built, Job, Output
+from .job import Built, Job, Output, toolpaths_of
 from .ops import Pocket, Profile, Tabs, prepare_pockets
 from .shapes import SMALL_PARTS, min_width
 from .toolpath import Toolpath
@@ -512,7 +512,7 @@ class Stack:
         if key is not None and key in self._corners:
             return self._corners[key]
         job = prepare_pockets(self._layer_job(layer, 0, None, None, stock, m, tools))
-        corner = cut_corner(job, [op.generate(job) for op in job.operations])
+        corner = cut_corner(job, toolpaths_of(job)[0])
         if key is not None:
             self._corners[key] = corner
         return corner

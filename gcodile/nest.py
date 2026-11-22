@@ -87,9 +87,17 @@ class Placement:
 
 
 @dataclass
+class Planned:
+    """Toolpaths in cutting order and setup-sheet notes, as a `plan(job)` gives them."""
+    toolpaths: list[Toolpath]
+    notes: list[str]
+
+
+@dataclass
 class Placed:
     """An operation cut where a Placement puts its part. The toolpath is generated as drawn and
-    then moved, so the part is cut exactly as on its own (same start points, same tabs)."""
+    then moved, so the part is cut exactly as on its own (same start points, same tabs). An operation with
+    several cutters is planned where it is cut instead (`plan`)."""
     op: Any
     at: Placement
 
@@ -104,6 +112,13 @@ class Placed:
     def generate(self, job: Job) -> Toolpath:
         tp = self.op.generate(job)
         return replace(tp, moves=[Move(*self.at.xy(m.x, m.y), m.z, m.feed) for m in tp.moves])
+
+    def plan(self, job: Job) -> Any:
+        """An operation with several cutters (`plan`, see job.toolpaths_of) is planned where it is cut, so its
+        notes name places on the sheet; any other is generated as drawn and moved."""
+        if hasattr(self.op, "plan"):
+            return self.as_drawn().plan(job)
+        return Planned([self.generate(job)], [])
 
     def as_drawn(self):
         """The operation with its geometry where it is cut (for comparing design and result)."""

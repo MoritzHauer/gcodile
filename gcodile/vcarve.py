@@ -2,7 +2,9 @@
 
 The walls it leaves slope at the bit's angle and meet the region's outline at `reference_z` (the stock top
 for a plain carving). Where the region is wider than the bit reaches at `max_depth`, the bit runs along the
-outline at that depth instead (the cap contour) and leaves the floor between to another operation.
+outline at that depth instead (the cap contour), and the floor inside it is cleared (`VCarve.plan`): flat end mills,
+largest first, each only where it fits and the ones before could not reach, then the V-bit itself in rows close
+enough to leave no ridge higher than `ridge`, and in inside corners passes that rise toward the corner.
 
 Depth per pass: the whole final path is cut several times, each time `stepdown` deeper and never below its
 final depth. A pass therefore only ever retraces the pass before it, lower by one step, and removes at most
@@ -16,11 +18,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
+from shapely.geometry import LineString, MultiLineString, MultiPoint, Polygon
 from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
 
 from .inlay_model import VProfile
 from .medial import _polygons, clip, medial_paths
-from .ops import RETRACT
+from .ops import Pocket
+from .passes import Cutting, cut_chains, cut_rows, hatch, ladder, polylines, serpentine
 from .toolpath import Move, Toolpath
 
 if TYPE_CHECKING:
@@ -30,53 +35,16 @@ QUAD = 64            # segments per quarter circle of the offsets (cap contours,
 SIMPLIFY = 0.0001    # mm of height: points that change the cut by less are left out
 MEDIAL_ERROR = 0.0003   # mm of height the medial lines may be off between two points
 JOIN = 0.02          # mm: a medial line that ends this close to the cap contour is joined to it
+RIDGE = 0.05         # mm: highest ridge the V-bit's floor rows leave, by default
+UNCUT = 0.05         # mm: floor material higher than this above the floor counts as uncut
+LADDER = 0.01        # mm of depth between two passes that rise toward an inside corner
+WALL_GAP = 0.01      # mm the clearing end mills keep from the V-bit's wall at the floor
+SPECK = 0.005        # mm: pieces of floor thinner than twice this are rounding, not material
+ARC = 1 - math.cos(math.pi / (4 * QUAD))    # how far a round offset's chords fall short, per mm of radius
+ARC16 = 1 - math.cos(math.pi / 64)          # the same for the end mills' offsets (16 segments a quarter)
 
 
 # ---------------------------------------------------------------- moves
-
-class Cutting:
-    """Collects the moves of one tool. Rapids only above the stock: over to a start at safe height, down to
-    RETRACT above the top, then a plunge at the plunge feed."""
-
-    def __init__(self, safe_z: float, feed: float, plunge: float):
-        self.safe_z, self.feed, self.plunge = safe_z, feed, plunge
-        self.moves: list[Move] = []
-        self.pos: tuple[float, float, float] | None = None
-        self.descent = 0.0     # mm fed downwards at the plunge feed through space that is already cut
-
-    def lift(self) -> None:
-        if self.pos is not None and self.pos[2] < self.safe_z:
-            self.moves.append(Move(self.pos[0], self.pos[1], self.safe_z))
-            self.pos = (self.pos[0], self.pos[1], self.safe_z)
-
-    def enter(self, x: float, y: float, z: float, cut_to: float = 0.0) -> None:
-        """Go to (x, y, z) from above. `cut_to` = the height the stock is already cut down to here."""
-        self.lift()
-        self.moves += [Move(x, y, self.safe_z), Move(x, y, RETRACT), Move(x, y, z, self.plunge)]
-        self.descent += max(0.0, -max(cut_to, z))
-        self.pos = (x, y, z)
-
-    def to(self, x: float, y: float, z: float) -> None:
-        """Feed in a straight line. Going down, the feed is lowered until the bit sinks no faster than the
-        plunge feed."""
-        assert self.pos is not None
-        dx, dy, dz = x - self.pos[0], y - self.pos[1], z - self.pos[2]
-        length = math.sqrt(dx * dx + dy * dy + dz * dz)
-        if length < 1e-9:
-            return
-        feed = self.feed
-        if dz < 0 and -dz * feed > self.plunge * length:
-            feed = max(1.0, math.floor(self.plunge * length / -dz)) if dx * dx + dy * dy > 1e-18 else self.plunge
-        self.moves.append(Move(x, y, z, feed))
-        self.pos = (x, y, z)
-
-    def along(self, pts) -> None:
-        for p in pts:
-            self.to(float(p[0]), float(p[1]), float(p[2]))
-
-    def at(self, x: float, y: float, tol: float = 1e-9) -> bool:
-        return self.pos is not None and abs(self.pos[0] - x) <= tol and abs(self.pos[1] - y) <= tol
-
 
 def simplify(moves: list[Move], tan: float, tol: float = SIMPLIFY) -> list[Move]:
     """Leave out points of straight or nearly straight runs of feed moves. A point may go when the path
@@ -338,10 +306,86 @@ def carve_lines(region: BaseGeometry, profile: VProfile, max_depth: float, refer
     return lines
 
 
+def _opened(g: BaseGeometry, r: float = SPECK) -> BaseGeometry:
+    """The geometry without pieces and slivers thinner than 2 r."""
+    return unary_union(_polygons(g.buffer(-r, quad_segs=16).buffer(r, quad_segs=16)))
+
+
+def floor_swept(moves: list[Move], depth: float, radius: float) -> BaseGeometry:
+    """Where a flat cutter of `radius` has reached the floor at `depth` (mm below the top, positive)."""
+    segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    pts: list[tuple[float, float]] = []
+    for a, b in zip(moves[:-1], moves[1:]):
+        if b.feed is not None and max(a.z, b.z) <= -depth + 1e-4:
+            if math.hypot(b.x - a.x, b.y - a.y) > 1e-9:
+                segs.append(((a.x, a.y), (b.x, b.y)))
+            else:
+                pts.append((b.x, b.y))
+    parts = [MultiLineString(segs).buffer(radius, quad_segs=16)] if segs else []
+    parts += [MultiPoint(pts).buffer(radius, quad_segs=16)] if pts else []
+    return unary_union(parts) if parts else Polygon()
+
+
+def reached(moves: list[Move], z: float, r0: float, tan: float = 0.0) -> BaseGeometry:
+    """Where the feed moves of a cutter cut down to height `z` or lower. The cutter is r0 wide at its tip and
+    widens by `tan` per mm above it (0 for a flat end mill). A move that crosses z counts in short pieces, each
+    with the radius at its upper end."""
+    groups: dict[float, list] = {}
+    for a, b in zip(moves[:-1], moves[1:]):
+        if b.feed is None or min(a.z, b.z) > z + 1e-9:
+            continue
+        p, q = np.array([a.x, a.y, a.z]), np.array([b.x, b.y, b.z])
+        if max(p[2], q[2]) > z + 1e-9:      # crosses z: only the part below it
+            u = (z - p[2]) / (q[2] - p[2])
+            p, q = (p + u * (q - p), q) if p[2] > z else (p, p + u * (q - p))
+        n = max(1, math.ceil(abs(q[2] - p[2]) / LADDER))
+        for k in range(n):
+            a3, b3 = p + (q - p) * k / n, p + (q - p) * (k + 1) / n
+            r = math.floor((r0 + (z - max(a3[2], b3[2])) * tan) * 1e5) / 1e5
+            groups.setdefault(r, []).append((tuple(a3[:2]), tuple(b3[:2])))
+    parts = []
+    for r, segs in groups.items():
+        lines = [sg for sg in segs if math.dist(*sg) > 1e-9]
+        dots = [sg[0] for sg in segs if math.dist(*sg) <= 1e-9]
+        if lines:
+            parts.append(MultiLineString(lines).buffer(r, quad_segs=QUAD))
+        if dots:
+            parts.append(MultiPoint(dots).buffer(r, quad_segs=QUAD))
+    return unary_union(parts) if parts else Polygon()
+
+
+@dataclass
+class CarvePlan:
+    """A V-carving with its floor clearing: one toolpath per cutter in cutting order (end mills largest first,
+    the V-bit last), notes for the setup sheet, the floor left more than UNCUT mm high, and the floor the V-bit's
+    flat tip cannot reach at all (left out of `uncut`)."""
+    toolpaths: list[Toolpath]
+    notes: list[str]
+    uncut: BaseGeometry
+    unreachable: BaseGeometry
+
+
 @dataclass
 class VCarve:
     """Carve `region` with a V-bit: sloping walls that meet the region's outline at `reference_z`, down to
-    `max_depth` at most. The floor of wide parts is not cleared here (see the cap contour above)."""
+    `max_depth` at most.
+
+    Where the region is wider than the bit reaches at `max_depth`, the floor is cleared at that depth
+    (`clear_floor`, on by default). `clearing` lists flat end mills by id, largest first. Each works only where
+    the larger ones before it left floor it fits into (every position of it that touches such floor, so it overlaps
+    their floor by up to its diameter), and keeps WALL_GAP off the V-bit's walls.
+    The V-bit comes last and cleans what no end mill reached (the whole floor without end mills) in rows close
+    enough that no ridge between two rows stands higher than `ridge` mm, worked out from the bit's real shape
+    (with a flat tip, rows that overlap within the flat leave no ridge at all). Inside corners its flat tip reaches
+    by rising toward the corner get passes that do just that, LADDER mm apart in depth. Every cutter cuts no more
+    than its stepdown at once: the end mills in levels, the V-bit's floor rows first in coarse rows cut level by
+    level, then the fine rows: straight to depth where coarse rows, the cap contour or an end mill left no more
+    than a stepdown, in levels near the strips they missed.
+
+    Each cutter is one toolpath and so one file (`plan`); a job that holds a VCarve builds them in that order.
+    The setup sheet notes how much floor is left more than UNCUT mm high and where; inside corners the flat tip
+    cannot reach are named apart, not counted. Without `clearing`, `generate` gives the V-bit's toolpath alone.
+    """
     region: BaseGeometry
     tool: str
     max_depth: float                # mm below the stock top (positive): the deepest position of the tip
@@ -351,8 +395,17 @@ class VCarve:
     plunge: float | None = None
     rpm: int | None = None
     label: str = "V carving"
+    clearing: tuple[str, ...] = ()  # flat end mills that clear the floor, largest first
+    ridge: float = RIDGE            # mm: highest ridge the V-bit's floor rows may leave
+    clear_floor: bool = True        # False: the V-bit only cuts the walls and the cap contour, as before
 
     def generate(self, job: Job) -> Toolpath:
+        if self.clearing:
+            raise ValueError(f"{self.label}: a V-carving with clearing end mills makes one toolpath per cutter; "
+                             "use plan()")
+        return self.plan(job).toolpaths[-1]
+
+    def plan(self, job: Job) -> CarvePlan:
         tool = job.tool(self.tool)
         profile = VProfile.from_tool(tool)
         preset = tool.preset(job.stock.preset)
@@ -360,7 +413,132 @@ class VCarve:
             raise ValueError(f"{tool.id} cuts {profile.usable_depth:.2f} mm deep at most, not {self.max_depth:g} mm")
         if self.reference_z > 0 or -self.reference_z > self.max_depth:
             raise ValueError("reference_z must lie between the stock top and max_depth")
+        if self.ridge <= 0:
+            raise ValueError(f"{self.label}: ridge must be above 0 mm")
+        mills = [job.tool(i) for i in self.clearing]
+        for m in mills:
+            if m.type != "flat":
+                raise ValueError(f"{self.label}: {m.id} is not a flat end mill and cannot clear the floor")
+        if any(a.diameter <= b.diameter for a, b in zip(mills, mills[1:])):
+            raise ValueError(f"{self.label}: list the clearing end mills largest first, each smaller than the one "
+                             f"before ({', '.join(self.clearing)})")
+        if mills and not self.clear_floor:
+            raise ValueError(f"{self.label}: clearing end mills need clear_floor")
+        t, r0, depth, ref = profile.tan, profile.r0, self.max_depth, self.reference_z
+        stepdown = self.stepdown or preset.stepdown
+        cap = cap_region(self.region, profile, depth, ref)
+        floor = self.region.buffer(-(depth + ref) * t, quad_segs=QUAD)       # the floor the walls leave
+        clear = self.clear_floor and not floor.is_empty
+        notes: list[str] = []
+        toolpaths: list[Toolpath] = []
+        swept: BaseGeometry = Polygon()          # floor the end mills have cleared
+        for m in mills if clear else []:
+            tp = self._mill(job, m, swept)
+            if tp is None:
+                notes.append(f"{self.label}: {m.id} has no floor left it fits into, so it has no file.")
+                continue
+            toolpaths.append(tp)
+            swept = swept.union(floor_swept(tp.moves, depth, m.radius))
+
         c = Cutting(job.machine.as_mill().safe_z, self.feed or preset.feed, self.plunge or preset.plunge)
-        lines = carve_lines(self.region, profile, self.max_depth, self.reference_z)
-        cut_in_levels(c, lines, self.stepdown or preset.stepdown, profile.tan)
-        return Toolpath(tool.id, self.rpm or preset.rpm, simplify(c.moves, profile.tan), self.label)
+        cut_in_levels(c, carve_lines(self.region, profile, depth, ref), stepdown, t)
+        if clear:
+            self._floor_rows(c, profile, cap, swept, stepdown)
+            if r0 > 0:
+                self._corners(c, profile, cap, floor)
+        toolpaths.append(Toolpath(tool.id, self.rpm or preset.rpm, simplify(c.moves, t), self.label))
+        if not clear:
+            return CarvePlan(toolpaths, notes, Polygon(), Polygon())
+
+        # what the floor still holds after all cutters, measured on their moves
+        z = -depth + UNCUT
+        done = [reached(tp.moves, z, job.tool(tp.tool_id).radius) for tp in toolpaths[:-1]]
+        done.append(reached(toolpaths[-1].moves, z, r0, t))
+        lowest = self.region.buffer(-((depth - UNCUT + ref) * t + r0), quad_segs=QUAD).buffer(r0, quad_segs=QUAD)
+        unreachable = _opened(floor.difference(lowest)) if r0 > 0 else Polygon()
+        uncut = _opened(floor.difference(unary_union(done)).difference(unreachable))
+        notes.append(self._uncut_note(uncut, unreachable, profile))
+        return CarvePlan(toolpaths, notes, uncut, unreachable)
+
+    def _mill(self, job: Job, mill, swept: BaseGeometry) -> Toolpath | None:
+        """Rest clearing with one end mill: the floor it fits into that is still uncut, at the V-carving's depth."""
+        profile = VProfile.from_tool(job.tool(self.tool))
+        r = mill.radius
+        inset = (self.max_depth + self.reference_z) * profile.tan
+        room = self.region.buffer(-(inset + WALL_GAP + 2 * r * ARC16 + inset * ARC), quad_segs=QUAD)
+        left = _opened(room.difference(swept))
+        centres = room.buffer(-r, quad_segs=16).intersection(left.buffer(r, quad_segs=16))
+        if centres.area < 1e-6:
+            return None
+        shape = unary_union([p for p in _polygons(centres.buffer(r, quad_segs=16).intersection(room))
+                             if not p.buffer(-r, quad_segs=16).is_empty])
+        if shape.is_empty:
+            return None
+        return Pocket(shape, mill.id, self.max_depth, open_edges=False,
+                      label=f"{self.label}: floor clearing").generate(job)
+
+    def _floor_rows(self, c: Cutting, profile: VProfile, cap: BaseGeometry, swept: BaseGeometry,
+                    stepdown: float) -> None:
+        """The V-bit's rows over the floor no end mill reached, its tip centre inside the cap."""
+        t, r0 = profile.tan, profile.r0
+        reach = r0 + self.ridge * t            # half the row spacing: the cap contour cleans this far in, too
+        left = _opened(cap.difference(swept).difference(cap.boundary.buffer(reach, quad_segs=QUAD)))
+        if left.is_empty:
+            return
+        rest = left.buffer(reach, quad_segs=QUAD).intersection(cap)
+        here = c.pos[:2] if c.pos else (0.0, 0.0)
+        within = r0 + t * stepdown             # a pass at depth leaves no more than a stepdown this far off it
+        # coarse rows only where the cap contour (cut level by level) and the end mills leave more than that
+        high = _opened(rest.difference(cap.boundary.buffer(within, quad_segs=QUAD)).difference(swept))
+        zone = high.buffer(within, quad_segs=QUAD).intersection(rest) if not high.is_empty else Polygon()
+        coarse = serpentine(hatch(zone, 2 * within), zone, here)
+        cut_rows(c, coarse, self.max_depth, stepdown, swept)
+        if stepdown <= self.ridge:
+            return
+        # The fine rows go straight to depth only where a coarse row, the cap contour or an end mill has left no
+        # more than a stepdown. Near the spots they missed (along the edges, between row ends) they go in levels.
+        lines = [cap.boundary, *(LineString(p[:, :2]) for p in coarse if len(p) > 1)]
+        done = unary_union(lines).buffer(within, quad_segs=QUAD).union(swept)
+        missed = _opened(rest.difference(done))
+        near = missed.buffer(within, quad_segs=QUAD).intersection(rest) if not missed.is_empty else Polygon()
+        stepped: list[np.ndarray] = []
+        straight: list[np.ndarray] = []
+        for row in hatch(rest, 2 * reach):
+            line = LineString(row)
+            stepped += polylines(line.intersection(near)) if not near.is_empty else []
+            straight += polylines(line.difference(near)) if not near.is_empty else [row]
+        here = c.pos[:2] if c.pos else here
+        cut_rows(c, serpentine(stepped, near, here), self.max_depth, stepdown, swept)
+        here = c.pos[:2] if c.pos else here
+        cut_rows(c, serpentine(straight, rest, here), self.max_depth, None, cap)
+
+    def _corners(self, c: Cutting, profile: VProfile, cap: BaseGeometry, floor: BaseGeometry) -> None:
+        """Inside corners of the floor the flat tip misses at full depth: contours of the cap at rising depths,
+        each touching the walls exactly, the deepest LADDER above the floor."""
+        t, r0, depth, ref = profile.tan, profile.r0, self.max_depth, self.reference_z
+        zone = _opened(floor.difference(cap.buffer(r0, quad_segs=QUAD)))
+        if zone.is_empty:
+            return
+        near = zone.buffer(r0, quad_segs=QUAD)
+        steps = math.ceil(r0 / t / LADDER - 1e-9)
+        depths = [d for d in (depth - k * LADDER for k in range(steps, 0, -1)) if d > -ref + 1e-9]
+        rooms = [self.region.buffer(-((d + ref) * t + r0), quad_segs=QUAD) for d in depths]
+        levels = [polylines(room.boundary.intersection(near)) for room in rooms]
+        allowed = [room.buffer(1e-6) for room in rooms]
+        chains = ladder(depths, levels, lambda k, move: allowed[k].covers(move))
+        cut_chains(c, chains, c.pos[:2] if c.pos else (0.0, 0.0))
+
+    def _uncut_note(self, uncut: BaseGeometry, unreachable: BaseGeometry, profile: VProfile) -> str:
+        pieces = sorted(_polygons(uncut), key=lambda p: -p.area)
+        if pieces:
+            spots = ", ".join(f"X{p.representative_point().x:.1f} Y{p.representative_point().y:.1f} "
+                              f"({p.area:.2f} mm²)" for p in pieces[:3])
+            more = f" and {len(pieces) - 3} more" if len(pieces) > 3 else ""
+            text = (f"{self.label}: {uncut.area:.2f} mm² of floor stays more than {UNCUT:g} mm above the "
+                    f"{self.max_depth:g} mm floor, in {len(pieces)} spot{'s' if len(pieces) > 1 else ''}: {spots}{more}.")
+        else:
+            text = f"{self.label}: the floor at {self.max_depth:g} mm is cleared to within {UNCUT:g} mm."
+        if not unreachable.is_empty:
+            text += (f" Not counted: {unreachable.area:.2f} mm² in inside corners the V-bit's {2 * profile.r0:g} mm "
+                     f"flat tip cannot reach.")
+        return text
