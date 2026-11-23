@@ -115,7 +115,8 @@ workflow/:   image -> shapes -> layers -> material -> process -> simulate -> fil
   flat tip and checks the finished files as a pair ([docs/inlay.md](docs/inlay.md)). V-bits in the tool library and
   the simulation, own medial-axis toolpaths (`gcodile/medial.py`, with `pyvoronoi`).
 - ✅ Inkscape whole-job action for the checked inlay pair, with all three owned V-bits ([instructions](docs/inkscape.md#v-inlay-pocket-and-mirrored-plug)).
-- ✅ Plain V-carving (signs, letters) as an operation of a job (`VCarve`): the floor of wide parts cleared by
+- ✅ Plain V-carving (signs, letters, line grooves) as an operation of a job: `VEngrave` in `gcodile/vcarve.py`,
+  example [projects/sign](projects/sign/job.py). Also `VCarve`: the floor of wide parts cleared by
   end mills, largest first, each only where it fits and the ones before could not reach, then by the V-bit in rows
   within a ridge limit and in the inside corners ([README](README.md#v-carving)).
 - Next: a test cut with the three owned bits, then measured values instead of VERIFY and ESTIMATE.

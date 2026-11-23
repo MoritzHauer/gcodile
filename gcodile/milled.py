@@ -87,8 +87,9 @@ def design_of(job: Job) -> list[tuple[str, BaseGeometry, float, float, str]]:
     Kinds: "outline" (outside profile), "hole" (inside profile), "pocket" (also a groove: a profile on the line,
     or a traced line), "carve" (a V-carving: its region is cut, to no single depth, so it is not measured).
     Other ops are skipped."""
+    from .inlay_model import VProfile
     from .ops import Pocket, Profile, Trace
-    from .vcarve import VCarve
+    from .vcarve import VCarve, VEngrave
     out: list[tuple[str, BaseGeometry, float, float, str]] = []
     for op in job.operations:
         op = op.as_drawn() if hasattr(op, "as_drawn") else op
@@ -102,6 +103,9 @@ def design_of(job: Job) -> list[tuple[str, BaseGeometry, float, float, str]]:
         elif isinstance(op, Trace):  # single-stroke lines: the cutter's width along them
             lines = MultiLineString([list(getattr(ln, "coords", ln)) for ln in op.lines])
             out.append(("pocket", lines.buffer(r), op.depth, r, op.label))
+        elif isinstance(op, VEngrave):
+            profile = VProfile.from_tool(job.tool(op.tool))
+            out.append(("carve", op.region(), op.depth_limit(profile, job.stock.thickness), r, op.label))
         elif isinstance(op, VCarve):
             out.append(("carve", op.region, op.max_depth, r, op.label))
     return out

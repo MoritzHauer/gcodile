@@ -664,8 +664,9 @@ sys.exit(w.main(sys.argv[1], int(sys.argv[2])))
         foreign.kill()
         foreign.wait()
         for pid in (first, second):
-            with contextlib.suppress(OSError):
-                os.kill(pid, signal.SIGKILL)
+            if pid:   # 0 would signal the whole process group, pytest included
+                with contextlib.suppress(OSError):
+                    os.kill(pid, signal.SIGKILL)
 
 
 def test_packaged_file_keeps_line_limit_and_stays_above_zero(tmp_path):

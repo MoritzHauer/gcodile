@@ -53,7 +53,8 @@ class Cutting:
             return
         feed = self.feed
         if dz < 0 and -dz * feed > self.plunge * length:
-            feed = max(1.0, math.floor(self.plunge * length / -dz)) if dx * dx + dy * dy > 1e-18 else self.plunge
+            # below 1 um sideways the G-code (3 decimals) shows a plain plunge: give it the plunge feed
+            feed = max(1.0, math.floor(self.plunge * length / -dz)) if dx * dx + dy * dy > 1e-6 else self.plunge
         self.moves.append(Move(x, y, z, feed))
         self.pos = (x, y, z)
 

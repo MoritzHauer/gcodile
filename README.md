@@ -177,6 +177,14 @@ sheet and pictures, and writes them only if the simulated plug fits the simulate
 `tests/fixtures/inlay-notch.json`. For a drawing too thin or too pointed for the bit's tip, `--outline` shows the
 outline the tip can make instead (Inkscape adds it as a path above the drawing). See [docs/inlay.md](docs/inlay.md).
 
+## Plain V-carving
+
+Signs and letters in a job: `VEngrave(shape, "v-60deg-1f")` (`gcodile/vcarve.py`) carves closed shapes, such as
+`shapes.text(...)`, with the V-bit alone, each place as deep as it is wide. Open lines, such as
+`shapes.stroke_text(...)`, become grooves `width=` mm wide. The depth follows the V-inlay's `depth_for_width`, flat
+tip included. A shape wider than the bit carves at its depth limit is refused and the widest place is named. Example:
+[projects/sign](projects/sign/job.py).
+
 ## Layout
 
 | Path | Contents |
@@ -251,6 +259,8 @@ Every build also answers the workshop questions before the mill runs:
 ## Projects
 
 - [heart](projects/heart/out/SETUP.md): 75 mm heart cut out of 8 mm plywood, 4 mm end mill
+- [sign](projects/sign/job.py): code project, a 98 x 42 mm door sign V-carved into 8 mm plywood with the 60° V-bit,
+  letters and a border groove. Settings: the text and its height.
 - [waves](projects/waves/project.json): workflow project from an image, 240 x 160 mm, laser and mill layers
 - [fish](projects/fish/job.py): code project, 220 x 150 mm, four sheets. A fish rides two pins in a wavy groove behind a
   framed window. It has six settings and three objects to redraw (`fish`, `track`, `window`).

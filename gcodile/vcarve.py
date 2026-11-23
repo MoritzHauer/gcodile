@@ -18,11 +18,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
+import shapely
 from shapely.geometry import LineString, MultiLineString, MultiPoint, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .inlay_model import VProfile
+from .inlay_model import DEPTH_RESERVE, MIN_BASE_FLOOR, VProfile
 from .medial import _polygons, clip, medial_paths
 from .ops import Pocket
 from .passes import Cutting, cut_chains, cut_rows, hatch, ladder, polylines, serpentine
@@ -542,3 +543,67 @@ class VCarve:
             text += (f" Not counted: {unreachable.area:.2f} mm² in inside corners the V-bit's {2 * profile.r0:g} mm "
                      f"flat tip cannot reach.")
         return text
+
+
+@dataclass
+class VEngrave:
+    """Plain V-carving (signs, letters): the V-bit alone carves `shape` completely, each place as deep as the
+    shape is wide there (`VProfile.depth_for_width`), with walls at the bit's angle that meet the outline at
+    the stock top. Nothing is left for a second tool.
+
+    `shape`: closed shapes (polygons, e.g. `shapes.text`) are carved as drawn; open lines (e.g.
+    `shapes.stroke_text`) become grooves `width` mm wide at the top, `depth_for_width(width)` deep.
+    `max_depth`: the deepest the tip may go; default what the bit cuts (less a reserve) and what the stock
+    allows (at least 1 mm left below). A shape wider than the bit carves at that depth is refused, with the
+    widest place named: use smaller or thinner letters, a wider bit, or `VCarve` plus a pocket for the floor."""
+    shape: BaseGeometry
+    tool: str
+    width: float | None = None          # mm: top width of the groove along open lines (required for lines)
+    max_depth: float | None = None      # mm below the stock top (positive)
+    stepdown: float | None = None
+    feed: float | None = None
+    plunge: float | None = None
+    rpm: int | None = None
+    label: str = "V engraving"
+
+    def region(self) -> BaseGeometry:
+        """The area carved at the stock top: the closed shapes, and the open lines widened to `width`."""
+        parts = list(getattr(self.shape, "geoms", [self.shape]))
+        polys = [g for g in parts if g.geom_type in ("Polygon", "MultiPolygon") and not g.is_empty]
+        lines = [g for g in parts if g.geom_type in ("LineString", "MultiLineString", "LinearRing") and not g.is_empty]
+        if len(polys) + len(lines) < len([g for g in parts if not g.is_empty]):
+            raise ValueError(f"{self.label}: only polygons and lines can be V-carved")
+        if lines:
+            if self.width is None or self.width <= 0:
+                raise ValueError(f"{self.label}: open lines need a groove width")
+            polys.append(unary_union(lines).buffer(self.width / 2, quad_segs=QUAD))
+        return unary_union(polys) if polys else shapely.Polygon()
+
+    def depth_limit(self, profile: VProfile, thickness: float) -> float:
+        """The deepest the tip may go: `max_depth`, or what the bit and the stock allow."""
+        limit = min(profile.usable_depth - DEPTH_RESERVE, thickness - MIN_BASE_FLOOR)
+        if self.max_depth is None:
+            return limit
+        if self.max_depth > limit + 1e-9:
+            raise ValueError(f"{self.label}: {profile.tool_id} on {thickness:g} mm stock may go "
+                             f"{limit:.2f} mm deep at most, not {self.max_depth:g} mm")
+        return self.max_depth
+
+    def generate(self, job: Job) -> Toolpath:
+        profile = VProfile.from_tool(job.tool(self.tool))
+        depth = self.depth_limit(profile, job.stock.thickness)
+        region = self.region()
+        if self.width is not None and self.width <= profile.tip + 1e-9:
+            raise ValueError(f"{self.label}: a {self.width:g} mm groove is not wider than the "
+                             f"{profile.tip:g} mm flat tip of {profile.tool_id}")
+        floor = cap_region(region, profile, depth)
+        if floor.area > 1e-6:
+            widest = max(_polygons(region), key=lambda p: shapely.maximum_inscribed_circle(p).length)
+            centre = shapely.maximum_inscribed_circle(widest)
+            x, y = centre.coords[0]
+            raise ValueError(
+                f"{self.label}: {2 * centre.length:.2f} mm wide near X{x:.1f} Y{y:.1f}; {profile.tool_id} "
+                f"carves {2 * profile.radius_at_depth(depth):.2f} mm wide at {depth:.2f} mm. Use smaller or "
+                f"thinner letters, a wider bit, or VCarve with a pocket for the floor")
+        return VCarve(region, self.tool, depth, 0.0, self.stepdown, self.feed, self.plunge, self.rpm,
+                      self.label, clear_floor=False).generate(job)
