@@ -19,15 +19,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import contourpy
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import shapely
-from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.colors import LightSource, to_rgb
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 from PIL import Image
 from shapely.geometry import MultiLineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
@@ -35,6 +28,7 @@ from shapely.ops import unary_union
 
 from .check import Finding
 from .config import load_materials
+from .mpl import agg
 
 if TYPE_CHECKING:
     from .job import Job
@@ -188,6 +182,9 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
     k = max(1, math.ceil(max(rgb.shape[:2]) / 1600))
     ky, kx = rgb.shape[0] // k * k, rgb.shape[1] // k * k
     small = rgb[:ky, :kx].reshape(ky // k, k, kx // k, k, 3).mean(axis=(1, 3))
+    agg()
+    import matplotlib.pyplot as plt
+
     plt.imsave(image, small[::-1], format="jpeg", pil_kwargs={"quality": 88})
     x0, y0 = extent[0] - res / 2, extent[2] - res / 2  # cell i is centred on x0 + i * res
     milled = Milled(extent, res, st.thickness, image, (x0, x0 + kx * res, y0, y0 + ky * res),
@@ -200,12 +197,16 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
 def shade(heights: np.ndarray, thickness: float, res: float, color: str) -> np.ndarray:
     """RGB render of a height map (rows as in the map: row 0 = front). Deeper is darker,
     through cuts show the spoilboard, and a light from the back-left shades the walls."""
+    from matplotlib.colors import LightSource
+
     rgb = _base(heights, thickness, color)
     light = LightSource(azdeg=315, altdeg=40).hillshade(heights[::-1], vert_exag=2, dx=res, dy=res)[::-1]
     return np.clip(rgb * (0.6 + 0.4 * light[..., None]), 0, 1)
 
 
 def _base(z: np.ndarray, thickness: float, color: str) -> np.ndarray:
+    from matplotlib.colors import to_rgb
+
     depth = np.clip(-z / thickness, 0, 1)[..., None]
     rgb = np.array(to_rgb(color)) * (1 - 0.4 * depth)
     rgb[z <= -thickness + 0.02] = to_rgb(SPOILBOARD)
@@ -214,6 +215,11 @@ def _base(z: np.ndarray, thickness: float, color: str) -> np.ndarray:
 
 def _figure(m: Milled, heights: np.ndarray, rgb: np.ndarray, title: str, view3d: bool) -> None:
     """`rgb`: the render, covering m.image_extent (row 0 = front)."""
+    agg()
+    import matplotlib.pyplot as plt
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
     x0, x1, y0, y1 = m.extent
     fig = plt.figure(figsize=(13 if view3d else 7, 6.5), constrained_layout=True, dpi=110)
     ax = fig.add_subplot(1, 2 if view3d else 1, 1)

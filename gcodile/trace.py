@@ -15,17 +15,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import contourpy
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import PathPatch
-from matplotlib.path import Path as MplPath
 from PIL import Image, ImageOps
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
+from .mpl import agg
 from .raster import gaussian_filter, polygons
 
 BOARD_RADIUS = 3.0  # mm, corners of the board shape
@@ -152,13 +147,15 @@ def _clean(polys: list[Polygon], min_area: float) -> list[Polygon]:
 
 
 def _band_colors(rgb: np.ndarray, dark: np.ndarray, thresholds: list[float]) -> list[str]:
+    from matplotlib.colors import to_hex
+
     edges = [-1.0, *thresholds, 2.0]
     out = []
     for a, b in zip(edges[:-1], edges[1:]):
         band = (dark >= a) & (dark < b)
         c = rgb[band].mean(axis=0) if band.any() else np.full(3, 1 - (a + b) / 2 if b < 2 else 0.1)
         r, g, b = (float(v) for v in np.clip(c, 0, 1))
-        out.append(matplotlib.colors.to_hex((r, g, b)))
+        out.append(to_hex((r, g, b)))
     return out
 
 
@@ -168,6 +165,11 @@ def level_union(trace: Trace, level: int):
 
 def render_trace(rgb: np.ndarray, trace: Trace, path: Path) -> None:
     """The image next to the traced shapes, coloured by level and labelled with their ids."""
+    agg()
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import PathPatch
+    from matplotlib.path import Path as MplPath
+
     fig, (a, b) = plt.subplots(1, 2, figsize=(13, 6.5 * min(1.6, trace.height / trace.width) + 0.6),
                                constrained_layout=True)
     a.imshow(rgb, extent=(0, trace.width, 0, trace.height))

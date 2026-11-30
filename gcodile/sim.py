@@ -7,18 +7,14 @@ from __future__ import annotations
 
 import math
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import LightSource
-from matplotlib.patches import Rectangle
 
 from .config import Stock, Tool
 from .gcode import Program
+from .mpl import agg
 
 PREVIEW_PX = 900  # cells along the longer side of a shaded preview: about what the figure shows
+CHUNK = 256       # steps measured together when the deepest cut per pass is tracked (`_carve`)
 
 
 def _kernel(tool: Tool, res: float, shrink: float = 0.0) -> np.ndarray:
@@ -93,39 +89,112 @@ def _blank(stock: Stock, res: float, margin: float):
 
 def _carve(h: np.ndarray, extent, prog: Program, tool: Tool, res: float, track: bool = False):
     """Cut the program into the height map `h` (in place). With `track`, return the deepest
-    cut per pass and its line."""
+    cut per pass and its line.
+
+    Every move is stamped with the tool's kernel every half cell along its length. The stamps are taken all at
+    once (a cell keeps the lowest of them, whatever their order). With `track`, a step's cut depends on the
+    steps before it: each chunk of steps gets an upper bound from the surface before the chunk, and only the
+    steps whose bound can beat the deepest cut so far are measured exactly, against that surface and the
+    stamps before them in the chunk."""
     x0, y0 = extent[0], extent[2]
     ny, nx = h.shape
     k = _kernel(tool, res)
     n = k.shape[0] // 2
+    ix, iy, z, lines = _steps(prog, res, x0, y0, n, nx, ny)
+    flat = h.reshape(-1)
+    offs, kv = _offsets(k, n, nx)
+    cell = iy * nx + ix
+    if not track:
+        _stamp(flat, cell, z, offs, kv)
+        return (0.0, 0)
     # engagement is measured without the outermost cell ring: grid rounding makes it noisy
     k_in = _kernel(tool, res, shrink=res)
-    worst = (0.0, 0)
-    for s in prog.segments:
-        if min(s.start[2], s.end[2]) >= 0:
-            continue
-        a, b = np.array(s.start), np.array(s.end)
-        steps = max(1, int(np.ceil(np.linalg.norm((b - a)[:2]) / (res / 2))))
-        for p in a + (b - a) * np.linspace(0, 1, steps + 1)[:, None]:
-            ix, iy = round((p[0] - x0) / res), round((p[1] - y0) / res)
-            ya, yb, xa, xb = iy - n, iy + n + 1, ix - n, ix + n + 1
-            if ya < 0 or xa < 0 or yb > ny or xb > nx:
-                continue  # outside the simulated area, the checker reports this
-            win = h[ya:yb, xa:xb]
-            if track:
-                doc = float(np.max(win - (p[2] + k_in)))
-                if doc > worst[0]:
-                    worst = (doc, s.line)
-            np.minimum(win, p[2] + k, out=win)
-    return worst
+    in_offs, in_kv = _offsets(k_in, n, nx)
+    worst, worst_line = 0.0, 0
+    kp = np.pad(k, 2 * n, constant_values=np.inf)
+    w = np.arange(2 * n + 1)
+    for c0 in range(0, len(z), CHUNK):
+        cc, zz, xx, yy = cell[c0:c0 + CHUNK], z[c0:c0 + CHUNK], ix[c0:c0 + CHUNK], iy[c0:c0 + CHUNK]
+        bound = np.full(len(zz), -np.inf)
+        for o, v in zip(in_offs, in_kv):
+            np.maximum(bound, flat[cc + o] - (zz + v), out=bound)
+        cand = np.flatnonzero(bound > worst)
+        best, best_i = worst, -1
+        for i in cand[np.lexsort((cand, -bound[cand]))]:         # highest bound first, then file order
+            if bound[i] < best or (bound[i] == best and best_i >= 0 and i > best_i):
+                break                                           # no step left can beat it
+            win = h[yy[i] - n:yy[i] + n + 1, xx[i] - n:xx[i] + n + 1]
+            near = np.flatnonzero((np.abs(xx[:i] - xx[i]) <= 2 * n) & (np.abs(yy[:i] - yy[i]) <= 2 * n))
+            if len(near):                                       # the steps before it in this chunk
+                oy, ox = yy[near] - yy[i], xx[near] - xx[i]
+                st = zz[near][:, None, None] + kp[w[None, :, None] - oy[:, None, None] + 2 * n,
+                                                  w[None, None, :] - ox[:, None, None] + 2 * n]
+                win = np.minimum(win, st.min(axis=0))
+            doc = float(np.max(win - (zz[i] + k_in)))
+            if doc > best or (best_i >= 0 and doc == best and i < best_i):   # the first deepest, as in file order
+                best, best_i = doc, int(i)
+        if best_i >= 0:
+            worst, worst_line = best, int(lines[c0 + best_i])
+        _stamp(flat, cc, zz, offs, kv)
+    return (worst, worst_line)
+
+
+def _steps(prog: Program, res: float, x0: float, y0: float, n: int, nx: int, ny: int):
+    """The stamp positions of every move below the stock top, in file order: (cell x, cell y, z, line).
+    Positions whose kernel would leave the grid are left out (outside the simulated area, the checker
+    reports it)."""
+    segs = [s for s in prog.segments if min(s.start[2], s.end[2]) < 0]
+    if not segs:
+        e = np.zeros(0, dtype=np.int64)
+        return e, e, np.zeros(0), e
+    a = np.array([s.start for s in segs], dtype=float)
+    d = np.array([s.end for s in segs], dtype=float) - a
+    q = np.sqrt(d[:, 0] * d[:, 0] + d[:, 1] * d[:, 1]) / (res / 2)
+    for i in np.flatnonzero(np.abs(q - np.rint(q)) < 1e-6):    # near a whole step count: the length exactly
+        q[i] = np.linalg.norm(d[i, :2]) / (res / 2)
+    steps = np.maximum(1, np.ceil(q).astype(np.int64))
+    cnt = steps + 1
+    seg = np.repeat(np.arange(len(segs)), cnt)
+    k = np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+    div = steps[seg]
+    t = k * (1.0 / div)                                         # np.linspace(0, 1, steps + 1), bit for bit
+    t[k == div] = 1.0
+    p = a[seg] + d[seg] * t[:, None]
+    ix = np.rint((p[:, 0] - x0) / res).astype(np.int64)
+    iy = np.rint((p[:, 1] - y0) / res).astype(np.int64)
+    ok = (iy - n >= 0) & (ix - n >= 0) & (iy + n + 1 <= ny) & (ix + n + 1 <= nx)
+    lines = np.array([s.line for s in segs], dtype=np.int64)[seg]
+    return ix[ok], iy[ok], p[ok, 2], lines[ok]
+
+
+def _offsets(k: np.ndarray, n: int, nx: int) -> tuple[np.ndarray, np.ndarray]:
+    """The kernel's cells as offsets into the flattened grid, and their heights."""
+    dy, dx = np.nonzero(np.isfinite(k))
+    return (dy - n) * nx + (dx - n), k[dy, dx]
+
+
+def _stamp(flat: np.ndarray, cell: np.ndarray, z: np.ndarray, offs: np.ndarray, kv: np.ndarray) -> None:
+    """Lower `flat` by the kernel at every step; of the steps on one cell only the lowest can cut."""
+    order = np.lexsort((z, cell))
+    cell, z = cell[order], z[order]
+    first = np.concatenate([[True], cell[1:] != cell[:-1]])
+    cell, z = cell[first], z[first]
+    for o, v in zip(offs, kv):
+        idx = cell + o
+        flat[idx] = np.minimum(flat[idx], z + v)
 
 
 def render(prog: Program, stock: Stock, heights: np.ndarray, extent, path, title: str = "",
            result: str = "Simulation: result") -> None:
+    agg()
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
+    from matplotlib.colors import LightSource
+    from matplotlib.patches import Rectangle
+
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 6), constrained_layout=True)
 
     # Left: toolpath top view
-    from matplotlib.collections import LineCollection
     rapids = [[s.start[:2], s.end[:2]] for s in prog.segments if s.rapid]
     if rapids:  # one collection, not a line per move
         ax1.add_collection(LineCollection(rapids, colors="0.6", lw=0.6, linestyles="--"))

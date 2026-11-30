@@ -37,13 +37,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any, TypeVar
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import PathPatch
-from matplotlib.path import Path as MplPath
 from shapely import affinity
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.geometry.base import BaseGeometry
@@ -53,6 +47,7 @@ from shapely.ops import substring, unary_union
 from .check import Finding
 from .config import Machine, Stock, load_machine, load_tools
 from .job import Built, Job, Output, toolpaths_of
+from .mpl import agg
 from .ops import Pocket, Profile, Tabs, prepare_pockets
 from .shapes import SMALL_PARTS, min_width
 from .toolpath import Toolpath
@@ -770,6 +765,9 @@ BURN = "#3b2618"   # laser engraving on wood
 
 def render_stack(title: str, planes, positions, path: Path) -> None:
     """Front views at the motion positions, and an exploded view of the stack."""
+    agg()
+    import matplotlib.pyplot as plt
+
     n = max(1, len(positions))
     fig = plt.figure(figsize=(6 * n, 11), constrained_layout=True)
     gs = fig.add_gridspec(2, n, height_ratios=[1, 1.1])
@@ -857,6 +855,9 @@ def _draw_exploded(ax, planes, yaw: float = 35.0, pitch: float = 18.0) -> None:
 def render_pieces(title: str, pieces: list[Piece], path: Path, columns: int = 9) -> None:
     """The loose pieces from the front, in rows: each one's front part with its paint and pockets, the
     pockets of the parts behind it dashed (e.g. a magnet inside), and its narrowest width."""
+    agg()
+    import matplotlib.pyplot as plt
+
     size = max(max(b[2] - b[0], b[3] - b[1]) for b in (pc.outline.bounds for pc in pieces)) + 12
     rows = math.ceil(len(pieces) / columns)
     fig, ax = plt.subplots(figsize=(1.7 * min(columns, len(pieces)), 1.9 * rows + 0.6), constrained_layout=True)
@@ -888,6 +889,9 @@ def render_pieces(title: str, pieces: list[Piece], path: Path, columns: int = 9)
 
 
 def _fill(ax, geom, color, transform=None, alpha=1.0, ec="#00000055", lw=0.5) -> None:
+    from matplotlib.patches import PathPatch
+    from matplotlib.path import Path as MplPath
+
     for poly in _polys(geom):
         poly = orient(poly, sign=1.0)
         verts, codes = [], []
@@ -902,8 +906,10 @@ def _fill(ax, geom, color, transform=None, alpha=1.0, ec="#00000055", lw=0.5) ->
 
 
 def _shade(color: str, f: float) -> str:
-    r, g, b = matplotlib.colors.to_rgb(color)
-    return matplotlib.colors.to_hex((r * f, g * f, b * f))
+    from matplotlib.colors import to_hex, to_rgb
+
+    r, g, b = to_rgb(color)
+    return to_hex((r * f, g * f, b * f))
 
 
 def write_layer_svg(layer: Layer, stock: Stock, offset, path: Path) -> None:

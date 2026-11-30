@@ -243,3 +243,75 @@ def test_strict_turns_feed_and_plunge_above_the_cutter_values_into_errors():
     assert any("plunging at 60" in t for t in texts(findings(fast), "WARNING"))
     strict = texts(findings(fast, strict=True), "ERROR")
     assert any("feed 200" in t for t in strict) and any("plunging at 60" in t for t in strict)
+
+
+def carve_loop(h, extent, prog, tool, res, track=False):
+    """The height map as it was cut one stamp after the other, in file order: the reference `sim._carve`
+    must match."""
+    x0, y0 = extent[0], extent[2]
+    ny, nx = h.shape
+    k = sim._kernel(tool, res)
+    n = k.shape[0] // 2
+    k_in = sim._kernel(tool, res, shrink=res)
+    worst = (0.0, 0)
+    for s in prog.segments:
+        if min(s.start[2], s.end[2]) >= 0:
+            continue
+        a, b = np.array(s.start), np.array(s.end)
+        steps = max(1, int(np.ceil(np.linalg.norm((b - a)[:2]) / (res / 2))))
+        for p in a + (b - a) * np.linspace(0, 1, steps + 1)[:, None]:
+            ix, iy = round((p[0] - x0) / res), round((p[1] - y0) / res)
+            ya, yb, xa, xb = iy - n, iy + n + 1, ix - n, ix + n + 1
+            if ya < 0 or xa < 0 or yb > ny or xb > nx:
+                continue
+            win = h[ya:yb, xa:xb]
+            if track:
+                doc = float(np.max(win - (p[2] + k_in)))
+                if doc > worst[0]:
+                    worst = (doc, s.line)
+            np.minimum(win, p[2] + k, out=win)
+    return worst
+
+
+def equivalence_cases():
+    """(name, stock, [(program, tool)]): the heart, a V-carve with its floor cleared, and both boards of an inlay."""
+    from shapely.geometry import Polygon
+    from test_inlay_paths import ELL, pair
+    from test_pipeline import heart_job
+
+    from gcodile import Job, inlay, inlay_package
+    from gcodile.post import to_gcode
+    from gcodile.vcarve import VCarve
+
+    job = heart_job()
+    heart = [(gcode.parse(to_gcode(job, [tp])), job.tool(tp.tool_id)) for tp in [op.generate(job) for op in job.operations]]
+    vjob = Job("carve", MACHINE, STOCK, tools=TOOLS)
+    notch = Polygon([(12, 12), (40, 12), (40, 20), (44, 20), (44, 21), (40, 21), (40, 40), (12, 40)],
+                    [[(20, 20), (28, 20), (28, 28), (20, 28)]])
+    tps = VCarve(notch, "v-60deg-1f", 1.5, clearing=("flat-4mm-2f",)).plan(vjob).toolpaths
+    vcarve = [(gcode.parse(to_gcode(vjob, [tp], precision=5)), TOOLS[tp.tool_id]) for tp in tps]
+    plan = inlay.plan_pair(pair([ELL]))
+    boards = Stock(plan.spec.stock_x, plan.spec.stock_y, 10)
+    files = [(inlay_package._raised(gcode.parse(f.text, strict=True), f.raised), f.tool) for f in plan.files]
+    return [("heart", job.stock, heart), ("vcarve", STOCK, vcarve),
+            ("pocket", boards, [f for f, pf in zip(files, plan.files) if pf.role == "pocket"]),
+            ("plug", boards, [f for f, pf in zip(files, plan.files) if pf.role == "plug"])]
+
+
+@pytest.mark.parametrize("res", [0.2, 0.5])
+def test_carving_matches_the_stamp_by_stamp_loop(res):
+    for name, stock, files in equivalence_cases():
+        margin = max(t.diameter for _, t in files) + 2
+        fast, _ = sim._blank(stock, res, margin)
+        ref, extent = sim._blank(stock, res, margin)
+        for prog, tool in files:   # one after the other on the same board, as simulate_files does
+            before = fast.copy()
+            assert sim._carve(fast, extent, prog, tool, res) == (0.0, 0)
+            carve_loop(ref, extent, prog, tool, res)
+            assert np.abs(fast - ref).max() <= 1e-6, name
+            # the deepest cut per pass, from the surface the file starts on
+            tracked, expected = before.copy(), before.copy()
+            worst = sim._carve(tracked, extent, prog, tool, res, track=True)
+            want = carve_loop(expected, extent, prog, tool, res, track=True)
+            assert worst[1] == want[1] and worst[0] == pytest.approx(want[0], abs=1e-6), name
+            assert np.abs(tracked - expected).max() <= 1e-6, name

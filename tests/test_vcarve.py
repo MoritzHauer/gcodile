@@ -6,12 +6,22 @@ import pytest
 import shapely
 from shapely.geometry import MultiPolygon, Point, Polygon, box
 
-from gcodile import Job, Stock, gcode, sweep
+from gcodile import Job, Stock, gcode, sweep, vcarve
 from gcodile.check import check
 from gcodile.config import load_machine, load_tools
 from gcodile.inlay_model import VProfile
 from gcodile.post import to_gcode
-from gcodile.vcarve import QUAD, Cutting, VCarve, cap_region, carve_lines, closed_walk, simplify
+from gcodile.vcarve import (
+    OUTLINE,
+    QUAD,
+    Cutting,
+    VCarve,
+    cap_region,
+    carve_lines,
+    closed_walk,
+    simplify,
+    simplify_outline,
+)
 
 MACHINE = load_machine("shapeoko-3-xxl")
 TOOLS = load_tools("mill")
@@ -39,14 +49,15 @@ def sections_match(region, profile: VProfile, depth: float, ref: float, z: np.nd
                    heights: list[float]) -> None:
     """At every height the material removed is the region, narrowed by the wall slope and with its corners
     rounded by the flat tip, computed from the drawing alone. Not judged: the floor inside the cap contour
-    (its clearing is proven in test_vcarve_clearing.py), and points within EPS of a section's edge."""
+    (its clearing is proven in test_vcarve_clearing.py), and points within EPS of a section's edge. The outline
+    may move inward by up to OUTLINE before carving (`simplify_outline`), never outward."""
     points = shapely.points(pts)
     floor = cap_region(region, profile, depth, ref)
     walls = ~shapely.covers(floor, points)
     for h in heights:                      # h mm below the reference height
         grown = region.buffer(-h * profile.tan, quad_segs=QUAD)
         section = grown.buffer(-profile.r0, quad_segs=QUAD).buffer(profile.r0, quad_segs=QUAD) if h >= 0 else grown
-        inside = shapely.covers(section.buffer(-EPS), points) & walls
+        inside = shapely.covers(section.buffer(-EPS - OUTLINE), points) & walls
         outside = ~shapely.covers(section.buffer(EPS), points)
         level = ref - h
         assert inside.sum() > 20 and outside.sum() > 20
@@ -206,3 +217,86 @@ def test_descents_through_cut_space_are_counted():
     assert c.descent == pytest.approx(0.5)
     c.enter(3.0, 1.0, -0.3, cut_to=-2.0)   # only as far as the tool goes
     assert c.descent == pytest.approx(0.8)
+
+
+def noisy(poly, noise: float = 0.002, step: float = 0.01, seed: int = 1):
+    """`poly` with its outline sampled every `step` mm and every point moved by up to `noise` (a scan)."""
+    rng = np.random.default_rng(seed)
+    rings = []
+    for ring in [poly.exterior, *poly.interiors]:
+        c = np.asarray(shapely.segmentize(ring, step).coords)[:-1]
+        c = c + rng.uniform(-noise, noise, c.shape)
+        rings.append(c)
+    return Polygon(rings[0], rings[1:])
+
+
+def parts(g):
+    return list(getattr(g, "geoms", [g]))
+
+
+def test_a_noisy_outline_gets_fewer_points_and_only_moves_inward():
+    circle = noisy(Point(0, 0).buffer(10, quad_segs=750), step=1)
+    s = simplify_outline(circle)
+    assert len(s.exterior.coords) < len(circle.exterior.coords) / 10
+    assert circle.buffer(1e-9).covers(s)
+    own = shapely.points(shapely.get_coordinates(circle.boundary))
+    assert float(np.max(shapely.distance(own, s.boundary))) <= OUTLINE + 1e-9
+    clean = box(0, 0, 10, 8).difference(box(2, 2, 4, 4))
+    assert simplify_outline(clean).equals_exact(clean, 0)       # nothing to simplify: kept exactly
+
+
+def test_near_touching_parts_walls_and_islands_keep_their_shape():
+    """Two squares 0.02 mm apart, a 0.05 mm wide ring and a 0.05 mm wall between it and an island inside it,
+    all with noisy outlines: the gaps and the wall stay at least as wide, the ring stays a ring."""
+    squares = [noisy(box(0, 0, 8, 8)), noisy(box(8.02, 0, 16.02, 8), seed=2)]
+    ring = noisy(box(20, 0, 30, 8).difference(box(20.05, 0.05, 29.95, 7.95)), seed=3)
+    island = noisy(box(20.1, 0.1, 29.9, 7.9), seed=4)
+    region = MultiPolygon([*squares, ring, island])
+    assert region.is_valid
+    s = simplify_outline(region)
+    got = parts(s)
+    assert len(got) == 4 and s.is_valid
+    for before, after in zip(parts(region), got):
+        assert before.buffer(1e-9).covers(after)
+        assert len(after.interiors) == len(before.interiors)
+        own = shapely.points(shapely.get_coordinates(before.boundary))
+        assert float(np.max(shapely.distance(own, after.boundary))) <= OUTLINE + 1e-9
+    assert got[0].distance(got[1]) >= squares[0].distance(squares[1]) - 1e-9
+    assert got[2].distance(got[3]) >= ring.distance(island) - 1e-9 > 0.04
+    assert len(got[2].interiors) == 1 and got[2].area > 0       # the ring is still a ring
+
+
+def test_a_part_simplifying_would_break_is_kept_as_it_was():
+    """A 0.008 mm wide ring would break once simplified and shrunk: it stays exactly as drawn. A 0.015 mm ring
+    with little noise is shrunk only by what its simplified outline reaches out, and stays a ring."""
+    thin = noisy(box(0, 0, 10, 8).difference(box(0.008, 0.008, 9.992, 7.992)), noise=0.002)
+    assert thin.is_valid
+    assert simplify_outline(thin).equals_exact(thin, 0)
+    ring = noisy(box(0, 0, 10, 8).difference(box(0.015, 0.015, 9.985, 7.985)), noise=0.001)
+    simple = simplify_outline(ring)
+    assert isinstance(simple, Polygon) and len(simple.interiors) == 1
+    assert len(simple.exterior.coords) < len(ring.exterior.coords) / 10
+    assert ring.buffer(1e-9).covers(simple) and simple.hausdorff_distance(ring) <= OUTLINE
+
+
+def test_a_noisy_outline_carves_fewer_lines(monkeypatch):
+    profile = VProfile.from_tool(TOOLS["v-60deg-1f"])
+    circle = noisy(Point(0, 0).buffer(6, quad_segs=450), step=1)
+    simple = sum(len(ln) for ln in carve_lines(circle, profile, 2.5))
+    monkeypatch.setattr(vcarve, "simplify_outline", lambda region, tol=None: region)
+    full = sum(len(ln) for ln in carve_lines(circle, profile, 2.5))
+    assert simple < full / 3
+
+
+def test_a_noisy_outline_is_carved_to_its_sections():
+    """A scanned circle: the walls stay within OUTLINE inside the drawn sections and never cut outside them,
+    and the floor at full depth meets the drawn cap contour."""
+    circle = noisy(Point(40, 31).buffer(8, quad_segs=600), step=1)
+    profile = VProfile.from_tool(TOOLS["v-60deg-1f"])
+    _, _, cuts = carve(circle, "v-60deg-1f", 1.5)
+    pts = scatter(circle.buffer(1.0), 8000, seed=5)
+    z = sweep.heights_at(cuts, pts)
+    sections_match(circle, profile, 1.5, 0.0, z, pts, [0.0, 0.3, 0.8, 1.49])
+    floor = cap_region(circle, profile, 1.5)
+    edge = shapely.get_coordinates(shapely.segmentize(floor.exterior, 0.5))
+    assert np.allclose(sweep.heights_at(cuts, edge), -1.5, atol=1e-5)

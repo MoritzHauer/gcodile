@@ -1,12 +1,14 @@
 """Floor and corner clearing of a V-carving (VCarve.plan), proven through the exact sweep of the parsed G-code
 of every cutter, run one after the other on the same stock."""
 import functools
+import math
 from dataclasses import replace
 
 import numpy as np
 import pytest
 import shapely
-from shapely.geometry import MultiPoint, Point, Polygon, box
+from shapely.geometry import LineString, MultiPoint, Point, Polygon, box
+from shapely.ops import unary_union
 
 from gcodile import Job, Stock, gcode, sweep
 from gcodile.check import ENGAGE_TOL, check
@@ -14,7 +16,7 @@ from gcodile.config import load_machine, load_tools
 from gcodile.inlay_model import VProfile
 from gcodile.job import build_job
 from gcodile.post import to_gcode
-from gcodile.vcarve import QUAD, UNCUT, VCarve, floor_swept
+from gcodile.vcarve import LADDER, QUAD, REACH_QUAD, UNCUT, VCarve, floor_swept, reached
 
 MACHINE = load_machine("shapeoko-3-xxl")
 TOOLS = load_tools("mill")
@@ -220,3 +222,40 @@ def test_a_placed_v_carving_on_a_sheet_keeps_its_cutters_and_notes():
     assert len(notes) == 1 and "mm² of floor stays" in notes[0]
     x = float(notes[0].split(" X")[1].split(" ")[0])
     assert placed.bounds[0] <= x <= placed.bounds[2]
+
+
+def reached_piece_by_piece(moves, z, r0, tan=0.0):
+    """`reached` as it was first written: every piece of every move buffered on its own, at 64 segments."""
+    parts = []
+    for a, b in zip(moves[:-1], moves[1:]):
+        if b.feed is None or min(a.z, b.z) > z + 1e-9:
+            continue
+        p, q = np.array([a.x, a.y, a.z]), np.array([b.x, b.y, b.z])
+        if max(p[2], q[2]) > z + 1e-9:
+            u = (z - p[2]) / (q[2] - p[2])
+            p, q = (p + u * (q - p), q) if p[2] > z else (p, p + u * (q - p))
+        n = max(1, math.ceil(abs(q[2] - p[2]) / LADDER))
+        for k in range(n):
+            a3, b3 = p + (q - p) * k / n, p + (q - p) * (k + 1) / n
+            r = math.floor((r0 + (z - max(a3[2], b3[2])) * tan) * 1e5) / 1e5
+            g = LineString([a3[:2], b3[:2]]) if math.dist(a3[:2], b3[:2]) > 1e-9 else Point(a3[:2])
+            parts.append(g.buffer(r, quad_segs=64))
+    return unary_union(parts)
+
+
+@pytest.mark.parametrize("bit", BITS)
+def test_reached_merges_the_moves_without_moving_the_edge(bit):
+    """`reached` buffers whole merged lines, once per radius: the area it gives stays within 5 um of every piece
+    buffered on its own at 64 segments, for the end mill and the V-bit (whose radius changes along a rising pass)."""
+    largest = max(t.radius for t in TOOLS.values() if t.type == "flat")
+    assert largest * (1 - math.cos(math.pi / (4 * REACH_QUAD))) <= 0.005   # its chords, for every end mill
+    plan, _, _ = carved(bit, ("flat-4mm-2f",))
+    z = -DEPTH + UNCUT
+    profile = VProfile.from_tool(TOOLS[bit])
+    for tp, (r0, tan) in zip(plan.toolpaths, [(TOOLS["flat-4mm-2f"].radius, 0.0), (profile.r0, profile.tan)]):
+        got, want = reached(tp.moves, z, r0, tan), reached_piece_by_piece(tp.moves, z, r0, tan)
+        assert got.area > 1
+        assert got.boundary.hausdorff_distance(want.boundary) <= 0.005
+        assert got.symmetric_difference(want).area <= 0.005 * want.length
+        twice = reached(tp.moves + tp.moves[::-1], z, r0, tan)   # every piece cut again, backwards
+        assert twice.symmetric_difference(got).area < 1e-6

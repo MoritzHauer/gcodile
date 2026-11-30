@@ -19,18 +19,14 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import LightSource, to_rgb
 
 from . import check, gcode
 from .inlay import InlayPlan, plan_pair
 from .inlay_fit import FitReport, Preview, verify_pair
 from .inlay_model import InlayProblem, InlaySpec, duration, mm, read_inlay
 from .medial import _polygons
+from .mpl import agg
 
 VONLY_LIMIT = 90.0      # minutes a pair cut with the V-bit alone may take
 LONG_JOB = 120.0        # minutes above which a pair is only made on request
@@ -432,6 +428,8 @@ def trim_svg(plan: InlayPlan) -> str:
 # ---------------------------------------------------------------- pictures
 
 def _shade(z: np.ndarray, deepest: float, step: float, color: str) -> np.ndarray:
+    from matplotlib.colors import LightSource, to_rgb
+
     depth = np.clip(-z / max(deepest, 1e-9), 0, 1)[..., None]
     rgb = np.array(to_rgb(color)) * (1 - 0.45 * depth)
     light = LightSource(azdeg=315, altdeg=40).hillshade(z[::-1].astype(float), vert_exag=2, dx=step, dy=step)[::-1]
@@ -510,6 +508,9 @@ def _section(ax, plan: InlayPlan, fit: FitReport, p: Preview, j: int) -> None:
 
 def pictures(plan: InlayPlan, fit: FitReport, p: Preview, folder: Path) -> list[str]:
     """Write the pair's pictures into `folder`; returns their names."""
+    agg()
+    import matplotlib.pyplot as plt
+
     j = _row(plan, p)
     for board in ("pocket", "plug"):
         fig, ax = plt.subplots(figsize=(7, 5.6), constrained_layout=True, dpi=110)

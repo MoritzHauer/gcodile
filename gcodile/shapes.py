@@ -6,14 +6,15 @@ shapes - or shapes imported from SVG/DXF later - plug in without changes elsewhe
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 import numpy as np
-from matplotlib.font_manager import FontProperties
-from matplotlib.path import Path as MplPath
-from matplotlib.textpath import TextPath
 from shapely import affinity
 from shapely.geometry import LineString, MultiLineString, Polygon
 from shapely.geometry.base import BaseGeometry
+
+if TYPE_CHECKING:
+    from matplotlib.path import Path as MplPath
 
 
 def cubic_bezier(p0, p1, p2, p3, step: float = 0.25) -> np.ndarray:
@@ -89,6 +90,9 @@ def text(s: str, height: float, font: str | None = None, step: float = 0.1) -> B
     `font` is the path to a .ttf/.otf file; default is DejaVu Sans Bold, which ships with
     matplotlib and is therefore always there. Counters (o, a, e) become holes.
     """
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
+
     prop = FontProperties(fname=font) if font else FontProperties(family="DejaVu Sans", weight="bold")
     cap = TextPath((0, 0), "H", size=1, prop=prop).get_extents().height
     path = TextPath((0, 0), s, size=height / cap, prop=prop)
@@ -103,6 +107,8 @@ def text(s: str, height: float, font: str | None = None, step: float = 0.1) -> B
 
 def _flatten(path: MplPath, step: float) -> list[np.ndarray]:
     """Closed rings of a matplotlib path, Bezier curves sampled every ~`step` mm."""
+    from matplotlib.path import Path as MplPath
+
     rings: list[np.ndarray] = []
     cur: list[np.ndarray] = []
     for verts, code in path.iter_segments(curves=True, simplify=False):

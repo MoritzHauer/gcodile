@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, MultiLineString, MultiPoint, Polygon
+from shapely.geometry import LineString, MultiLineString, MultiPoint, MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -34,11 +34,15 @@ if TYPE_CHECKING:
 
 QUAD = 64            # segments per quarter circle of the offsets (cap contours, sections)
 SIMPLIFY = 0.0001    # mm of height: points that change the cut by less are left out
+OUTLINE = 0.02       # mm the outline may move inward before the medial axis is built (`simplify_outline`)
 MEDIAL_ERROR = 0.0003   # mm of height the medial lines may be off between two points
 JOIN = 0.02          # mm: a medial line that ends this close to the cap contour is joined to it
 RIDGE = 0.05         # mm: highest ridge the V-bit's floor rows leave, by default
 UNCUT = 0.05         # mm: floor material higher than this above the floor counts as uncut
 LADDER = 0.01        # mm of depth between two passes that rise toward an inside corner
+REACH_QUAD = 16      # segments per quarter circle of `reached`: only for the uncut floor note, never the moves;
+                     # its chords fall 0.0012 mm per mm of radius short (under 0.005 mm up to an 8 mm end mill),
+                     # so the note counts a little more uncut floor, never less
 WALL_GAP = 0.01      # mm the clearing end mills keep from the V-bit's wall at the floor
 SPECK = 0.005        # mm: pieces of floor thinner than twice this are rounding, not material
 ARC = 1 - math.cos(math.pi / (4 * QUAD))    # how far a round offset's chords fall short, per mm of radius
@@ -239,6 +243,58 @@ def cut_in_levels(c: Cutting, lines: list[np.ndarray], stepdown: float, tan: flo
 
 # ---------------------------------------------------------------- the operation
 
+def simplify_outline(region: BaseGeometry, tol: float | None = None) -> BaseGeometry:
+    """The region with fewer outline points for the medial axis: a noisy or finely sampled outline (a scan,
+    a font curve) otherwise gives a medial branch per bump, and the bit follows every one of them.
+
+    Each part is simplified by tol/2, shrunk by as much as the simplified outline reaches out of the drawn one
+    (at most 0.4 tol) and cut back to the drawn part, so its outline only ever moves inward, and never by more
+    than `tol` (checked: an acute tip moves back more than the shrink itself): the carving cuts nothing outside
+    the drawing. Where simplifying only cuts across convex arcs (a groove's round end), nothing is shrunk and
+    the straight walls stay exact; a shrink would make the whole V shallower by shrink / tan(angle / 2).
+    A part that comes out with another shape (split, lost, a hole closed or joined to another, an outline point
+    more than `tol` away) is kept as it was, and so is a part simplifying leaves unchanged. Parts never come
+    closer to each other, so gaps stay open.
+    Returns `region` itself when no part changed."""
+    tol = OUTLINE if tol is None else tol
+    out, changed = [], False
+    for poly in _polygons(region):
+        s = poly.simplify(tol / 2, preserve_topology=True)
+        if not s.equals_exact(poly, 0):
+            shrink = min(_reach_out(poly, s), 0.4 * tol)
+            s = (s.buffer(-shrink, quad_segs=2) if shrink > 1e-9 else s).intersection(poly)
+            if _same_part(poly, s, tol):
+                out.append(s)
+                changed = True
+                continue
+        out.append(poly)
+    if not changed:
+        return region
+    return out[0] if len(out) == 1 else MultiPolygon(out)
+
+
+def _reach_out(poly: Polygon, s: Polygon) -> float:
+    """How far the simplified `s` reaches out of `poly`: it keeps outline points of `poly`, so it is outside
+    only where it bridges a dent, as far as the dent's points lie inside it."""
+    own = np.asarray(shapely.points(shapely.get_coordinates(poly.boundary)))
+    inside = own[shapely.contains(s, own)]
+    return float(np.max(shapely.distance(inside, s.boundary))) if len(inside) else 0.0
+
+
+def _same_part(poly: Polygon, s: BaseGeometry, tol: float) -> bool:
+    """Whether `s` is `poly` with its outline moved inward by at most `tol` and nothing else changed."""
+    if not isinstance(s, Polygon) or s.is_empty or not s.is_valid or len(s.interiors) != len(poly.interiors):
+        return False
+    if not poly.buffer(1e-9, quad_segs=2).covers(s):
+        return False
+    own = shapely.points(shapely.get_coordinates(poly.boundary))
+    if float(np.max(shapely.distance(own, s.boundary))) > tol + 1e-9:
+        return False
+    # every hole is still there, with its own outline nearby
+    return all(any(s_hole.distance(hole) <= tol + 1e-9 and Polygon(s_hole).buffer(1e-9, quad_segs=2).covers(Polygon(hole))
+                   for s_hole in s.interiors) for hole in poly.interiors)
+
+
 def cap_region(region: BaseGeometry, profile: VProfile, max_depth: float, reference_z: float = 0.0) -> BaseGeometry:
     """Where the bit's centre can be at `max_depth` without touching a wall."""
     return region.buffer(-(profile.r0 + (max_depth + reference_z) * profile.tan), quad_segs=QUAD)
@@ -247,14 +303,20 @@ def cap_region(region: BaseGeometry, profile: VProfile, max_depth: float, refere
 def carve_lines(region: BaseGeometry, profile: VProfile, max_depth: float, reference_z: float = 0.0,
                 xy_error: float | None = None) -> list[np.ndarray]:
     """The final path of a V-carving as 3D polylines: the medial lines where the bit is above `max_depth`,
-    and the cap contours at `max_depth`. Lines that meet share their end point exactly."""
+    and the cap contours at `max_depth`. Lines that meet share their end point exactly.
+
+    The medial lines come from the simplified outline (`simplify_outline`), the cap contours from the drawn one:
+    the floor and the walls next to it are cut exactly as drawn (and as the floor clearing plans them), and a
+    medial line that ends up to OUTLINE short of its cap contour is joined to it at full depth."""
     t, r0 = profile.tan, profile.r0
     xy_error = MEDIAL_ERROR * t if xy_error is None else xy_error
     cap = r0 + (max_depth + reference_z) * t
     lo = max(0.0, r0 + reference_z * t)               # the bit is at the stock top here: nothing to cut above
+    simple = simplify_outline(region)
+    reach = JOIN if simple is region else JOIN + OUTLINE
     lines: list[np.ndarray] = []
     loose: list[tuple[int, int]] = []                 # (line, 0 or -1): ends on the cap contour
-    for path in medial_paths(region, xy_error, max_rho=cap):
+    for path in medial_paths(simple, xy_error, max_rho=cap):
         for xy, rho, _, _ in clip(path, lo, cap):
             z = np.minimum(0.0, reference_z - (rho - r0) / t)
             if z.min() > -1e-9:
@@ -267,7 +329,7 @@ def carve_lines(region: BaseGeometry, profile: VProfile, max_depth: float, refer
     cuts: list[list[tuple[float, np.ndarray]]] = [[] for _ in rings]      # (place along the ring, point)
     for i, k in loose:
         p = lines[i][k, :2]
-        best = (JOIN, -1, 0.0, p)
+        best = (reach, -1, 0.0, p)
         for n, ring in enumerate(rings):
             a, b = ring[:-1], ring[1:]
             v = b - a
@@ -330,8 +392,11 @@ def floor_swept(moves: list[Move], depth: float, radius: float) -> BaseGeometry:
 def reached(moves: list[Move], z: float, r0: float, tan: float = 0.0) -> BaseGeometry:
     """Where the feed moves of a cutter cut down to height `z` or lower. The cutter is r0 wide at its tip and
     widens by `tan` per mm above it (0 for a flat end mill). A move that crosses z counts in short pieces, each
-    with the radius at its upper end."""
-    groups: dict[float, list] = {}
+    with the radius at its upper end.
+
+    The pieces are grouped by radius; each group is merged into as few lines as it holds (a row of moves is
+    one line) and buffered once, so the round joins are built per line, not per piece."""
+    groups: dict[float, set[tuple[tuple[float, float], tuple[float, float]]]] = {}
     for a, b in zip(moves[:-1], moves[1:]):
         if b.feed is None or min(a.z, b.z) > z + 1e-9:
             continue
@@ -343,15 +408,16 @@ def reached(moves: list[Move], z: float, r0: float, tan: float = 0.0) -> BaseGeo
         for k in range(n):
             a3, b3 = p + (q - p) * k / n, p + (q - p) * (k + 1) / n
             r = math.floor((r0 + (z - max(a3[2], b3[2])) * tan) * 1e5) / 1e5
-            groups.setdefault(r, []).append((tuple(a3[:2]), tuple(b3[:2])))
+            s, e = (float(a3[0]), float(a3[1])), (float(b3[0]), float(b3[1]))
+            groups.setdefault(r, set()).add((s, e) if s <= e else (e, s))   # a piece cut twice counts once
     parts = []
     for r, segs in groups.items():
         lines = [sg for sg in segs if math.dist(*sg) > 1e-9]
         dots = [sg[0] for sg in segs if math.dist(*sg) <= 1e-9]
         if lines:
-            parts.append(MultiLineString(lines).buffer(r, quad_segs=QUAD))
+            parts.append(shapely.line_merge(MultiLineString(lines)).buffer(r, quad_segs=REACH_QUAD))
         if dots:
-            parts.append(MultiPoint(dots).buffer(r, quad_segs=QUAD))
+            parts.append(MultiPoint(dots).buffer(r, quad_segs=REACH_QUAD))
     return unary_union(parts) if parts else Polygon()
 
 

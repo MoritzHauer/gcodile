@@ -19,7 +19,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from matplotlib.colors import to_hex
 from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
@@ -193,6 +192,8 @@ def _color(v: str | None) -> str | None:
     if m:
         vals = [float(m.group(i)) * (2.55 if m.group(i + 1) else 1) for i in (1, 3, 5)]
         return "#" + "".join(f"{min(255, round(c)):02x}" for c in vals)
+    from matplotlib.colors import to_hex
+
     try:
         return to_hex(v).lower()
     except ValueError:
