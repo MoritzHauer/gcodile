@@ -97,6 +97,17 @@ def test_checker_catches(code, expected, level):
     assert any(expected in t for t in levels(code, **kw)[level]), levels(code, **kw)
 
 
+def test_checker_rejects_arcs_the_controller_does_not_run():
+    from dataclasses import replace
+    code = HEADER + "G0 X10 Y5\nG1 Z-1 F300\nG3 X30 Y5 I10 J10 F500\nG0 Z5\n"
+    tool = TOOLS["flat-4mm-2f"]
+    assert MACHINE.as_mill().arcs  # Grbl runs them
+    assert not [f for f in check(gcode.parse(code), MACHINE, STOCK, tool) if "G2/G3" in f.text]
+    no_arcs = replace(MACHINE, mill=replace(MACHINE.as_mill(), arcs=False))
+    found = [f for f in check(gcode.parse(code), no_arcs, STOCK, tool) if "G2/G3" in f.text]
+    assert [f.level for f in found] == ["ERROR"]
+
+
 def test_checker_accepts_moves_on_x0_and_y0():
     on_zero = HEADER + "G0 X0 Y10\nG1 Z-1 F300\nG3 X20 Y10 I10 J0 F500\nG1 Y0\nG0 Z5\n"  # the arc touches Y0
     assert not any("below X0" in t for t in levels(on_zero)["ERROR"])
@@ -163,6 +174,25 @@ def test_arc_parsing():
     pts = prog.points()
     assert pts[-1][:2] == pytest.approx((0, 10))
     assert np.hypot(pts[1:, 0], pts[1:, 1]) == pytest.approx(10, abs=1e-6)
+
+
+@pytest.mark.parametrize("r", [0.3, 1.0, 5.0, 100.0])
+@pytest.mark.parametrize("move", ["G2", "G3"])
+def test_arc_chords_stay_within_the_tolerance(r, move):
+    """Small radii too: every chord the parser makes of an arc lies at most CHORD_TOL inside it, so the checker
+    judges the arc and not a coarser polygon (a fixed 0.5 mm step was 0.1 mm off at r = 0.3 mm)."""
+    sign = -1 if move == "G2" else 1
+    # three quarters of a circle around (10, 10), from its right to its bottom (G3) or top (G2), going down in Z
+    prog = gcode.parse(f"G21 G90\nG0 X{10 + r} Y10\nG1 Z-1 F100\n{move} X10 Y{10 - sign * r} Z-1.5 I{-r} J0 F500\n")
+    arc = [s for s in prog.segments if s.line == 4]
+    a, b = np.array([s.start for s in arc]), np.array([s.end for s in arc])
+    assert np.hypot(a[:, 0] - 10, a[:, 1] - 10) == pytest.approx(r, abs=1e-9)  # every point on the arc
+    mid = (a + b) / 2
+    inside = r - np.hypot(mid[:, 0] - 10, mid[:, 1] - 10)
+    assert inside.max() <= gcode.CHORD_TOL + 1e-12
+    swept = np.unwrap(np.arctan2(b[:, 1] - 10, b[:, 0] - 10) - np.arctan2(a[:, 1] - 10, a[:, 0] - 10))
+    assert sign * swept.sum() == pytest.approx(1.5 * np.pi)  # the right way round
+    assert b[-1][2] == pytest.approx(-1.5) and np.all(np.diff(np.r_[a[:, 2], -1.5]) <= 0)  # Z linear along it
 
 
 def test_machine_profiles_load():

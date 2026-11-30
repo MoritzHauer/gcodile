@@ -22,7 +22,8 @@ See [ROADMAP.md](ROADMAP.md) for where this is going.
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/gcodile machines                 # list machine profiles
-.venv/bin/gcodile build projects/heart     # build a project (--air-frame: trace the outer bound in the air first)
+.venv/bin/gcodile build projects/heart     # build a project (--air-frame: trace the outer bound in the air first;
+                                           # --arcs: G2/G3 for runs of short cuts on an arc)
 .venv/bin/gcodile app projects/waves       # the image workflow in the browser (127.0.0.1)
 .venv/bin/gcodile app projects/fish        # a code project in the browser: settings, redraw objects, motion
 .venv/bin/gcodile app                      # "New project" -> plate: icons and letters on a board, colours = operations
@@ -78,6 +79,13 @@ The **air frame** (off by default) makes the start of a mill file trace the oute
 after the frame), then wait 3 s before the job: watch that it stays on the stock and clear
 of the clamps, and press stop if not. It is `Job.air_frame` / `Stack.air_frame` in code, `gcodile build
 --air-frame` for code projects, and the "air frame" box in the mill settings of the workflow app and of a plate.
+
+**Arc output** (off by default, not yet run on a machine) writes runs of short cutting moves that lie on an arc as
+G2/G3: each arc stays within 0.002 mm of the moves it replaces (plus the 0.001 mm the coordinates are written to),
+turns at most a quarter circle, and keeps Z linear along it; everything else stays lines. The B2 lettering drops
+from 45 000 to 16 000 lines. It is `Job.arcs` / `Stack.arcs` in code and `gcodile build --arcs` for code projects,
+and only for a machine whose profile has `arcs = true`. The checker reads arcs in pieces whose chords stay within
+0.005 mm of the arc (`gcode.CHORD_TOL`).
 
 ## From an image: the workflow app
 

@@ -8,6 +8,7 @@ One decision per record, numbered `NNNN-short-title.md`, from [template.md](temp
 | [0002](0002-inkscape-runs-the-engine-as-a-process.md) | Inkscape runs the engine as a separate process over a versioned JSON file contract | Accepted |
 | [0003](0003-native-code-through-maintained-wheels.md) | Native code only through maintained wheels; optional native features degrade with a message | Accepted |
 | [0004](0004-data-ships-as-package-data.md) | Machine, tool and library data ship as package data, read with importlib.resources | Accepted |
+| [0005](0005-optional-arc-output.md) | Optional G2/G3 arc output, refused without `arcs = true` in the profile; the checker parses arcs to a 0.005 mm chord tolerance | Accepted |
 
 ## Rules
 

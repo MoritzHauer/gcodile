@@ -148,7 +148,12 @@ def parse(text: str, strict: bool = False) -> Program:
     return prog
 
 
-def _arc(start, end, i, j, clockwise, step=0.5):
+CHORD_TOL = 0.005  # mm: the most a chord of a parsed G2/G3 arc lies inside the true arc
+
+
+def _arc(start, end, i, j, clockwise, step: float | None = None, tol: float = CHORD_TOL):
+    """An XY arc (Z linear along it) as straight pieces whose chords stay within `tol` of the true arc, at any
+    radius. `step` (mm of arc length) makes the pieces shorter still, e.g. for the bench's fine parse."""
     cx, cy = start[0] + i, start[1] + j
     r = np.hypot(start[0] - cx, start[1] - cy)
     a0 = np.arctan2(start[1] - cy, start[0] - cx)
@@ -158,7 +163,11 @@ def _arc(start, end, i, j, clockwise, step=0.5):
         sweep -= 2 * np.pi
     elif not clockwise and sweep <= 0:
         sweep += 2 * np.pi
-    n = max(2, int(np.ceil(abs(sweep) * r / step)))
+    # a chord over the angle w lies r * (1 - cos(w / 2)) inside the arc at its middle
+    w = 2 * np.arccos(max(-1.0, 1 - tol / r)) if r > 0 else 2 * np.pi
+    n = max(2, int(np.ceil(abs(sweep) / w - 1e-9)))
+    if step:
+        n = max(n, int(np.ceil(abs(sweep) * r / step)))
     # the points where the arc is furthest left, right, front or back are samples too: the checks see its extremes
     quarter = np.pi / 2
     k0, k1 = sorted((a0 / quarter, (a0 + sweep) / quarter))

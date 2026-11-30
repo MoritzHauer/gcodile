@@ -52,7 +52,7 @@ def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | 
         resolved = project.resolve()
         tools = {**load_tools(project.machine.as_mill().tools), **project.tools}
         plan = make_plan(project.name, project.machine, parts_of_stack(project, resolved[0]), tools,
-                         board=board, margin=project.margin, air_frame=project.air_frame)
+                         board=board, margin=project.margin, air_frame=project.air_frame, arcs=project.arcs)
         loads = start([(ld.job, sheets / ld.job.name, False) for ld in plan.loads])
         sb = build_stack_layers(project, out, resolved)
         plan.elsewhere, plan.hardware = laser_parts(project, sb.planes), sb.bought
@@ -60,7 +60,7 @@ def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | 
     else:
         plan = make_plan(project.name, project.machine, parts_of_job(project),
                          project.tools or load_tools(project.machine.as_mill().tools), board=board,
-                         air_frame=project.air_frame)
+                         air_frame=project.air_frame, arcs=project.arcs)
         loads = start([(ld.job, sheets / ld.job.name, False) for ld in plan.loads])
         own = build_job(project, out)
         pb = ProjectBuild(project.name, out, project, plan, own=own)

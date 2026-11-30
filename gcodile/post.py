@@ -1,11 +1,15 @@
 """Grbl post-processor: Toolpaths -> G-code text (ASCII only, mm, absolute)."""
 from __future__ import annotations
 
+import math
 import textwrap
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from .gcode import MAX_LINE
-from .toolpath import Toolpath
+from .toolpath import Move, Toolpath
 
 if TYPE_CHECKING:
     from .job import Job
@@ -75,14 +79,158 @@ def air_frame(toolpaths: list[Toolpath], safe_z: float, spindle_by_gcode: bool =
     ]
 
 
-def to_gcode(job: Job, toolpaths: list[Toolpath], precision: int = 3) -> str:
-    """`precision` = decimals of X, Y and Z (3 = 1 um; the V-inlay pair writes 5)."""
+ARC_TOL = 0.002              # mm: an arc stays this close to the moves it replaces (Grbl's own $12 default)
+ARC_MAX_SWEEP = math.pi / 2  # one arc turns at most a quarter circle
+ARC_MIN_MOVES = 3            # an arc replaces at least this many moves
+ARC_MAX_R = 1000.0           # mm: flatter runs stay lines
+ARC_RADIUS_MISMATCH = 0.002  # mm: start and end radius as written may differ this much (Grbl refuses > 0.005)
+ARC_MIN_CHORD = 0.01         # mm between start and end as written: one that ends where it starts is a full circle
+
+
+@dataclass(frozen=True)
+class Arc:
+    """A G2/G3 that replaces `moves` (cutting moves at one feed): it ends where the last of them ends, around
+    the centre (cx, cy), clockwise or not, with Z linear along it."""
+    moves: tuple[Move, ...]
+    cx: float
+    cy: float
+    clockwise: bool
+
+    @property
+    def end(self) -> Move:
+        return self.moves[-1]
+
+
+def _arc_through(pts: np.ndarray, tol: float = ARC_TOL) -> tuple[float, float, bool] | None:
+    """The arc that follows the polyline `pts` (k + 1 points, x y z) within `tol`, or None. Every point lies
+    within the tolerance of the circle, every move's chord bulges from it by little enough that the two add up
+    to at most `tol`, the points turn one way round the centre by at most ARC_MAX_SWEEP, and Z changes linearly
+    with the angle (within `tol`). Returns (centre x, centre y, clockwise)."""
+    a, m, b = pts[0, :2], pts[len(pts) // 2, :2], pts[-1, :2]
+    # the circle through the first, middle and last point
+    ab, am = b - a, m - a
+    den = 2 * (ab[0] * am[1] - ab[1] * am[0])
+    if abs(den) < 1e-12:
+        return None
+    sb, sm = ab @ ab, am @ am
+    cx = a[0] + (am[1] * sb - ab[1] * sm) / den
+    cy = a[1] + (ab[0] * sm - am[0] * sb) / den
+    rel = pts[:, :2] - (cx, cy)
+    dist = np.hypot(rel[:, 0], rel[:, 1])
+    r = float(dist[0])
+    if r > ARC_MAX_R:
+        return None
+    radial = float(np.max(np.abs(dist - r)))
+    if radial > tol:
+        return None
+    ang = np.arctan2(rel[:, 1], rel[:, 0])
+    step = (np.diff(ang) + np.pi) % (2 * np.pi) - np.pi
+    clockwise = den > 0  # the middle point lies right of the chord on an arc that turns left
+    turn = -step if clockwise else step
+    if np.any(turn <= 1e-9) or turn.sum() > ARC_MAX_SWEEP:
+        return None
+    half = np.hypot(np.diff(pts[:, 0]), np.diff(pts[:, 1])) / 2
+    bulge = float(np.max(r - np.sqrt(np.maximum(r * r - half * half, 0.0))))
+    if radial + bulge > tol:
+        return None
+    along = np.concatenate([[0.0], np.cumsum(turn)]) / turn.sum()
+    if np.max(np.abs(pts[0, 2] + (pts[-1, 2] - pts[0, 2]) * along - pts[:, 2])) > tol:
+        return None
+    return float(cx), float(cy), bool(clockwise)
+
+
+def fit_arcs(start: Move | None, moves: list[Move], tol: float = ARC_TOL) -> list[Move | Arc]:
+    """`moves` with runs of at least ARC_MIN_MOVES cutting moves at one feed that lie on an arc (`_arc_through`)
+    replaced by that arc. `start` = where the tool is before the first move (None: unknown)."""
+    out: list[Move | Arc] = []
+    pts = np.array([(m.x, m.y, m.z) for m in ([start] if start else []) + moves], dtype=float).reshape(-1, 3)
+    off = 1 if start else 0  # pts[i + off] is where moves[i] ends; pts[i + off - 1] where it starts
+    # moves[i:run[i]] all cut at the feed of moves[i]
+    run = list(range(1, len(moves) + 1))
+    for k in range(len(moves) - 2, -1, -1):
+        if moves[k].feed is not None and moves[k + 1].feed == moves[k].feed:
+            run[k] = run[k + 1]
+    i = 0
+    while i < len(moves):
+        # an arc needs cutting moves at one feed and a known point before moves[i]
+        j = run[i]
+        if moves[i].feed is None or i + off == 0 or j - i < ARC_MIN_MOVES:
+            out.append(moves[i])
+            i += 1
+            continue
+        fits = lambda n, i=i: _arc_through(pts[i + off - 1:i + off + n], tol)
+        best = fits(ARC_MIN_MOVES)
+        if best is None:
+            out.append(moves[i])
+            i += 1
+            continue
+        # grow the run while it fits: doubling, then halving the step between the last fit and the first miss
+        good, bad = ARC_MIN_MOVES, None
+        while bad is None:
+            n = min(2 * good, j - i)
+            if n == good:
+                break
+            got = fits(n)
+            if got is None:
+                bad = n
+            else:
+                good, best = n, got
+        while bad is not None and bad - good > 1:
+            n = (good + bad) // 2
+            got = fits(n)
+            if got is None:
+                bad = n
+            else:
+                good, best = n, got
+        out.append(Arc(tuple(moves[i:i + good]), *best))
+        i += good
+    return out
+
+
+def _arc_words(arc: Arc, state: dict[str, float | None], precision: int) -> str | None:
+    """The G2/G3 line of `arc` from where the machine is (`state`, updated), or None when it does not hold as
+    written: the start unknown, start and end too close (ARC_MIN_CHORD), their radii apart by more than
+    ARC_RADIUS_MISMATCH once rounded, or the turn not the fitted one."""
+    x0, y0 = state["X"], state["Y"]
+    if x0 is None or y0 is None or state["Z"] is None:
+        return None
+    rd = lambda v: float(_num(v, precision))
+    x0, y0, e = rd(x0), rd(y0), arc.end
+    ex, ey, i, j = rd(e.x), rd(e.y), rd(arc.cx - x0), rd(arc.cy - y0)
+    if math.hypot(ex - x0, ey - y0) < ARC_MIN_CHORD:
+        return None
+    if abs(math.hypot(i, j) - math.hypot(ex - x0 - i, ey - y0 - j)) > ARC_RADIUS_MISMATCH:
+        return None
+    # the turn as written: the same way round and no further than the fit
+    sweep = math.atan2(-i * (ey - y0 - j) + j * (ex - x0 - i), -i * (ex - x0 - i) - j * (ey - y0 - j))
+    if (sweep >= 0) == arc.clockwise or abs(sweep) > ARC_MAX_SWEEP + 1e-6:
+        return None
+    words = [f"G{2 if arc.clockwise else 3}", f"X{_num(e.x, precision)}", f"Y{_num(e.y, precision)}"]
+    state["X"], state["Y"] = e.x, e.y
+    if abs(state["Z"] - e.z) > 0.5 * 10.0 ** -precision:
+        words.append(f"Z{_num(e.z, precision)}")
+        state["Z"] = e.z
+    words += [f"I{_num(i, precision)}", f"J{_num(j, precision)}"]
+    if e.feed is not None and state["F"] != e.feed:
+        words.append(f"F{_num(e.feed)}")
+        state["F"] = e.feed
+    return " ".join(words)
+
+
+def to_gcode(job: Job, toolpaths: list[Toolpath], precision: int = 3, arcs: bool | None = None) -> str:
+    """`precision` = decimals of X, Y and Z (3 = 1 um; the V-inlay pair writes 5). `arcs` (default: the job's
+    `arcs`) writes runs of short cutting moves that lie on an arc as G2/G3 (`fit_arcs`); only for a machine
+    whose profile says its controller runs them."""
+    arcs = job.arcs if arcs is None else arcs
     tool_ids = {tp.tool_id for tp in toolpaths}
     if len(tool_ids) != 1:
         raise ValueError("one G-code file per tool (tool changes are manual)")
     tool = job.tool(toolpaths[0].tool_id)
     st, mill, rpm = job.stock, job.machine.as_mill(), toolpaths[0].rpm
     by_gcode = mill.spindle_control == "gcode"
+    if arcs and not mill.arcs:
+        raise ValueError(f"arc output: the profile of {job.machine.id} does not say that its controller runs "
+                         f"G2/G3 (arcs = true)")
     lines = [
         f"(Job: {job.name})",
         f"(Material: {st.material}, {_num(st.size_x)} x {_num(st.size_y)} x {_num(st.thickness)} mm)",
@@ -100,21 +248,34 @@ def to_gcode(job: Job, toolpaths: list[Toolpath], precision: int = 3) -> str:
         state.update(X=None, Y=None, F=None)  # the next move names every axis and its feed again
     if by_gcode:
         lines += [f"M3 S{rpm}", "G4 P3"]  # spin up before the first cut
+    half = 0.5 * 10.0 ** -precision
+    last: Move | None = None
     for tp in toolpaths:
         lines.append(f"({tp.label})")
-        for m in tp.moves:
-            g = 0 if m.rapid else 1
-            words = []
-            for axis, v in (("X", m.x), ("Y", m.y), ("Z", m.z)):
-                last = state[axis]
-                if last is None or abs(last - v) > 0.5 * 10.0 ** -precision:
-                    words.append(f"{axis}{_num(v, precision)}")
-                    state[axis] = v
-            if not words:
-                continue
-            if m.feed is not None and state["F"] != m.feed:
-                words.append(f"F{_num(m.feed)}")
-                state["F"] = m.feed
-            lines.append(f"G{g} " + " ".join(words))
+        for m in fit_arcs(last, tp.moves) if arcs else tp.moves:
+            if isinstance(m, Arc):
+                arc = _arc_words(m, state, precision)
+                if arc is not None:
+                    lines.append(arc)
+                    last = m.end
+                    continue
+                todo = list(m.moves)  # the arc does not hold once written: its moves as lines
+            else:
+                todo = [m]
+            for mv in todo:
+                last = mv
+                g = 0 if mv.rapid else 1
+                words = []
+                for axis, v in (("X", mv.x), ("Y", mv.y), ("Z", mv.z)):
+                    prev = state[axis]
+                    if prev is None or abs(prev - v) > half:
+                        words.append(f"{axis}{_num(v, precision)}")
+                        state[axis] = v
+                if not words:
+                    continue
+                if mv.feed is not None and state["F"] != mv.feed:
+                    words.append(f"F{_num(mv.feed)}")
+                    state["F"] = mv.feed
+                lines.append(f"G{g} " + " ".join(words))
     lines += ["G0 X0 Y0", *(["M5"] if by_gcode else []), "M2", ""]
     return "\n".join(part for line in lines for part in _short(line))

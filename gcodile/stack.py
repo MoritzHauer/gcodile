@@ -249,6 +249,7 @@ class Stack:
     rpm: int | None = None
     margin: float = 15.0                # stock around each part (the board to clamp), not an offset of X0 Y0
     air_frame: bool = False             # every mill file traces its outer bound at Z3 first, then waits 3 s
+    arcs: bool = False                  # runs of short cuts on an arc as G2/G3 (post.fit_arcs)
     tab_spacing: float = 150.0          # mm of contour per holding tab
     notes: list[str] = field(default_factory=list)
     positions: tuple = (0.0, 0.5)       # motion positions shown in the preview: numbers, or {layer name: position}
@@ -562,7 +563,7 @@ class Stack:
         notes = [*notes, face, f"Through cuts go {self.overcut:g} mm into the spoilboard. If the sheet is thicker "
                                f"than {layer.thickness + self.overcut:g} mm, change its thickness in job.py and rebuild."]
         return Job(name=name or f"{number:02d}-{layer.name}", machine=self.machine, stock=stock,
-                   operations=ops, notes=notes, tools=tools, air_frame=self.air_frame)
+                   operations=ops, notes=notes, tools=tools, air_frame=self.air_frame, arcs=self.arcs)
 
     def piece_job(self, piece: Piece, layer: Layer) -> tuple[Job, tuple[float, float]]:
         k = piece.layers.index(layer) + 1

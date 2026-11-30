@@ -11,6 +11,8 @@ makerspace, condensed from its course slides and checklist (originals in
 - Spindle: **Mafell FM 1000 PV**, 4 000–25 000 rpm, switched on and set **by hand** (no M3)
 - Collet chuck **ER16**, collets 1, 2, 3, 4, 5, 6, 8, 10 mm. For odd shanks use the next size up (e.g. 4 mm for 3.175 mm).
 - Controller: Grbl (`/dev/ttyACM0`, 115200 baud), operated through CNCjs (FLKA: also reachable via x.flka.space)
+- Arcs: Grbl runs G2/G3 with I J centres in the XY plane (G17) and splits them into chords of its arc tolerance
+  (`$12`, default 0.002 mm). gcodile writes lines unless a job asks for arcs (`--arcs`, not yet tried on this machine)
 - Homing goes to the **back right top** corner
 
 ## Procedure

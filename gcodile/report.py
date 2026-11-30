@@ -69,6 +69,13 @@ def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -
             "during the frame or the 3 s wait.",
             "",
         ]
+    if job.arcs:
+        lines += [
+            "## Arcs",
+            "- Runs of short cuts that lie on an arc are written as **G2/G3** (within 0.002 mm of the lines). "
+            "Not yet tried on this machine: watch the first arcs and stop if the controller reports an error.",
+            "",
+        ]
     for n, o in enumerate(outputs, 1):
         lines += [
             f"## File {n}: `{o.nc.name}`",

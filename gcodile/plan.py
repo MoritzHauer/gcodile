@@ -165,9 +165,10 @@ def laser_parts(stack: Stack, planes) -> list[str]:
 
 def make_plan(name: str, machine: Machine, parts: list[Part], tools: dict[str, Tool],
               board: tuple[float, float] | None = None, margin: float = 15.0, web: float = 4.0,
-              materials: dict[str, Material] | None = None, air_frame: bool = False) -> Plan:
+              materials: dict[str, Material] | None = None, air_frame: bool = False, arcs: bool = False) -> Plan:
     """Group, nest and turn every sheet into a job (not built yet). `board` overrides the sheet size
-    of every material, e.g. for an offcut. `air_frame`: every file traces its outer bound at Z3 first."""
+    of every material, e.g. for an offcut. `air_frame`: every file traces its outer bound at Z3 first.
+    `arcs`: runs of short cuts on an arc become G2/G3."""
     materials = load_materials() if materials is None else materials
     found: list[Finding] = []
     keys = sorted({(p.material, p.thickness) for p in parts}, key=lambda k: (k[0], k[1]))
@@ -193,7 +194,8 @@ def make_plan(name: str, machine: Machine, parts: list[Part], tools: dict[str, T
     for g in groups:
         for k, s in enumerate(g.sheets, 1):
             n += 1
-            loads.append(Load(n, g, s, _sheet_job(name, n, k, g, s, machine, tools, margin, air_frame)))
+            loads.append(Load(n, g, s, _sheet_job(name, n, k, g, s, machine, tools, margin, air_frame,
+                                                   arcs)))
     plan = Plan(name, machine, parts, groups, loads, tools, margin, web, found)
     plan.findings += inventory(plan, materials)
     return plan
@@ -222,7 +224,7 @@ def inventory(plan: Plan, materials: dict[str, Material]) -> list[Finding]:
 
 
 def _sheet_job(name: str, n: int, k: int, g: Group, sheet: Sheet, machine: Machine, tools, margin,
-               air_frame: bool = False) -> Job:
+               air_frame: bool = False, arcs: bool = False) -> Job:
     """The job for one sheet: all pockets first, then the cuts part by part, smallest first, so a part
     inside another one's window is out before that window is cut. Within a phase, cutters that the
     cuts do not need go first, so every file with through cuts comes last."""
@@ -241,7 +243,7 @@ def _sheet_job(name: str, n: int, k: int, g: Group, sheet: Sheet, machine: Machi
              f"Screw or clamp the sheet in its outer {margin:g} mm only: the parts start there."]
     return Job(name=f"S{n}-{g.material}-{g.thickness:g}mm", machine=machine,
                stock=Stock(bw, bh, g.thickness, g.material), operations=first + cuts, notes=notes, tools=tools,
-               parts=[p.shape for p in sheet.placements], air_frame=air_frame)
+               parts=[p.shape for p in sheet.placements], air_frame=air_frame, arcs=arcs)
 
 
 def plan_sheet(plan: Plan) -> str:

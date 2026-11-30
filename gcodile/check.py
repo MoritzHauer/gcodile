@@ -122,6 +122,9 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
 
     for p in prog.problems:
         f.append(Finding("ERROR", p, "UNCHECKED_CODE"))
+    if not m.arcs and prog.seen & {"G2", "G3"}:
+        err(f"arcs (G2/G3) in the file, but the profile of {machine.id} does not say that its controller runs "
+            f"them (arcs = true)")
     long = next(((no, n) for no, n in enumerate(prog.lengths, 1) if n > MAX_LINE), None)
     if long:
         err(f"line {long[0]} is {long[1]} characters long (limit {MAX_LINE}). Senders such as CNCjs only send a line "

@@ -24,3 +24,5 @@ z_acceleration = 50.0          # mm/s^2, ESTIMATE (Grbl $122)
 junction_deviation = 0.01      # mm, ESTIMATE (Grbl $11): how fast corners are taken
 max_spoilboard_cut = 1.0       # mm, deepest allowed cut into the spoilboard
 safe_z = 5.0                   # mm above stock top for rapid moves
+arcs = true                    # Grbl runs G2/G3 with I J in the XY plane (G17); it splits them into chords itself
+                               # ($12 arc tolerance, Grbl's default 0.002 mm: VERIFY with $$ on the machine)

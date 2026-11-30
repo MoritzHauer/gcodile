@@ -484,6 +484,10 @@ def _main(argv) -> int:
                    help="every mill file first traces the outer bound of its cuts 3 mm above the stock (nothing is cut; "
                         "a spindle switched by hand turns if it is on, a G-code spindle starts after the frame), "
                         "then waits 3 s: time to press stop if it does not fit")
+    b.add_argument("--arcs", action="store_true",
+                   help="write runs of short cuts that lie on an arc as G2/G3 (within 0.002 mm, at most a quarter "
+                        "circle each): smaller files. Off by default until it has run on the machine; only for a "
+                        "machine whose profile has arcs = true")
     sub.add_parser("machines", help="list machine profiles")
     k = sub.add_parser("package", help="make a router file from a job.json (the Inkscape extension writes one); "
                                        "prints the result as JSON")
@@ -560,6 +564,8 @@ def _main(argv) -> int:
             print("--sheet is not used for plates: the stock is the plate")
         if a.air_frame:
             print("--air-frame is not used for plates: switch on air_frame in the plate's mill settings")
+        if a.arcs:
+            print("--arcs is not used for plates yet")
         try:
             return _plate(argparse.Namespace(step="export", project=a.project))
         except wf.WorkflowError as e:
@@ -570,11 +576,15 @@ def _main(argv) -> int:
             print("--sheet is not used for workflow projects: their boards come from gcodile/data/tools/materials.toml")
         if a.air_frame:
             print("--air-frame is not used for workflow projects: switch on air_frame in their mill settings")
+        if a.arcs:
+            print("--arcs is not used for workflow projects yet")
         return _workflow(argparse.Namespace(step="export", project=a.project))
     if a.cmd == "build":
         project, out = _load_job(a.project), a.project / "out"
         if a.air_frame:
             project.air_frame = True
+        if a.arcs:
+            project.arcs = True
         board = None
         if a.sheet:
             size = [float(v) for v in a.sheet.lower().split("x")]

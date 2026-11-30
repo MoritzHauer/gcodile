@@ -30,6 +30,7 @@ class Job:
     notes: list[str] = field(default_factory=list)            # shown on the setup sheet
     tools: dict[str, Tool] | None = None                      # default: the machine's library
     air_frame: bool = False                                   # every file traces its outer bound at Z3 first, then waits 3 s
+    arcs: bool = False                                        # runs of short cuts on an arc as G2/G3 (post.fit_arcs)
 
     def __post_init__(self):
         if isinstance(self.machine, str):
