@@ -4,6 +4,9 @@ parts (a Job is one part, a Stack has one per layer) -> grouped by material and 
 nested onto sheets -> one job per sheet load, one G-code file per tool -> bill of materials,
 sheet loads, tool changes, run time, and what is not in stock or not owned.
 
+A plain Job is not nested unless asked for (`gcodile build --sheet`): it is milled from its own stock,
+and its plan lists that job's files instead of sheet loads (`Plan.own`).
+
 A board that is larger than the machine is first sawn to a blank that fits: each axis is
 limited by the work area and the clamping area of the machine profile.
 """
@@ -84,9 +87,12 @@ class Plan:
     findings: list[Finding] = field(default_factory=list)
     elsewhere: list[str] = field(default_factory=list)   # parts made on another machine (a laser), one line each
     hardware: list[str] = field(default_factory=list)    # parts to buy, one line each
+    own: Built | None = None    # a plain Job that was not nested: milled from its own stock, no sheet loads
 
     @property
     def files(self) -> list:
+        if self.own is not None:
+            return list(self.own.outputs)
         return [o for ld in self.loads if ld.built for o in ld.built.outputs]
 
     @property
@@ -97,7 +103,14 @@ class Plan:
 
     @property
     def minutes(self) -> float:
-        return sum(ld.minutes for ld in self.loads)
+        return self.own.minutes if self.own is not None else sum(ld.minutes for ld in self.loads)
+
+    @property
+    def file_findings(self) -> list[Finding]:
+        """What the checks found in the files this plan lists: its sheet loads', or the own job's."""
+        built = [self.own] if self.own is not None else [ld.built for ld in self.loads if ld.built]
+        return [f for b in built for f in [*(f for o in b.outputs for f in o.findings),
+                                           *(b.milled.findings if b.milled else [])]]
 
     def tools_used(self) -> dict[str, list[str]]:
         """Tool id -> the parts that need it."""
@@ -165,10 +178,12 @@ def laser_parts(stack: Stack, planes) -> list[str]:
 
 def make_plan(name: str, machine: Machine, parts: list[Part], tools: dict[str, Tool],
               board: tuple[float, float] | None = None, margin: float = 15.0, web: float = 4.0,
-              materials: dict[str, Material] | None = None, air_frame: bool = False, arcs: bool = False) -> Plan:
+              materials: dict[str, Material] | None = None, air_frame: bool = False, arcs: bool = False,
+              nest_parts: bool = True) -> Plan:
     """Group, nest and turn every sheet into a job (not built yet). `board` overrides the sheet size
     of every material, e.g. for an offcut. `air_frame`: every file traces its outer bound at Z3 first.
-    `arcs`: runs of short cuts on an arc become G2/G3."""
+    `arcs`: runs of short cuts on an arc become G2/G3.
+    `nest_parts=False`: group only (material, stock and cutter checks), no sheets and no sheet loads."""
     materials = load_materials() if materials is None else materials
     found: list[Finding] = []
     keys = sorted({(p.material, p.thickness) for p in parts}, key=lambda k: (k[0], k[1]))
@@ -177,7 +192,8 @@ def make_plan(name: str, machine: Machine, parts: list[Part], tools: dict[str, T
         info = materials.get(mat)
         size = board or (info.sheet if info else DEFAULT_SHEET)
         blank = machine_blank(size, machine)
-        sheets, unplaced = nest([p for p in parts if (p.material, p.thickness) == (mat, t)], blank, margin, web)
+        sheets, unplaced = (nest([p for p in parts if (p.material, p.thickness) == (mat, t)], blank, margin, web)
+                            if nest_parts else ([], []))
         g = Group(mat, t, (size[0], size[1]), blank, sheets, unplaced, info)
         groups.append(g)
         for p in unplaced:
@@ -248,8 +264,7 @@ def _sheet_job(name: str, n: int, k: int, g: Group, sheet: Sheet, machine: Machi
 
 def plan_sheet(plan: Plan) -> str:
     """PLAN.md: the bill of materials and the milling order."""
-    found = plan.findings + [f for o in plan.files for f in o.findings]
-    found += [f for ld in plan.loads if ld.built and ld.built.milled for f in ld.built.milled.findings]
+    found = plan.findings + plan.file_findings
     errors = sum(f.level == "ERROR" for f in found)
     warnings = [f for f in found if f.level == "WARNING"]
     accel = "with acceleration" if plan.machine.as_mill().acceleration else "without acceleration, expect longer"
@@ -268,10 +283,17 @@ def plan_sheet(plan: Plan) -> str:
         "## At a glance",
         "",
         f"- **{_n(len(plan.parts), 'part')}** on **{_n(len(plan.loads), 'sheet load')}** (each load is one job: "
-        f"clamp a sheet, zero, mill), **{_n(len(plan.groups), 'kind')} of sheet** (material and thickness)",
+        f"clamp a sheet, zero, mill), **{_n(len(plan.groups), 'kind')} of sheet** (material and thickness)"
+        if plan.own is None else
+        f"- **{_n(len(plan.parts), 'part')}**, milled from its own stock as `SETUP.md` says (one job: clamp the "
+        f"stock, zero, mill); not nested onto a board",
         f"- **{_n(len(files), 'G-code file')}**, **{_n(plan.tool_changes, 'tool change')}**, "
         f"Z zeroed {_n(len(files), 'time')}",
         f"- Milling time **{minutes(plan.minutes)}** (ESTIMATE, {accel}; air cuts, clamping and zeroing come on top)",
+    ]
+    if plan.own is not None:
+        return "\n".join(lines + _own_sheet(plan, plan.own))
+    lines += [
         "",
         "## Material",
         "",
@@ -302,11 +324,7 @@ def plan_sheet(plan: Plan) -> str:
         lines.append(f"| {part.name} | {part.material} {part.thickness:g} mm | {w:.0f} x {h:.0f} mm "
                      f"| {part.shape.area / 100:.0f} cm² | {load.number if load else '**none**'} "
                      f"| {f'{p.rotation} deg' if p and p.rotation else '-'} |")
-    lines += ["", "## Cutters", "", "| Cutter | Owned | Used for |", "|---|---|---|"]
-    for tid, used in plan.tools_used().items():
-        t = plan.tools[tid]
-        lines.append(f"| {tid} (D {t.diameter:g} mm, flute {t.flute_length:g} mm) | {'yes' if t.owned else '**no**'} "
-                     f"| {', '.join(used)} |")
+    lines += _cutters(plan)
     if plan.elsewhere:
         lines += ["", "## Not on the mill", "", "These parts need sheet material too, but are made on another machine:",
                   "", *[f"- {e}" for e in plan.elsewhere]]
@@ -324,6 +342,38 @@ def plan_sheet(plan: Plan) -> str:
         "",
     ]
     return "\n".join(lines)
+
+
+def _own_sheet(plan: Plan, own: Built) -> list[str]:
+    """PLAN.md's body for a plain job that was not nested: its stock, its files in milling order, cutters."""
+    st = own.job.stock
+    lines = ["", "## Material", "", "| Material | Thickness | In stock | Own stock |", "|---|---|---|---|"]
+    for g in plan.groups:
+        stock = "-" if g.info is None else "yes" if g.info.in_stock(g.thickness) else "**no**"
+        lines.append(f"| {g.title} | {g.thickness:g} mm | {stock} | {st.size_x:g} x {st.size_y:g} mm |")
+    lines += ["", "## Files, in milling order", "", "| File | Cutter | Milling time |", "|---|---|---|"]
+    lines += [f"| `{o.nc.name}` | {o.tool.id} | {o.minutes:.1f} min |" for o in own.outputs]
+    lines += ["", "## Parts", "", "| Part | Material | Size | Area |", "|---|---|---|---|"]
+    for part in plan.parts:
+        w, h = part.size
+        lines.append(f"| {part.name} | {part.material} {part.thickness:g} mm | {w:.0f} x {h:.0f} mm "
+                     f"| {part.shape.area / 100:.0f} cm² |")
+    lines += _cutters(plan)
+    lines += ["", "## Findings", "", *[f"- {f}" for f in plan.findings]] if plan.findings else []
+    lines += ["", "## On a board", "",
+              "Not nested: this job is milled from its own stock. `gcodile build <project> --sheet` also nests it "
+              "onto a board of the material library (`--sheet WxH` for an offcut) and adds that sheet load in "
+              "`sheets/`.", ""]
+    return lines
+
+
+def _cutters(plan: Plan) -> list[str]:
+    lines = ["", "## Cutters", "", "| Cutter | Owned | Used for |", "|---|---|---|"]
+    for tid, used in plan.tools_used().items():
+        t = plan.tools[tid]
+        lines.append(f"| {tid} (D {t.diameter:g} mm, flute {t.flute_length:g} mm) | {'yes' if t.owned else '**no**'} "
+                     f"| {', '.join(used)} |")
+    return lines
 
 
 def minutes(m: float) -> str:

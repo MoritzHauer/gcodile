@@ -122,6 +122,7 @@ Single-sheet projects use a plain `Job` with `Profile` / `Pocket` operations ins
   (more than a rounded corner), the plan when a sheet thickness is not in stock or a cutter is not owned.
 - Besides the per-layer files the build nests all parts onto boards (`out/sheets/`, one job per sheet load) and writes
   `out/PLAN.md` and `out/viewer.html`. `--sheet WxH` plans for an offcut instead of the library's board size.
+  A plain one-part `Job` is milled from its own stock and not nested unless `--sheet` is given.
 - Re-check any file on its own: `.venv/bin/gcodile check file.nc --machine <id> --stock WxDxT --tool <tool>`.
 - `gcodile code show <project>` prints the settings, objects, layers and the design checks without building.
   After you change a setting or redraw an object, read its warnings: a track that shows, pins off their track,

@@ -728,7 +728,7 @@ function stepSimulate(main) {
         ${row.files.map(f => `<a href="${file(f)}" target="_blank">${esc(f.split("/").pop())}</a>`).join(" · ")}</p>
       ${findings(row.findings)}</div>`).join("") : "";
   const plans = rep ? rep.machines.map(m => `<div class="card"><h3>${esc(m.title)} <small>(${m.machine})</small></h3>
-      <p>${m.boards.map(b => `${b.count} x ${esc(b.material)} board ${b.board.join(" x ")} mm${b.in_stock ? "" : ` <span class="chip warn">not in stock</span>`}`).join("; ")}.
+      <p>${m.own_stock ? "Milled from its own stock (see the layer above), not nested onto a board: <code>gcodile build --sheet</code> nests it." : `${m.boards.map(b => `${b.count} x ${esc(b.material)} board ${b.board.join(" x ")} mm${b.in_stock ? "" : ` <span class="chip warn">not in stock</span>`}`).join("; ")}.`}
       ${m.kind === "mill" ? `Milling <b>${fmt(m.minutes, 1)} min</b> (ESTIMATE), ${m.tool_changes} tool changes.` : `Cut ${fmt(m.cut_length)} mm.`}
       <a href="${file(m.plan)}" target="_blank">${esc(m.plan.split("/").pop())}</a>${m.viewer ? ` · <a href="${file(m.viewer)}" target="_blank">viewer.html (everything for the mill, with pictures)</a>` : ""}</p>
       <div class="figs">${m.loads.map(ld => `<figure>${ld.preview ? `<a href="${file(ld.preview)}" target="_blank"><img loading="lazy" src="${file(ld.preview)}" alt=""></a>` : ""}
@@ -741,7 +741,7 @@ function stepSimulate(main) {
     <small>Takes from a few seconds to a minute.</small></div>
   ${banner}${rep && rep.findings.length ? `<div class="card">${findings(rep.findings, true)}</div>` : ""}
   ${rep && rep.previews.stack ? `<div class="card"><h3>Front and exploded view</h3><figure><a href="${file(rep.previews.stack)}" target="_blank"><img src="${file(rep.previews.stack)}" alt="stack preview" style="max-height:560px"></a></figure></div>` : ""}
-  ${rep ? `<h3>${isPlate() ? "Machine files" : "Layers"}</h3>${layerCards}<h3>Plans: boards and sheet loads</h3>${plans}` : isPlate() ? "" : stack3d()}`;
+  ${rep ? `<h3>${isPlate() ? "Machine files" : "Layers"}</h3>${layerCards}<h3>${rep.machines.some(m => m.own_stock) ? "Plan" : "Plans: boards and sheet loads"}</h3>${plans}` : isPlate() ? "" : stack3d()}`;
   $("#dosim").onclick = () => run("simulate", {}, "Simulating: G-code, milled result, laser files, burn preview, nesting…");
   bindStack();
 }
@@ -755,11 +755,15 @@ function stepExport(main) {
   const v = S.v, rep = v.report;
   const zip = rep && !rep.stale ? v.zip : null;
   const machines = rep ? rep.machines.map(m => `<div class="card files"><h3>${esc(m.title)} <small>(${m.machine})</small></h3>
-      <p class="mute">Run the sheet loads in this order. Each SETUP.md says how to clamp, zero and run it.</p>
+      ${m.own_stock ? `<p class="mute">Milled from its own stock, not nested onto a board. Its SETUP.md says how to clamp, zero and run it.</p>
+      <table><thead><tr><th>Job</th><th>Files</th></tr></thead><tbody>
+      ${rep.layers.map(row => `<tr><td>${esc(row.name)}</td>
+        <td>${row.files.map(f => `<a href="${file(f)}" target="_blank">${esc(f.split("/").pop())}</a>`).join("<br>")} ${chips(row.findings)}</td></tr>`).join("")}
+      </tbody></table>` : `<p class="mute">Run the sheet loads in this order. Each SETUP.md says how to clamp, zero and run it.</p>
       <table><thead><tr><th>Sheet load</th><th>Parts</th><th>Files</th></tr></thead><tbody>
       ${m.loads.map(ld => `<tr><td>${esc(ld.name)}<br><small>${esc(ld.material)}</small></td><td>${ld.parts.map(esc).join(", ")}</td>
         <td>${ld.files.map(f => `<a href="${file(f)}" target="_blank">${esc(f.split("/").pop())}</a>`).join("<br>")} ${chips(ld.findings)}</td></tr>`).join("")}
-      </tbody></table>
+      </tbody></table>`}
       <p><a href="${file(m.plan)}" target="_blank">${esc(m.plan.split("/").pop())}</a>${m.viewer ? ` · <a href="${file(m.viewer)}" target="_blank">viewer.html</a>` : ""}</p></div>`).join("") : "";
   const labels = rep ? rep.layers.flatMap(row => row.files.filter(f => f.endsWith("-depth-labels.svg"))) : [];
   main.innerHTML = `<h2>${stepTitle("export")}</h2>

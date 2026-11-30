@@ -125,7 +125,7 @@ def _ok(rec: dict[str, Any]) -> dict[str, Any]:
 def test_b1_output(cheap):
     r, b = _ok(cheap["B1"]), BASE["cases"]["B1"]
     assert r["errors"] == 0
-    assert r["files"] == b["files"]
+    assert r["files"] == 1      # heart.nc: a one-part job builds no sheet layout without --sheet (baseline: 2 with it)
     assert r["lines"] <= b["lines"] * 1.10, f"B1 lines {r['lines']} > baseline {b['lines']} + 10 %"
     assert r["minutes"] <= b["minutes"] * 1.10, f"B1 minutes {r['minutes']} > baseline {b['minutes']} + 10 %"
 

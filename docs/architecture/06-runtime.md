@@ -32,10 +32,12 @@ simulation stages below, so the V-carve numbers are upper bounds until the basel
 
 ## 6.1 `gcodile build` of a plain V-carve job (B2-plain)
 
-A plain job is built twice: once on its own stock, and once more as sheet load S1, the same single part nested on
-a board (`project.build_project` in `gcodile/project.py`, `plan.parts_of_job`). With `GCODILE_WORKERS=1` the two
-builds run one after the other; with the default workers S1 runs in a worker beside the own build, so the CPU
-time and memory still double (D1). The times in the diagram are per build (half of the summed stage time).
+A plain job is built once, on its own stock (`project.build_project` in `gcodile/project.py`). Only with
+`gcodile build --sheet` is it built a second time, as sheet load S1, the same single part nested on a board
+(`plan.parts_of_job`); with the default workers S1 then runs in a worker beside the own build. The baseline
+numbers (B1, B2-plain, B2-clear) were measured before [#39](https://github.com/MoritzHauer/cnc-gcodile/pull/39), when every plain build did both (D1), so
+their wall time, CPU time and memory include the second build. The times in the diagram are per build (half of
+the summed stage time).
 
 ```mermaid
 sequenceDiagram
@@ -50,7 +52,7 @@ sequenceDiagram
   U->>M: gcodile build
   M->>P: build_project(job)
   P->>P: make_plan, the whole job as one part, 0.1 s
-  loop twice: own stock, then sheet load S1
+  loop own stock, and a second time as sheet load S1 only with --sheet
     P->>J: build_job
     J->>V: plan 11.6 s: carve_lines 5.6 s (medial 3.3 s), cut_in_levels 2.5 s, simplify of the moves 3.5 s
     V-->>J: moves

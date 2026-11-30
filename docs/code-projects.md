@@ -35,7 +35,8 @@ framed window. It has six settings and three objects (`fish`, `track`, `window`)
      for comparison.
    - **Back to the generated shape** deletes the drawing.
 3. **Simulate and check**, **Machine files**: these work as for image projects. You get the files of every layer,
-   the milled results, the nested sheet loads, `PLAN.md`, `viewer.html`, `STACK.md` and a zip.
+   the milled results, the nested sheet loads, `PLAN.md`, `viewer.html`, `STACK.md` and a zip. A plain one-part
+   `Job` is milled from its own stock: it has no sheet loads (`gcodile build <project> --sheet` nests it).
 
 The Decisions list shows every change and who made it (`app`, `cli`, `python` or an agent's name).
 

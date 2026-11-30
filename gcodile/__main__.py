@@ -1,6 +1,6 @@
 """CLI.
 
-  gcodile build projects/heart [--sheet 600x1000]           # build a project (a Job or a Stack), plan, viewer;
+  gcodile build projects/heart [--sheet [600x1000]]         # build a project (a Job or a Stack), plan, viewer;
                                                              # a workflow project (project.json): all its files
   gcodile check file.nc --machine shapeoko-3-xxl --stock 100x95x6 --tool flat-4mm-2f \\
           [--material wood] [--preview p.png]                     # check any .nc
@@ -477,8 +477,10 @@ def _main(argv) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="build a project: G-code, checks, previews, setup sheets, plan, viewer")
     b.add_argument("project", type=Path)
-    b.add_argument("--sheet", help="WxH in mm: nest onto boards of this size (e.g. an offcut) instead of the "
-                                   "material library's")
+    b.add_argument("--sheet", nargs="?", const="", metavar="WxH",
+                   help="nest onto boards: a stack's layers always are, a plain job only with this option (it is "
+                        "milled from its own stock otherwise). WxH in mm: boards of this size (e.g. an offcut) "
+                        "instead of the material library's")
     b.add_argument("--no-viewer", action="store_true", help="skip viewer.html")
     b.add_argument("--air-frame", action="store_true",
                    help="every mill file first traces the outer bound of its cuts 3 mm above the stock (nothing is cut; "
@@ -560,7 +562,7 @@ def _main(argv) -> int:
             server.serve_forever()
         return 0
     if a.cmd == "build" and plate.is_plate(a.project):
-        if a.sheet:
+        if a.sheet is not None:
             print("--sheet is not used for plates: the stock is the plate")
         if a.air_frame:
             print("--air-frame is not used for plates: switch on air_frame in the plate's mill settings")
@@ -572,7 +574,7 @@ def _main(argv) -> int:
             print(f"error: {e}", file=sys.stderr)
             return 2
     if a.cmd == "build" and not (a.project / "job.py").exists() and (a.project / wf.STATE).exists():
-        if a.sheet:
+        if a.sheet is not None:
             print("--sheet is not used for workflow projects: their boards come from gcodile/data/tools/materials.toml")
         if a.air_frame:
             print("--air-frame is not used for workflow projects: switch on air_frame in their mill settings")
@@ -591,7 +593,7 @@ def _main(argv) -> int:
             if len(size) != 2:
                 raise SystemExit(f"--sheet: width x height in mm, e.g. 600x1000 (not {a.sheet})")
             board = (size[0], size[1])
-        pb = build_project(project, out, board=board, viewer=not a.no_viewer)
+        pb = build_project(project, out, board=board, viewer=not a.no_viewer, sheet=a.sheet is not None)
         if pb.stack:
             print("== stack")
             for f in pb.stack.derived:
@@ -613,7 +615,8 @@ def _main(argv) -> int:
         print("== plan")
         for f in p.findings:
             print(f"  {f}")
-        print(f"  parts {len(p.parts)}, sheet loads {len(p.loads)}, files {len(p.files)}, tool changes {p.tool_changes}, "
+        where = "own stock (not nested: --sheet nests it)" if p.own else f"sheet loads {len(p.loads)}"
+        print(f"  parts {len(p.parts)}, {where}, files {len(p.files)}, tool changes {p.tool_changes}, "
               f"milling {minutes(p.minutes)} (ESTIMATE)")
         findings = pb.findings
         print(f"Setup sheet: {out / ('STACK.md' if isinstance(project, Stack) else 'SETUP.md')}")

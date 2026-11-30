@@ -41,8 +41,11 @@ Output in `projects/heart/out/`:
 | `heart.png` | Preview: toolpath and simulated stock |
 | `heart_milled.png` | The milled result simulated from the G-code (top view and 3D), red where the cutter cannot reach the design |
 | `heart.svg` | Part outline as SVG (Estlcam, Inkscape, LightBurn) |
-| `PLAN.md` | Plan: material and sheets needed, sheet loads, tool changes, run time, what is not in stock |
-| `sheets/S1-multiplex-8mm/` | The part nested onto a standard sheet: one job per sheet load, G-code per tool, its own SETUP.md |
+| `PLAN.md` | Plan: material, the files in milling order, tool changes, run time, what is not in stock |
+
+The heart is one part on its own stock, so it is not nested. `gcodile build projects/heart --sheet` also nests it
+onto a standard sheet: `sheets/S1-multiplex-8mm/`, one job per sheet load with G-code per tool and its own SETUP.md,
+and PLAN.md then lists the sheets and sheet loads.
 
 A build uses all CPU cores: the layers of a stack, the sheet loads and the laser files are made side by side in
 worker processes, while the main process draws the previews. The files are the same as one after the other;
@@ -254,8 +257,8 @@ Every build also answers the workshop questions before the mill runs:
   red marks what the cutter cannot reach (a pocket corner, a slit or a letter stroke narrower than the cutter, a notch),
   and the build warns when a real detail is lost, not just a corner rounded.
 - **Material.** `gcodile/data/tools/materials.toml` lists the sheets in stock (material, thicknesses, board size, default
-  600 x 1000 mm). The planner nests all parts of a project, grouped by material and thickness, onto as few boards as
-  it can (`gcodile/nest.py`: real outlines, rotations 0/90/180/270, small parts may go into another part's window,
+  600 x 1000 mm). The planner nests all parts of a layered project (a plain one-part job only with `--sheet`),
+  grouped by material and thickness, onto as few boards as it can (`gcodile/nest.py`: real outlines, rotations 0/90/180/270, small parts may go into another part's window,
   cutter plus web between parts so the tabs hold). A board larger than the machine is first sawn to what fits.
   `--sheet WxH` nests onto an offcut instead.
 - **Jobs.** Each sheet load is one job in `out/sheets/` with G-code per tool, so the number of jobs is the number of

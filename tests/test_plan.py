@@ -14,7 +14,7 @@ from gcodile.config import Material, load_machine, load_materials, load_tools
 from gcodile.job import build_job
 from gcodile.nest import Part, check_spacing, nest
 from gcodile.ops import Pocket, Profile, Tabs
-from gcodile.plan import machine_blank, make_plan, parts_of_stack
+from gcodile.plan import machine_blank, make_plan, parts_of_job, parts_of_stack
 from gcodile.project import build_project
 from gcodile.shapes import soften
 
@@ -189,3 +189,86 @@ def test_cli_build_with_an_offcut(tmp_path):
     out = tmp_path / "out"
     assert (out / "PLAN.md").exists() and not (out / "viewer.html").exists()
     assert len(list((out / "sheets").iterdir())) == 1  # both on one 120 x 90 offcut
+
+
+PLAIN_JOB = """
+from shapely.geometry import box
+from gcodile import Job, Stock
+from gcodile.ops import Profile, Tabs
+from gcodile.shapes import soften
+def job():
+    outline = soften(box(5, 5, 55, 35), 3)
+    return Job("plain", "shapeoko-3-xxl", Stock(60, 40, 4, "multiplex"), parts=[outline],
+               operations=[Profile(outline, "flat-4mm-2f", 4.8, side="outside", tabs=Tabs(2), label="outline",
+                                   stepdown=2.5, feed=800, plunge=300)])
+"""
+
+
+def plain_job():
+    space: dict = {}
+    exec(PLAIN_JOB, space)
+    return space["job"]()
+
+
+def test_one_part_job_builds_no_sheet_unless_asked(tmp_path):
+    """A plain job is one part, and its own files already make it: no sheet layout, a plan of its own files.
+    An older sheets/ from a build with --sheet is removed, so nothing points at a sheet that is not made."""
+    stale = tmp_path / "sheets" / "S1-multiplex-4mm"
+    stale.mkdir(parents=True)
+    (stale / "S1-multiplex-4mm.nc").write_text("G21\n")
+    pb = build_project(plain_job(), tmp_path)
+    assert not (tmp_path / "sheets").exists() and sorted(p.name for p in tmp_path.rglob("*.nc")) == ["plain.nc"]
+    assert pb.plan.own is pb.own and not pb.plan.loads and pb.plan.files == pb.own.outputs
+    assert pb.plan.minutes == pb.own.minutes and pb.plan.tool_changes == 0
+    plan = (tmp_path / "PLAN.md").read_text()
+    assert "milled from its own stock" in plan and "| `plain.nc` | flat-4mm-2f |" in plan and "60 x 40 mm" in plan
+    assert "sheets/" not in plan.replace("in `sheets/`.", "") and "Sheet loads" not in plan
+    page = pb.viewer.read_text()
+    assert '<section id="tab-sheets">' not in page and 'data-go="sheets"' not in page and "sheet load " not in page
+    assert '<section id="tab-layers">' in page and "milled from its own stock" in page
+    assert len(pb.findings) == len({id(f) for f in pb.findings})   # the own files' findings are counted once
+
+
+def test_one_part_job_with_sheet_builds_the_sheet_as_before(tmp_path):
+    """With --sheet the job is also nested on a library board, as every build did before: the same sheet job."""
+    (tmp_path / "job.py").write_text(PLAIN_JOB)
+    assert main(["build", str(tmp_path), "--sheet", "--no-viewer"]) == 0
+    out = tmp_path / "out"
+    [folder] = (out / "sheets").iterdir()
+    assert folder.name == "S1-multiplex-4mm" and (out / "plain.nc").exists()
+    job = plain_job()
+    [ld] = make_plan(job.name, job.machine, parts_of_job(job), TOOLS).loads
+    ref = build_job(ld.job, tmp_path / "ref", view3d=False)
+    assert (folder / f"{folder.name}.nc").read_text() == ref.outputs[0].nc.read_text()
+    assert (folder / "SETUP.md").read_text() == (tmp_path / "ref" / "SETUP.md").read_text()
+    plan = (out / "PLAN.md").read_text()
+    assert "## Sheet loads, in milling order" in plan and "`sheets/S1-multiplex-4mm/S1-multiplex-4mm.nc`" in plan
+    assert "own stock" not in plan
+    pb = build_project(plain_job(), tmp_path / "b", board=(200, 150), viewer=False)   # an offcut size nests, too
+    assert pb.plan.own is None and pb.plan.loads[0].group.board == (200, 150)
+
+
+def test_arcs_reach_a_one_part_job_with_and_without_sheet(tmp_path):
+    """`gcodile build --arcs` writes G2/G3 into the plain job's own file, and with --sheet into S1 as well."""
+    has_arcs = lambda f: any(line.startswith(("G2 ", "G3 ")) for line in f.read_text(encoding="ascii").splitlines())
+    round_job = PLAIN_JOB.replace("soften(box(5, 5, 55, 35), 3)", "box(5, 5, 55, 35).centroid.buffer(15, 64)")
+    (tmp_path / "job.py").write_text(round_job)   # a circle: long runs of short cuts on one arc
+    assert main(["build", str(tmp_path), "--arcs", "--no-viewer"]) == 0
+    out = tmp_path / "out"
+    assert has_arcs(out / "plain.nc") and not (out / "sheets").exists()
+    assert "## Arcs" in (out / "SETUP.md").read_text(encoding="utf-8")
+    assert main(["build", str(tmp_path), "--arcs", "--sheet", "--no-viewer"]) == 0
+    [folder] = (out / "sheets").iterdir()
+    assert has_arcs(out / "plain.nc") and has_arcs(folder / f"{folder.name}.nc")
+    assert main(["build", str(tmp_path), "--no-viewer"]) == 0
+    assert not has_arcs(out / "plain.nc")
+
+
+def test_a_layered_project_is_nested_with_or_without_sheet(tmp_path):
+    """A stack keeps today's behaviour: its layers are nested onto sheets either way, the same plan."""
+    plain = build_project(plate_stack(), tmp_path / "a", viewer=False)
+    asked = build_project(plate_stack(), tmp_path / "b", viewer=False, sheet=True)
+    assert plain.plan.own is None and asked.plan.own is None and plain.plan.loads
+    assert (tmp_path / "a" / "PLAN.md").read_text() == (tmp_path / "b" / "PLAN.md").read_text()
+    names = lambda d: sorted(p.relative_to(d).as_posix() for p in d.rglob("*.nc"))
+    assert names(tmp_path / "a") == names(tmp_path / "b") and any(n.startswith("sheets/") for n in names(tmp_path / "a"))

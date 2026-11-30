@@ -163,7 +163,8 @@ def _finish_mill(p: Project, machine, stack, plan, todo, layer_builds, load_buil
 
 def mill_summary(rel, machine: Machine, plan, out: Path, viewer: Path | None) -> dict:
     """A mill's plan for the report: boards, sheet loads in order with files and findings, time. `out` holds
-    PLAN.md and sheets/; `rel` turns a path into the one the report shows."""
+    PLAN.md and sheets/; `rel` turns a path into the one the report shows. A plain code job that was not nested
+    (`own_stock`) has no boards and no sheet loads: its files are in its layer row."""
     loads = []
     for ld in plan.loads:
         b = ld.built
@@ -175,7 +176,9 @@ def mill_summary(rel, machine: Machine, plan, out: Path, viewer: Path | None) ->
     return {"machine": machine.id, "title": machine.title, "kind": "mill", "plan": rel(out / "PLAN.md"),
             "viewer": rel(viewer) if viewer else None, "loads": loads, "findings": plan.findings,
             "boards": [{"material": g.label, "count": len(g.sheets), "board": list(g.board), "blank": list(g.blank),
-                        "in_stock": bool(g.info and g.info.in_stock(g.thickness))} for g in plan.groups],
+                        "in_stock": bool(g.info and g.info.in_stock(g.thickness))} for g in plan.groups
+                       if plan.own is None],
+            "own_stock": plan.own is not None,
             "minutes": plan.minutes, "tool_changes": plan.tool_changes, "files": len(plan.files)}
 
 

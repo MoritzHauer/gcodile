@@ -463,7 +463,7 @@ def test_machining_values_reach_layer_and_sheet_gcode(tmp_path, stack):
         assert p.cut_tool == "flat-6mm-2f"          # before planning
     else:
         assert all(op.tool == "flat-6mm-2f" for op in p.operations)
-    built = build_project(p, cp.out, viewer=False)
+    built = build_project(p, cp.out, viewer=False, sheet=True)   # a plain job is nested only when asked for
     files = sorted(cp.out.rglob("*.nc"))
     assert any("sheets" in f.parts for f in files)
     assert any("sheets" not in f.parts for f in files)
@@ -555,3 +555,15 @@ def test_laser_only_stack_has_no_machining_card(tmp_path):
     text = text.replace("creality-falcon2-22w", next(mid for mid in machine_ids() if load_machine(mid).kind == "laser"))
     (cp.folder / "job.py").write_text(text)
     assert code.view(cp)["machining"] == []
+
+
+def test_plain_code_job_report_names_its_own_stock_not_a_sheet(tmp_path):
+    """The app's report of a one-part job: no sheet loads or boards to show, its files are in its layer row."""
+    cp = machining_project(tmp_path)
+    report = code.export(cp)["report"]
+    [m] = report["machines"]
+    assert m["own_stock"] is True and m["loads"] == [] and m["boards"] == [] and m["files"] == 1
+    [row] = report["layers"]
+    assert [f.split("/")[-1] for f in row["files"]] == ["speeds.nc", "SETUP.md"]
+    assert not (cp.out / "sheets").exists()
+    assert not [f for f in code.export(cp)["files"] if "/sheets/" in f]

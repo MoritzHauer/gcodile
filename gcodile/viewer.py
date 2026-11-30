@@ -7,8 +7,8 @@ every section is shown one below the other.
 Tabs: Plan (material, sheet loads, tool changes, time, warnings), Design (the artwork; a stack
 with a slider per moving layer), Layers or Milled (per layer: the sheet as drawn, the simulated milled
 result with the difference to the design, a 3D view, the toolpaths; a laser layer's preview and files),
-Sheets (nested sheet loads: layout, milled result, toolpaths), Stack (front views, exploded view, loose
-pieces), Files.
+Sheets (nested sheet loads: layout, milled result, toolpaths; not for a plain job built without --sheet),
+Stack (front views, exploded view, loose pieces), Files.
 """
 from __future__ import annotations
 
@@ -50,7 +50,8 @@ def _page(pb: ProjectBuild, out: Path) -> str:
         tabs.append(("layers", "Layers", "".join(u for _, u in sorted(units, key=lambda u: u[0]))))
     elif pb.own is not None:
         tabs.append(("layers", "Milled", _unit(pb, pb.own, pb.own.job.name, None)))
-    tabs.append(("sheets", "Sheets", _sheets(pb)))
+    if pb.plan.own is None:
+        tabs.append(("sheets", "Sheets", _sheets(pb)))
     if pb.stack:
         tabs.append(("stack", "Stack", _figure(pb.stack.preview, "Front views at the motion positions and the exploded view",
                                                "wide")
@@ -81,6 +82,8 @@ Run times are estimates. Every new file runs as an air cut first.</footer>
 
 def _plan(pb: ProjectBuild) -> str:
     p = pb.plan
+    if p.own is not None:
+        return _own_plan(pb, p.own)
     accel = "with acceleration" if p.machine.as_mill().acceleration else "without acceleration"
     cards = [
         (len(p.parts), "parts"),
@@ -90,8 +93,7 @@ def _plan(pb: ProjectBuild) -> str:
         (p.tool_changes, "tool changes"),
         (minutes(p.minutes), f"milling time (ESTIMATE, {accel})"),
     ]
-    out = ['<div class="cards">' + "".join(f'<div class="card"><b>{E(str(v))}</b><span>{E(t)}</span></div>'
-                                           for v, t in cards) + "</div>"]
+    out = [_cards(cards)]
     rows = []
     for g in p.groups:
         stock = "-" if g.info is None else "yes" if g.info.in_stock(g.thickness) else '<b class="bad">no</b>'
@@ -127,16 +129,47 @@ def _plan(pb: ProjectBuild) -> str:
                     f"<td>{w:.0f} x {h:.0f} mm</td><td>{part.shape.area / 100:.0f} cm²</td>"
                     f"<td>{load.number if load else '<b class=bad>none</b>'}</td><td>{pl.rotation if pl else '-'} deg</td></tr>")
     out.append("<h3>Parts</h3>" + _table(["Part", "Material", "Size", "Area", "Load", "Turned"], rows))
+    out.append(_cutters(p))
+    out.append("<h3>Findings</h3>" + _findings(pb.plan.findings + (pb.stack.derived if pb.stack else []), open_all=True))
+    out.append(f"<p class=note>Nesting: real outlines, rotations 0/90/180/270, {p.margin:g} mm from the sheet edge, "
+               f"both cutters plus a {p.web:g} mm web between parts. A greedy heuristic, not an optimum.</p>")
+    return "".join(out)
+
+
+def _own_plan(pb: ProjectBuild, own: Built) -> str:
+    """The plan of a plain job that was not nested: its own stock and files, cutters, findings."""
+    p, st = pb.plan, own.job.stock
+    accel = "with acceleration" if p.machine.as_mill().acceleration else "without acceleration"
+    out = [_cards([(len(p.parts), "parts"), (len(p.files), "G-code files"), (p.tool_changes, "tool changes"),
+                   (minutes(p.minutes), f"milling time (ESTIMATE, {accel})")])]
+    rows = [f"<tr><td>{E(g.title)}</td><td>{g.thickness:g} mm</td>"
+            f"<td>{'-' if g.info is None else 'yes' if g.info.in_stock(g.thickness) else '<b class=bad>no</b>'}</td>"
+            f"<td>{st.size_x:g} x {st.size_y:g} mm</td></tr>" for g in p.groups]
+    out.append("<h3>Material</h3>" + _table(["Material", "Thickness", "In stock", "Own stock"], rows))
+    out.append('<h3>Files, in milling order</h3><p>One job: clamp the stock, zero X/Y/Z, run the files '
+               '(<a href="#tab-layers" data-go="layers">Milled</a>). Z is zeroed again after every tool change.</p>'
+               + _table(["File", "Cutter", "Milling"], [f"<tr><td><code>{E(o.nc.name)}</code></td><td>{E(o.tool.id)}</td>"
+                                                        f"<td>{o.minutes:.1f} min</td></tr>" for o in own.outputs]))
+    out.append(_cutters(p))
+    out.append("<h3>Findings</h3>" + _findings(p.findings, open_all=True))
+    out.append("<p class=note>Not nested onto a board: this job is milled from its own stock. "
+               "<code>gcodile build &lt;project&gt; --sheet</code> also nests it (<code>--sheet WxH</code> for an "
+               "offcut) and adds the sheet load.</p>")
+    return "".join(out)
+
+
+def _cards(cards: list[tuple]) -> str:
+    return ('<div class="cards">' + "".join(f'<div class="card"><b>{E(str(v))}</b><span>{E(t)}</span></div>'
+                                            for v, t in cards) + "</div>")
+
+
+def _cutters(p) -> str:
     rows = []
     for tid, used in p.tools_used().items():
         t = p.tools[tid]
         rows.append(f"<tr><td>{E(tid)}</td><td>D {t.diameter:g} mm, flute {t.flute_length:g} mm</td>"
                     f"<td>{'yes' if t.owned else '<b class=bad>no</b>'}</td><td>{E(', '.join(used))}</td></tr>")
-    out.append("<h3>Cutters</h3>" + _table(["Cutter", "Size", "Owned", "Used for"], rows))
-    out.append("<h3>Findings</h3>" + _findings(pb.plan.findings + (pb.stack.derived if pb.stack else []), open_all=True))
-    out.append(f"<p class=note>Nesting: real outlines, rotations 0/90/180/270, {p.margin:g} mm from the sheet edge, "
-               f"both cutters plus a {p.web:g} mm web between parts. A greedy heuristic, not an optimum.</p>")
-    return "".join(out)
+    return "<h3>Cutters</h3>" + _table(["Cutter", "Size", "Owned", "Used for"], rows)
 
 
 # ------------------------------------------------------------------ design
