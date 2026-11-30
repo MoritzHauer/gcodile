@@ -1,6 +1,6 @@
 # OMTech MAX1060 (100 W CO2)
 
-Machine profile: `machines/omtech-max1060.toml`. Supported by the workflow (`gcodile app`, `gcodile/laser/`): cut and fill
+Machine profile: `gcodile/data/machines/omtech-max1060.toml`. Supported by the workflow (`gcodile app`, `gcodile/laser/`): cut and fill
 engrave as an SVG for LightBurn, checked and burn-simulated. No laser material library yet (ROADMAP phase 3).
 
 ## Facts
@@ -16,4 +16,4 @@ LightBurn drives the machine, so gcodile hands over **files for LightBurn** inst
 ## Open questions
 - Controller model and firmware?
 - Which lens (focal length)? Is air assist available?
-- Existing material settings (power/speed per material and thickness), to seed `tools/laser-co2.toml`?
+- Existing material settings (power/speed per material and thickness), to seed `gcodile/data/tools/laser-co2.toml`?

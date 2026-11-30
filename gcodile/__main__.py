@@ -19,7 +19,7 @@ from pathlib import Path
 from . import code, gcode, plate, plate_layers, sim
 from . import workflow as wf
 from .check import check
-from .config import Stock, load_machine, load_tools, machine_ids
+from .config import MissingData, Stock, load_machine, load_tools, machine_ids
 from .plan import minutes
 from .project import build_project
 from .stack import Stack
@@ -203,7 +203,7 @@ def _plate_parser(sub) -> None:
     p.add_argument("--machine", help="a mill profile (default shapeoko-3-xxl)")
     p.add_argument("--width", type=float, help="stock X in mm (default 300)")
     p.add_argument("--length", type=float, help="stock Y in mm (default 200)")
-    p.add_argument("--material", help="from tools/materials.toml (default multiplex)")
+    p.add_argument("--material", help="from gcodile/data/tools/materials.toml (default multiplex)")
     p.add_argument("--thickness", type=float, help="nominal thickness in mm (default 8)")
     p.add_argument("--no-outline", action="store_true", help="no cut-out outline")
     proj(cs.add_parser("show", help="the plate, its colours, objects, job steps and what the checks find"))
@@ -465,6 +465,14 @@ def _workflow(a) -> int:
 
 
 def main(argv=None) -> int:
+    try:
+        return _main(argv)
+    except MissingData as e:   # a broken install: say so, never an empty success
+        print(f"gcodile: error: {e}", file=sys.stderr)
+        return 2
+
+
+def _main(argv) -> int:
     ap = argparse.ArgumentParser(prog="gcodile")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="build a project: G-code, checks, previews, setup sheets, plan, viewer")
@@ -500,7 +508,7 @@ def main(argv=None) -> int:
                         "(default 0,0: the corner; a gcodile layer: see its SETUP.md)")
     c.add_argument("--tool", required=True)
     c.add_argument("--material", default="wood")
-    c.add_argument("--machine", required=True, choices=machine_ids())
+    c.add_argument("--machine", required=True, help="a machine profile id (gcodile machines)")
     c.add_argument("--preview", type=Path)
     s = sub.add_parser("app", help="projects in the browser: the image workflow (image -> layers -> material -> "
                                    "process -> simulation -> machine files) and code projects (settings, redrawn "
@@ -559,7 +567,7 @@ def main(argv=None) -> int:
             return 2
     if a.cmd == "build" and not (a.project / "job.py").exists() and (a.project / wf.STATE).exists():
         if a.sheet:
-            print("--sheet is not used for workflow projects: their boards come from tools/materials.toml")
+            print("--sheet is not used for workflow projects: their boards come from gcodile/data/tools/materials.toml")
         if a.air_frame:
             print("--air-frame is not used for workflow projects: switch on air_frame in their mill settings")
         return _workflow(argparse.Namespace(step="export", project=a.project))
@@ -603,6 +611,8 @@ def main(argv=None) -> int:
         if pb.viewer:
             print(f"Viewer: {pb.viewer}")
     else:
+        if a.machine not in machine_ids():
+            ap.error(f"check: --machine {a.machine!r} is not a machine profile (choose from {', '.join(machine_ids())})")
         sx, sy, sz = (float(v) for v in a.stock.lower().split("x"))
         ox, oy = (float(v) for v in a.origin.split(","))
         stock = Stock(sx, sy, sz, a.material, origin=(ox, oy))

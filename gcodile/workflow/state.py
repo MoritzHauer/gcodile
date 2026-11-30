@@ -67,9 +67,9 @@ class LayerSpec:
     name: str
     levels: dict[str, list[int]] = field(default_factory=dict)   # role -> trace levels on this layer
     color: str = "#e2cfa8"                  # its finish, for previews
-    material: str = "multiplex"             # tools/materials.toml
+    material: str = "multiplex"             # gcodile/data/tools/materials.toml
     thickness: float = 3.0
-    machine: str = ""                       # machines/<id>.toml; its kind decides the process
+    machine: str = ""                       # gcodile/data/machines/<id>.toml; its kind decides the process
     pocket_depth: float = 2.0               # mill: the top level and pockets, mm below the face
     engrave_depth: float = 0.5              # mill: engraving, mm below the face
     tool: str = ""                          # mill: cutter for pockets and engraving, "" = the cut tool

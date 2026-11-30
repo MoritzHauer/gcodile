@@ -39,7 +39,7 @@ class Job:
 
     def tool(self, tool_id: str) -> Tool:
         if self.tools is None or tool_id not in self.tools:
-            raise KeyError(f"unknown tool '{tool_id}' (see tools/{self.machine.as_mill().tools}.toml)")
+            raise KeyError(f"unknown tool '{tool_id}' (see gcodile/data/tools/{self.machine.as_mill().tools}.toml)")
         return self.tools[tool_id]
 
 

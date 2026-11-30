@@ -1,9 +1,10 @@
 """Motifs: shapes to place on a layer or a plate (a cloud, a star, a bird), from the libraries, and text.
 
-  tools/motifs/<name>.svg       the shared library, in the repo
-  private/motifs/<name>.svg     the owner's own, gitignored like everything in private/
-  tools/icons/<set>/<name>.svg  bundled icon sets (read-only), fetched by tools/fetch_bundled.py; their licences
-                                and authors are in tools/icons/index.json (`credits()` for the setup sheet)
+  gcodile/data/tools/motifs/<name>.svg       the shared library, shipped with the package
+  private/motifs/<name>.svg                  the owner's own, in the checkout, gitignored like everything in private/
+  gcodile/data/tools/icons/<set>/<name>.svg  bundled icon sets (read-only), fetched by scripts/fetch_bundled.py;
+                                             their licences and authors are in gcodile/data/tools/icons/index.json
+                                             (`credits()` for the setup sheet)
 
 A motif is any SVG in mm: its filled areas and closed outlines (any colour) make the shape, holes included
 (even-odd). It is used at its drawn size (scale 1) and placed by its centre. Read with the laser SVG reader, so
@@ -24,7 +25,7 @@ from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .config import ROOT
+from .config import DATA, ROOT, data_path
 from .laser.svg import read_svg
 from .raster import polygons
 from .shapes import stroke_text
@@ -32,7 +33,8 @@ from .shapes import text as text_shape
 
 LIBRARIES = {"shared": ("tools", "motifs"), "private": ("private", "motifs")}   # writable
 ICONS = ("tools", "icons")  # one folder per bundled icon set
-HOME = ROOT                 # where the libraries are (tests point it elsewhere)
+HOME = ROOT                 # where the private library is (tests point it elsewhere)
+SHIPPED = data_path(DATA)   # where the shared library and the icon sets are (tests point it elsewhere)
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,48}")
 
 
@@ -41,12 +43,12 @@ class MotifError(ValueError):
 
 
 def icon_sets(root: Path | None = None) -> dict:
-    """The bundled icon sets: name -> title, licence, url, attribution (from tools/icons/index.json)."""
+    """The bundled icon sets: name -> title, licence, url, attribution (from gcodile/data/tools/icons/index.json)."""
     return _index(root)["sets"]
 
 
 def _index(root: Path | None = None) -> dict:
-    path = Path(root or HOME).joinpath(*ICONS, "index.json")
+    path = Path(root or SHIPPED).joinpath(*ICONS, "index.json")
     if not path.is_file():
         return {"sets": {}, "icons": {}}
     return _read_index(str(path), path.stat().st_mtime_ns)
@@ -63,9 +65,9 @@ def libraries(root: Path | None = None) -> list[str]:
 
 def library_dir(library: str, root: Path | None = None) -> Path:
     if library in LIBRARIES:
-        return Path(root or HOME).joinpath(*LIBRARIES[library])
+        return Path(root or (HOME if library == "private" else SHIPPED)).joinpath(*LIBRARIES[library])
     if library in icon_sets(root):
-        return Path(root or HOME).joinpath(*ICONS, library)
+        return Path(root or SHIPPED).joinpath(*ICONS, library)
     raise MotifError(f"no library '{library}' (libraries: {', '.join(libraries(root))})")
 
 
@@ -169,7 +171,7 @@ def file_parts(path: Path) -> dict[str, BaseGeometry]:
     return _load_parts(str(path), path.stat().st_mtime_ns)
 
 
-FONTS = {  # purpose -> font file under tools/fonts/ (None: DejaVu Sans Bold, which ships with matplotlib)
+FONTS = {  # purpose -> font file under gcodile/data/tools/fonts/ (None: DejaVu Sans Bold, which ships with matplotlib)
     "sans": None,                          # bold letters to pocket or to stand up
     "stencil": "AllertaStencil-Regular.ttf",  # bridges keep the counters (o, a, e) when letters are cut through
     "stroke": "futural.jhf",               # single-stroke (Hershey): lines for a groove as wide as the cutter
@@ -180,7 +182,7 @@ def font_path(font: str) -> str | None:
     if font not in FONTS:
         raise MotifError(f"no font {font!r} (fonts: {', '.join(FONTS)})")
     name = FONTS[font]
-    return str(ROOT / "tools" / "fonts" / name) if name else None
+    return str(data_path(DATA.joinpath("tools", "fonts", name))) if name else None
 
 
 def text(s: str, height: float = 10.0, font: str = "sans") -> BaseGeometry:

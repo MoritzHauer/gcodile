@@ -1,6 +1,6 @@
 # Cloudray MP-60 (fiber)
 
-Machine profile: `machines/cloudray-mp60.toml`. **Not yet supported by the pipeline**: the workflow can write its
+Machine profile: `gcodile/data/machines/cloudray-mp60.toml`. **Not yet supported by the pipeline**: the workflow can write its
 LightBurn-style SVG, but warns, since the software and the work field are unknown. Most fields still need checking.
 
 ## Facts (to be verified)

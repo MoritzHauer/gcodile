@@ -3,7 +3,8 @@ name = "gcodile"
 version = "0.1.0"
 description = "Code-first toolchain for DIY CNC milling and laser projects"
 requires-python = ">=3.11"
-dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8", "pillow>=10.0", "pyvoronoi>=1.2.8"]
+dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8", "pillow>=10.0", "pyvoronoi>=1.2.8",
+                "contourpy>=1.2"]   # milled.py, trace.py: height grids to contour lines
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6", "mypy>=1.11", "types-shapely"]
@@ -19,7 +20,9 @@ build-backend = "setuptools.build_meta"
 packages = ["gcodile", "gcodile.laser", "gcodile.workflow"]
 
 [tool.setuptools.package-data]
-gcodile = ["app.html"]
+# the machine profiles and libraries ship inside the package (gcodile/config.py reads them with importlib.resources)
+gcodile = ["app.html", "data/machines/*.toml", "data/tools/*.toml", "data/tools/fonts/*", "data/tools/motifs/*",
+           "data/tools/icons/index.json", "data/tools/icons/*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "bench"]

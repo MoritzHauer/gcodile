@@ -204,8 +204,9 @@ def inventory(plan: Plan, materials: dict[str, Material]) -> list[Finding]:
     out = []
     for g in plan.groups:
         if g.info is None:
-            out.append(Finding("WARNING", f"material '{g.material}' ({g.thickness:g} mm) is not in tools/materials.toml: "
-                                          f"stock not checked, {g.board[0]:g} x {g.board[1]:g} mm boards assumed"))
+            out.append(Finding("WARNING", f"material '{g.material}' ({g.thickness:g} mm) is not in "
+                                          f"gcodile/data/tools/materials.toml: stock not checked, "
+                                          f"{g.board[0]:g} x {g.board[1]:g} mm boards assumed"))
         elif not g.info.in_stock(g.thickness):
             have = ", ".join(f"{v:g}" for v in g.info.thicknesses) or "none"
             out.append(Finding("WARNING", f"needs {g.label}: not in stock (in stock: {have} mm)"))

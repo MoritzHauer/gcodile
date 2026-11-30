@@ -8,7 +8,7 @@ rules that do not share the generator's code, simulates it, and writes a preview
 ([README](../../README.md), [ROADMAP](../../ROADMAP.md) "Principles").
 
 Projects are Python (`projects/<name>/job.py`) or a readable `project.json` from the workflow app. Everything in
-`out/` is generated. Concrete machines are data (`machines/<id>.toml`), never code.
+`out/` is generated. Concrete machines are data (`gcodile/data/machines/<id>.toml`, shipped in the package), never code.
 
 ## Stakeholders
 

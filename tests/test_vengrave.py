@@ -116,7 +116,7 @@ def test_the_checker_accepts_letters_and_stroke_text(tool_id):
     """Outline text and single-stroke text in one file: ASCII, G21/G90, the first move up, no ERROR or WARNING
     from the checker, and no pass deeper than the stepdown."""
     letters = affinity.translate(text("Hi 8", 7), 6, 22)
-    strokes = affinity.translate(stroke_text("CNC", 8, str(ROOT / "tools/fonts/futural.jhf")), 40, 22)
+    strokes = affinity.translate(stroke_text("CNC", 8, str(ROOT / "gcodile/data/tools/fonts/futural.jhf")), 40, 22)
     job = Job("check", MACHINE, STOCK, tools=TOOLS)
     tps = [VEngrave(letters, tool_id, label="letters").generate(job),
            VEngrave(strokes, tool_id, width=1.0, label="strokes").generate(job)]

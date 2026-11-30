@@ -66,11 +66,11 @@ the same names as in the app's API (`gcodile/app.py`: `OPS`).
 - **Objects** sit on a layer on top of its shapes, each with its own effects. `--sheet add|cut|none`: material
   added, cut out, or the sheet left as it is. `--face`: any of `top`, `pocket`, `engrave`, `outline` that fit
   together (not with a cut-out; top and pocket exclude each other). x and y are the object's centre in mm. Motifs come
-  from `tools/motifs/` (shared) or `private/motifs/` (personal). Use `private/` for anything personal, and placeholder
+  from `gcodile/data/tools/motifs/` (shared) or `private/motifs/` (personal). Use `private/` for anything personal, and placeholder
   text (`Name`) unless the owner gave you the words. A detached shape is copied to `objects/` and leaves its level
   until its object is removed.
 - **Machines** decide the process: lasers get a LightBurn SVG (red hairline cut, black fill engrave), mills get
-  G-code per cutter. Material comes from `tools/materials.toml`; a thickness not in stock is a warning.
+  G-code per cutter. Material comes from `gcodile/data/tools/materials.toml`; a thickness not in stock is a warning.
 
 ## Code projects in the same app
 

@@ -174,7 +174,7 @@ class Layer:
     pockets: list[Pocket] = field(default_factory=list)  # recesses milled into the front face
     paint: list[tuple[BaseGeometry, str]] = field(default_factory=list)  # colour areas (previews, templates)
     motion: Rotary | Linear | PinTrack | None = None
-    material: str | None = None         # tools/materials.toml id; None = the stack's material
+    material: str | None = None         # gcodile/data/tools/materials.toml id; None = the stack's material
     back_pockets: list[Pocket] = field(default_factory=list)  # recesses in the back face, drawn seen from the front
     engrave: BaseGeometry | None = None  # areas burned dark into the front face (laser layers)
     machine: str | None = None          # machine id it is made on; None = the stack's machine
@@ -240,7 +240,7 @@ class Stack:
     name: str
     machine: Machine                    # a Machine, or its id in machines/ (loaded on creation)
     planes: list                        # Layer or tuple of Layers, back to front
-    material: str = "wood"              # tools/materials.toml id (or a tool preset key) for every layer
+    material: str = "wood"              # gcodile/data/tools/materials.toml id (or a tool preset key) for every layer
     cut_tool: str = "flat-4mm-2f"       # outlines, windows and holes
     overcut: float = 0.8                # through cuts reach this far into the spoilboard
     stepdown: float | None = None       # for through cuts; None = library preset

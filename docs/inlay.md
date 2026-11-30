@@ -70,7 +70,7 @@ on failure.
 - `regions` are the filled shapes that become the inlay, as closed outlines of straight pieces (curves as many
   short ones), each with optional `holes`. Text must be converted to paths first.
 - `base_thickness` and `plug_thickness`: measure both boards. There is no default.
-- `vbit` and `clear_tool` are ids from `tools/mill.toml`. `clear_tool` may be `null` (V-bit only).
+- `vbit` and `clear_tool` are ids from `gcodile/data/tools/mill.toml`. `clear_tool` may be `null` (V-bit only).
 - `cut_carrier`: the flat cutter cuts the plug's plate (the drawing plus 6 mm all round) out of its board, 0.8 mm
   into the spoilboard, with four tabs. Default: yes when there is a flat cutter, unless `clear_outside` is on.
 - `clear_outside` (default false): instead of the plate being cut out, the flat cutter clears the whole inlay
@@ -98,7 +98,7 @@ least 1 mm inside every edge of the board. The fit is then checked on the whole 
 
 - The 0.2 mm flat tip is the owner's statement for the 30° and 60° bits and an assumption for the 45° bit. The
   cutting diameter and cutting length are typical values for 1/8" single-flute engraving bits, not measurements:
-  **measure the real bits** and correct `tools/mill.toml`.
+  **measure the real bits** and correct `gcodile/data/tools/mill.toml`.
   The cutting length limits how deep the plug can be cut, so a shorter real bit means a shallower pocket.
 - Speeds are **ESTIMATE**, careful first values: 18,000 rpm, feed 180 mm/min, plunge 50 mm/min, 0.5 mm per pass.
   They are not from the FLKA checklist. Raise nothing before a test cut.

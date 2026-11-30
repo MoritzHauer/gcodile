@@ -222,7 +222,7 @@ def test_make_dialog_tabs_and_menu_names():
 def test_dropdowns_follow_the_libraries():
     inx = (ROOT / "inkscape" / "gcodile_make.inx").read_text()
     cutters = dict(re.findall(r'<option value="(flat-[^"]+)">([^<]+)</option>', inx))
-    lib = tomllib.loads((ROOT / "tools" / "mill.toml").read_text())
+    lib = tomllib.loads((ROOT / "gcodile" / "data" / "tools" / "mill.toml").read_text())
     want = {k for k, t in lib.items() if t["type"] == "flat" and "wood" in t.get("presets", {})}
     assert set(cutters) == want
     assert all(name == f"Flat {lib[k]['diameter']:g} mm, {lib[k]['flutes']} flutes" for k, name in cutters.items())

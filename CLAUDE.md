@@ -15,7 +15,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 
 ## Design rule: keep the core machine-agnostic
 - Code may depend on a machine **kind** (`mill`, `laser`) and on profile fields, never on a concrete machine.
-- Everything about a concrete machine goes into `machines/<id>.toml` (data) and `docs/machines/<id>.md` (how to operate it).
+- Everything about a concrete machine goes into `gcodile/data/machines/<id>.toml` (data) and `docs/machines/<id>.md` (how to operate it).
   A new machine is a new profile, not a code change. If a profile needs a new field, add it to the kind's spec in `gcodile/config.py`.
 - Mark unverified profile values with `VERIFY` (assumption) or `ESTIMATE` (rough number), so they don't pass as facts.
 
@@ -33,7 +33,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 - G-code: ASCII only, G21/G90, the first move is a vertical `G0 Z<safe>`. Spindle commands only when the profile says `spindle_control = "gcode"`.
 
 ## Data provenance
-- `tools/mill.toml` presets are starting values from the FLKA Shapeoko checklist and the upper limit for now. `flute_length` is estimated, except on the cutters the owner has (`owned = true`).
+- `gcodile/data/tools/mill.toml` presets are starting values from the FLKA Shapeoko checklist and the upper limit for now. `flute_length` is estimated, except on the cutters the owner has (`owned = true`).
 - Original sources: `docs/reference/`.
 - Never raise a value silently. Feeds, speeds or power above the library only on the owner's explicit request.
 

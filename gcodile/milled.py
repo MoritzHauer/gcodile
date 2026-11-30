@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from .job import Job
 
 SPOILBOARD = "#46525a"   # through cuts: you look at the spoilboard
-WOOD = "#d9bf94"         # material without a colour in tools/materials.toml
+WOOD = "#d9bf94"         # material without a colour in gcodile/data/tools/materials.toml
 MISSED, GOUGED, DESIGN = "#e5242b", "#d61fd6", "#00a6d6"
 
 

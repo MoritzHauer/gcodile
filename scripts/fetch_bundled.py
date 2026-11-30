@@ -1,9 +1,11 @@
-"""Fetch the bundled icon sets and fonts into tools/icons/ and tools/fonts/ (run once by hand; the app stays offline).
+"""Fetch the bundled icon sets and fonts into the package data, gcodile/data/tools/icons/ and .../fonts/
+(run once by hand; the app stays offline).
 
-    python3 tools/fetch_bundled.py
+    python3 scripts/fetch_bundled.py
 
 Everything comes from a pinned commit, so a rerun gives the same files. Each set keeps its licence file, and
-tools/icons/index.json records author, licence and source of every icon (the CC BY credits in SETUP.md come from it).
+gcodile/data/tools/icons/index.json records author, licence and source of every icon (the CC BY credits in SETUP.md
+come from it).
 Icons are normalised: one black fill, 40 mm across, the game-icons black background square removed.
 """
 from __future__ import annotations
@@ -13,7 +15,7 @@ import re
 import urllib.request
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent / "gcodile" / "data" / "tools"
 SIZE = 40  # mm, the larger side of an icon at scale 1
 
 GAME_ICONS = "https://raw.githubusercontent.com/game-icons/icons/82d948812bfe3f269ef8f731dcdb07b08160edc4"

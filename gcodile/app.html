@@ -624,7 +624,7 @@ function stepMaterial(main) {
       <td>${sug ? (same ? `<small>= suggestion</small>` : `<button class="alt small" data-sugmat="${i}">use ${esc(sug.material)} ${sug.thickness} mm</button>`) : ""}</td></tr>`;
   }).join("");
   main.innerHTML = `<h2>3 Material</h2>
-  <p class="lead">Material and thickness per layer, from <code>tools/materials.toml</code> (what is in stock). Measure each board:
+  <p class="lead">Material and thickness per layer, from <code>gcodile/data/tools/materials.toml</code> (what is in stock). Measure each board:
   the nominal thickness is rarely the real one.</p>
   <div class="card"><div class="suggest">Suggested: <b>plywood</b>; the <b>thickest</b> sheet in stock for a layer with two levels or
     pockets (room for the depth), the <b>thinnest</b> for the others.</div>
@@ -988,7 +988,7 @@ function objectsCard() {
   const layerOpts = cur => v.layers.map((l, i) => `<option value="${esc(l.name)}" ${l.name === cur ? "selected" : ""}>${i}: ${esc(l.name)}</option>`).join("");
   const libs = ["shared", "private"].map(lib => {
     const ms = v.motifs.filter(m => m.library === lib);
-    return `<div style="margin:4px 0"><small>${lib === "shared" ? "Shared library (tools/motifs)" : "Private library (private/motifs, never committed)"}</small>
+    return `<div style="margin:4px 0"><small>${lib === "shared" ? "Shared library (gcodile/data/tools/motifs)" : "Private library (private/motifs, never committed)"}</small>
       <div class="motifs">${ms.map(m => `<button type="button" class="motif ${m.id === sel ? "on" : ""}" data-motif="${esc(m.id)}" title="${esc(m.id)}${m.size ? `, ${m.size[0]} x ${m.size[1]} mm` : ""}">
         ${motifThumb(m)}<span>${esc(m.name)}</span></button>`).join("") || `<span class="mute">none yet</span>`}</div></div>`;
   }).join("");
@@ -1161,7 +1161,7 @@ function plateCard() {
       <label>RPM<input type="number" min="1" step="100" data-pset="rpm" value="${m.rpm ?? ""}" placeholder="preset"></label>
       <label>Stepdown, mm<input type="number" step="0.5" min="0.1" data-pset="stepdown" value="${m.stepdown ?? ""}" placeholder="preset"></label>
       <label class="check" title="Before each mill file: one pass around the outer bound of its cuts, 3 mm above the stock, nothing is cut, then 3 s to press stop if it does not fit"><input type="checkbox" data-pset="air_frame" ${m.air_frame ? "checked" : ""}> Air frame first (3 mm up, then 3 s to stop)</label>
-      <small>Empty: the cutter's preset from tools/mill.toml${tool ? ` (${esc(tool.id)})` : ""}. Values above it are warned about.</small></div></details>
+      <small>Empty: the cutter's preset from gcodile/data/tools/mill.toml${tool ? ` (${esc(tool.id)})` : ""}. Values above it are warned about.</small></div></details>
   </div></div>`;
 }
 const MOTION_TEXT = {"": "fixed", rotary: "turns on an axle", linear: "slides", pintrack: "rides a track on two pins"};
@@ -1208,7 +1208,7 @@ function libraryCard() {
   const tabs = [["icons", "Icons"], ["letters", "Letters"], ["shapes", "Shapes"]].map(([k, t]) =>
     `<button type="button" data-libtab="${k}" class="${k === tab ? "on" : ""}">${t}</button>`).join("");
   let body = "";
-  const libs = [["shared", "Shared (tools/motifs): drawn for the 4 mm cutter", ""],
+  const libs = [["shared", "Shared (gcodile/data/tools/motifs): drawn for the 4 mm cutter", ""],
     ["private", "Private (private/motifs, never committed)", ""],
     ...Object.entries(lib.sets || {}).map(([k, s]) => [k, s.title, s.licence])];
   if (tab === "icons") body = `<div class="mini" style="margin-bottom:6px"><input id="plibq" type="search" placeholder="search icons" value="${esc(S.libq || "")}">
@@ -1532,7 +1532,7 @@ async function stepSettings(main) {
       </tbody></table></div>` : "");
   }
   main.innerHTML = `<h2>Machine settings</h2>
-  <p class="lead">The machine profiles and the cutter library, as shipped in <code>machines/</code> and <code>tools/</code>, with your
+  <p class="lead">The machine profiles and the cutter library, as shipped in <code>gcodile/data/machines/</code> and <code>gcodile/data/tools/</code>, with your
   local changes on top. A change is kept in <code>${esc(st.folder)}</code> (gitignored, only the changed values) and every build,
   check and command uses it. <b>VERIFY</b> and <b>ESTIMATE</b> mark values nobody has measured yet. Feeds or speeds above the shipped
   library are allowed, but every build that uses them warns.</p>

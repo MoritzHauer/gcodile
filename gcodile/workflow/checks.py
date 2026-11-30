@@ -48,7 +48,7 @@ def check(p: Project, trace: Trace | None = None, layers: list[Resolved] | None 
             f.append(Finding("INFO", f"moved {l.offset[0]:g} mm right and {l.offset[1]:g} mm up within the picture"))
         f += _object_checks(p, r, trace)
         if l.material not in mats:
-            f.append(Finding("WARNING", f"material '{l.material}' is not in tools/materials.toml"))
+            f.append(Finding("WARNING", f"material '{l.material}' is not in gcodile/data/tools/materials.toml"))
         elif not mats[l.material].in_stock(l.thickness):
             have = ", ".join(f"{t:g}" for t in mats[l.material].thicknesses)
             f.append(Finding("WARNING", f"{mats[l.material].title} {l.thickness:g} mm is not in stock "
@@ -110,7 +110,7 @@ def _mill_checks(p: Project, r: Resolved, m: Made) -> list[Finding]:
         used.append((l.tool, "pocket tool"))
     for tid, what in used:
         if tid not in tools:
-            f.append(Finding("ERROR", f"{what} '{tid}' is not in tools/{library}.toml"))
+            f.append(Finding("ERROR", f"{what} '{tid}' is not in gcodile/data/tools/{library}.toml"))
             continue
         if not tools[tid].owned:
             f.append(Finding("WARNING", f"{what} {tid} is not owned"))

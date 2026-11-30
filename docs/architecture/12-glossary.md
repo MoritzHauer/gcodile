@@ -13,7 +13,7 @@
 | Milled result | The design compared with what the simulated G-code leaves (`gcodile/milled.py`) |
 | Operation | A class with `generate(job) -> Toolpath`, for example `Profile`, `Pocket`, `VCarve` |
 | Plate | One board with icons, letters and shapes, each colour one operation (`gcodile/plate.py`) |
-| Profile (machine) | `machines/<id>.toml`: the data of one concrete machine |
+| Profile (machine) | `gcodile/data/machines/<id>.toml`: the data of one concrete machine |
 | Setup sheet | `SETUP.md`: machine, stock, tool, zero point, check results, for the human at the machine |
 | Sheet load | One board in the nesting plan, with the parts milled from it in one setup (`gcodile/plan.py`) |
 | Stack | A layered project: several boards cut separately and assembled back to front (`gcodile/stack.py`) |

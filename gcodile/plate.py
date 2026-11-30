@@ -4,7 +4,7 @@ The operation layer for plate projects, as gcodile.workflow is for image project
 (`gcodile app`), the command line (`gcodile plate ...`) and Python call the same functions on the same
 `project.json` (with `"kind": "plate"`).
 
-  stock     width x length (mm), material and thickness from tools/materials.toml, and the measured thickness:
+  stock     width x length (mm), material and thickness from gcodile/data/tools/materials.toml, and the measured thickness:
             through cuts go `measured + overcut` deep (the nominal thickness while nothing is measured)
   colours   the plate's colour table: each colour is one operation with its depth, for the whole plate. An object
             (or a part of it) gets another operation by getting another colour.
@@ -103,7 +103,7 @@ DEFAULT_COLOURS: list[dict[str, Any]] = [
 class PlateStock:
     width: float = 300.0                # mm, X
     length: float = 200.0               # mm, Y
-    material: str = "multiplex"         # tools/materials.toml
+    material: str = "multiplex"         # gcodile/data/tools/materials.toml
     thickness: float = 8.0              # mm, nominal
     measured: float | None = None       # mm, measured on the board: through cuts follow it
 
@@ -328,7 +328,8 @@ def _set_plate(p: Plate, changes: dict) -> list[str]:
             p.stock.measured = _num(k, v, 0.5, none=True)
         elif k == "material":
             if v not in load_materials():
-                raise WorkflowError(f"unknown material {v!r} (tools/materials.toml: {', '.join(load_materials())})")
+                raise WorkflowError(f"unknown material {v!r} "
+                                    f"(gcodile/data/tools/materials.toml: {', '.join(load_materials())})")
             p.stock.material = v
         elif k == "cut_tool":
             if v not in load_tools(load_machine(p.machine).as_mill().tools):
@@ -837,7 +838,7 @@ def check(p: Plate, res: Resolved | None = None) -> tuple[list[Finding], list[di
     tools = load_tools(machine.as_mill().tools)
     mat = load_materials().get(p.stock.material)
     if mat is None:
-        found.append(Finding("WARNING", f"material {p.stock.material} is not in tools/materials.toml"))
+        found.append(Finding("WARNING", f"material {p.stock.material} is not in gcodile/data/tools/materials.toml"))
     else:
         if not mat.in_stock(p.stock.thickness):
             found.append(Finding("WARNING", f"{mat.title} {p.stock.thickness:g} mm is not in stock "
@@ -882,7 +883,7 @@ def check(p: Plate, res: Resolved | None = None) -> tuple[list[Finding], list[di
     for tid in sorted(used_tools):
         t = tools[tid]
         if not t.owned:
-            found.append(Finding("WARNING", f"{tid} is not one of the owner's cutters (tools/mill.toml)"))
+            found.append(Finding("WARNING", f"{tid} is not one of the owner's cutters (gcodile/data/tools/mill.toml)"))
         preset = t.presets.get(mat.preset if mat else p.stock.material)
         if preset is None:
             found.append(Finding("ERROR", f"{tid} has no preset for {p.stock.material}"))

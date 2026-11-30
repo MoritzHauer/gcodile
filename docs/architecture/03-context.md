@@ -1,8 +1,8 @@
 # 3. Context
 
-gcodile is a local tool. It has no server of its own on the network and no database. It reads projects and
-profiles from the repository checkout and writes files into the project's `out/` folder (or the folder it is
-given). The machines are never driven by gcodile: their files go to the machine's own sender or vendor software.
+gcodile is a local tool. It has no server of its own on the network and no database. It reads projects from
+the repository checkout, machine profiles and libraries from its own package data, and writes files into the
+project's `out/` folder (or the folder it is given). The machines are never driven by gcodile: their files go to the machine's own sender or vendor software.
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
     gc["gcodile engine: CLI and Python library"]
     app["gcodile app: local web server on 127.0.0.1"]
     ext["Inkscape extension, in Inkscape's own Python"]
-    repo[("Repository checkout: projects, machines, tools")]
+    repo[("Repository checkout: projects; package data: machines, tools")]
   end
   sender(["G-code sender for the mill"])
   lb(["LightBurn or vendor laser software"])

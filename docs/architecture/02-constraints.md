@@ -6,7 +6,7 @@
 |---|---|
 | Python 3.11 or newer; CI runs 3.12 on Ubuntu | `pyproject.toml` (`requires-python`), `.github/workflows/ci.yml` |
 | Geometry is shapely (GEOS) everywhere; a new shape or importer only has to produce polygons | [ROADMAP](../../ROADMAP.md) "Architecture" |
-| Runtime dependencies: numpy, shapely, matplotlib, Pillow, pyvoronoi. contourpy is used directly but comes in only through matplotlib (D8) | `pyproject.toml` `dependencies` |
+| Runtime dependencies: numpy, shapely, matplotlib, Pillow, pyvoronoi, contourpy | `pyproject.toml` `dependencies` |
 | The Inkscape extension runs in Inkscape's own Python with inkex, not in gcodile's environment, and targets Inkscape 1.2 and newer | `inkscape/`, [docs/inkscape.md](../inkscape.md) |
 | G-code: ASCII only, `G21`/`G90`, the first move is a vertical `G0 Z<safe>`; spindle commands only when the profile says `spindle_control = "gcode"` | `gcodile/post.py`, `CLAUDE.md` |
 | One `.nc` file per tool; tool changes are manual and Z is zeroed again after each | `CLAUDE.md` |

@@ -175,7 +175,7 @@ def test_independent_menu_defaults_help_and_library_lists():
         ("clear_board", "Clear the whole board outside the drawing (no cut-out)")]
     assert "cut_carrier" not in params
     assert params["allow_long_job"].text == "false"
-    lib = tomllib.loads((ROOT / "tools" / "mill.toml").read_text())
+    lib = tomllib.loads((ROOT / "gcodile" / "data" / "tools" / "mill.toml").read_text())
     vbits = params["vbit"].findall("i:option", NS)
     assert vbits[0].attrib["value"] == "v-30deg-1f"
     assert {v.attrib["value"] for v in vbits} == {k for k, t in lib.items() if t["type"] == "vbit" and t.get("owned")}

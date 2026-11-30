@@ -1,6 +1,6 @@
 # Shapeoko 3 XXL
 
-Machine profile: `machines/shapeoko-3-xxl.toml`. The procedure below is the one at the FLKA
+Machine profile: `gcodile/data/machines/shapeoko-3-xxl.toml`. The procedure below is the one at the FLKA
 makerspace, condensed from its course slides and checklist (originals in
 `docs/reference/flka-shapeoko/`, German). The checklist does not replace the machine introduction.
 
@@ -52,7 +52,7 @@ makerspace, condensed from its course slides and checklist (originals in
 
 Console test (safe right after homing, since the spindle is at the top): `$J=G91 G21 Y-10 F1000` moves 10 mm towards the front.
 
-## FLKA tool table (from the checklist, = presets in `tools/mill.toml`)
+## FLKA tool table (from the checklist, = presets in `gcodile/data/tools/mill.toml`)
 | Material | Cutter | Flutes | rpm | Feed mm/min | Stepdown mm |
 |---|---|---|---|---|---|
 | Wood | 2 mm | 2 | 24 000 | 500 | 2 |

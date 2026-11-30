@@ -1,9 +1,9 @@
 """Machine settings: view and change the machine profiles and the tool libraries, as the app's settings tab does.
 
-The shipped files (`machines/<id>.toml`, `tools/<library>.toml`) stay as they are. A change is written to the local
-settings (`private/settings/`, see `config.settings_dir`), which hold only the changed keys and are laid over the
-shipped values whenever a profile is loaded. Every field shows both values, with the note the shipped file gives
-it (`VERIFY`, `ESTIMATE`, ...), and can be reset to the shipped value.
+The shipped files (`gcodile/data/machines/<id>.toml`, `gcodile/data/tools/<library>.toml`) stay as they are. A
+change is written to the local settings (`private/settings/`, see `config.settings_dir`), which hold only the changed
+keys and are laid over the shipped values whenever a profile is loaded. Every field shows both values, with the
+note the shipped file gives it (`VERIFY`, `ESTIMATE`, ...), and can be reset to the shipped value.
 
 A tool preset above the shipped library is allowed (the owner set it on purpose) but never silent: the field says
 so and every build that uses it gets a warning.
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection
+from importlib.resources.abc import Traversable
 from pathlib import Path
 
 from .check import Finding
@@ -29,7 +30,7 @@ class SettingsError(ValueError):
 
 # ---------------------------------------------------------------- reading
 
-def notes(path: Path) -> dict[str, str]:
+def notes(path: Path | Traversable) -> dict[str, str]:
     """The comment after each `key = value` line of a TOML file, by dotted key (`mill.max_feed`)."""
     out, table = {}, ""
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -129,7 +130,7 @@ def _target(scope: str, name: str) -> tuple[dict, Path]:
     tool, _, library = name.partition("@")
     lib = tools_data(library or "mill", local=False)
     if tool not in lib:
-        raise SettingsError(f"no tool {tool} in tools/{library or 'mill'}.toml")
+        raise SettingsError(f"no tool {tool} in gcodile/data/tools/{library or 'mill'}.toml")
     return lib[tool], settings_dir() / "tools" / f"{library or 'mill'}.toml"
 
 

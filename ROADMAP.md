@@ -7,7 +7,7 @@ the toolchain has checked and previewed before anyone presses start.
 ## Principles
 
 1. **Machine-agnostic core, machine-specific data.** The code knows *kinds* of machines (mill,
-   laser). A concrete machine is only a profile in `machines/`. Adding a machine means adding a
+   laser). A concrete machine is only a profile in `gcodile/data/machines/`. Adding a machine means adding a
    profile, not changing code.
 2. **Everything is code or text.** A project is a `job.py`. Everything in `out/` is generated and never edited by hand.
 3. **Checking is independent of generating.** The checker and the simulator re-read the
@@ -41,7 +41,7 @@ workflow/:   image -> shapes -> layers -> material -> process -> simulate -> fil
   `[laser]` (source co2/fiber/diode, power, gantry/galvo, handoff format).
 - **Handoff** depends on the machine, not on the design. Grbl mills get G-code. Lasers run by
   LightBurn or EZCAD get vector files with layers, and the vendor software drives the machine.
-- **Tool/material libraries** in `tools/`: `mill.toml` (cutters, with the ones the owner has marked `owned`),
+- **Tool/material libraries** in `gcodile/data/tools/`: `mill.toml` (cutters, with the ones the owner has marked `owned`),
   `materials.toml` (sheet materials and thicknesses in stock, board size); later `laser-co2.toml`, `laser-fiber.toml`
   (power and speed per material and thickness).
 - **Plan** (`plan.py`, `nest.py`): a project's parts, grouped by material and thickness, nested onto boards; one job per
@@ -102,7 +102,7 @@ workflow/:   image -> shapes -> layers -> material -> process -> simulate -> fil
   preview, nesting onto sheets ✅ (from the workflow). Score lines and `.lbrn2` files are open.
 - A laser layer in a mill stack (`Layer(machine=<laser>, engrave=...)`): built with the same writer, checker
   and burn preview, next to the milled layers ✅
-- Laser material library (`tools/laser-co2.toml`), seeded from a **material test grid** project (power × speed). That's the classic first laser job.
+- Laser material library (`gcodile/data/tools/laser-co2.toml`), seeded from a **material test grid** project (power × speed). That's the classic first laser job.
 - Laser checks: fits the work area, closed paths for cuts, minimum feature size vs. kerf. Preview of what gets cut and what gets engraved.
 - First targets: CO2 laser via LightBurn; then the fiber laser once its software is clear.
 
@@ -150,7 +150,7 @@ workflow/:   image -> shapes -> layers -> material -> process -> simulate -> fil
 - **Fiber laser (Cloudray MP-60):** EZCAD or LightBurn Galvo? Field lens? MOPA?
 - **Mill (Shapeoko 3 XXL):** only a 4 mm 2-flute flat end mill is in the workshop so far. Which others come next
   (2 mm or smaller for fine pockets and lettering, ball, V)? Speed dial scale of the Mafell spindle?
-- **Material:** sizes of the MDF pieces (thicknesses and board size are VERIFY in `tools/materials.toml`).
+- **Material:** sizes of the MDF pieces (thicknesses and board size are VERIFY in `gcodile/data/tools/materials.toml`).
 
 ## Safety rules (non-negotiable)
 - A file with an **ERROR** on its setup sheet does not run.

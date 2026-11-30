@@ -291,6 +291,7 @@ def test_objects_from_the_libraries_with_their_effects(project, tmp_path, monkey
     home = tmp_path / "home"
     shutil.copytree(motifs.library_dir("shared"), home / "tools" / "motifs")
     monkeypatch.setattr(motifs, "HOME", home)
+    monkeypatch.setattr(motifs, "SHIPPED", home)
     p = project
     wf.suggest(p, "layers", count=3)
     sheet0 = {r.spec.name: r.geom for r in wf.resolve(p)}

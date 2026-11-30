@@ -16,8 +16,8 @@ Ranked: the first entry is the most expensive to change. A change that touches o
 | Change | Where | Needs an ADR? |
 |---|---|---|
 | A new mill operation | A class with `generate(job) -> Toolpath` in `gcodile/ops.py` (or its own module), plus a test through the simulation | No |
-| A new machine | `machines/<id>.toml` and `docs/machines/<id>.md`; a new field goes into the kind's spec in `gcodile/config.py` | No |
-| A new cutter or material | `tools/mill.toml`, `tools/materials.toml` | No |
+| A new machine | `gcodile/data/machines/<id>.toml` and `docs/machines/<id>.md`; a new field goes into the kind's spec in `gcodile/config.py` | No |
+| A new cutter or material | `gcodile/data/tools/mill.toml`, `gcodile/data/tools/materials.toml` | No |
 | A new check rule | `gcodile/check.py`, with a case in `test_checker_catches` | No |
 | A new workflow or CLI subcommand | `gcodile/workflow/`, `gcodile/__main__.py` | No |
 | An additive field in `job.json` or `pair.json` that older engines may ignore | `gcodile/package.py`, `gcodile/inlay_model.py` and the extension | No |

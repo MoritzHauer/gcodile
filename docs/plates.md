@@ -15,7 +15,7 @@ the checks and the job steps in order.
 |---|---|
 | **Plate** (left) | Mill, material, nominal and **measured** thickness, stock size, cutter. Under "Overcut, tabs, feeds, air frame": the overcut into the spoilboard, the tab spacing, rpm, feed, plunge and stepdown (empty = the cutter's preset), and the **air frame** (each mill file first traces the outer bound of its cuts 3 mm above the board, nothing is cut, then waits 3 s: time to press stop). |
 | **Laser** (left) | Shown once a colour is a laser operation: the laser (the first that takes LightBurn files, or one you pick), and when both machines work the plate the order, the alignment marks and whether the board has a squared edge. See "Mill and laser" below. |
-| **Library** (left) | Icons (the motif libraries `tools/motifs/` and `private/motifs/`, and the bundled icon sets, with a search and a "fits the cutter" filter), "Import an SVG…", letters (a font and the cap height in mm) and shapes (rectangle, circle, ellipse, hexagon, slot). Click one to place it in the middle, or drag it onto the plate. A new object gets the colour marked ● in the colour table. |
+| **Library** (left) | Icons (the motif libraries `gcodile/data/tools/motifs/` and `private/motifs/`, and the bundled icon sets, with a search and a "fits the cutter" filter), "Import an SVG…", letters (a font and the cap height in mm) and shapes (rectangle, circle, ellipse, hexagon, slot). Click one to place it in the middle, or drag it onto the plate. A new object gets the colour marked ● in the colour table. |
 | **Plate view** (middle) | Design: the objects in their colours, on a 10 mm grid, with the origin. Drag an object to move it (1 mm steps). Red hatching shows details narrower than the cutter, which are lost. Result: what the colours mill, worked out from the shapes. 3D: the same, tilted. |
 | **Job steps** (below) | The setups in order: clamp and zero, one step per cutter file with its operations, then break the tabs. |
 | **Colours = settings** (right) | Per colour: made or not, the colour, a name, the operation and the depth (with quick depths 0.5, 1, 2 and 4 mm), or for a laser colour its LightBurn layer. The last column counts the objects. |
@@ -79,18 +79,18 @@ plate colour that is "Off" until you give it an operation. Change the mapping un
 `object <project> <id> part:#ff0000=C03`). Use mm in the SVG (`width="60mm"`); Inkscape files work as they are.
 
 **Icon sets** are bundled, read-only and offline: `game-icons/<name>` (game-icons.net, CC BY 3.0) and
-`phosphor/<name>` (Phosphor Icons, MIT), a curated subset in `tools/icons/`, each set with its licence file, and
-author and source of every icon in `tools/icons/index.json`. They are 40 mm across at scale 1; the library marks
+`phosphor/<name>` (Phosphor Icons, MIT), a curated subset in `gcodile/data/tools/icons/`, each set with its licence file, and
+author and source of every icon in `gcodile/data/tools/icons/index.json`. They are 40 mm across at scale 1; the library marks
 those that are too fine for the cutter at that size (⚠). A plate that uses a CC BY icon gets the credit line on its
-SETUP.md (and in the library). `tools/fetch_bundled.py` fetches the icons and fonts again from pinned commits.
+SETUP.md (and in the library). `scripts/fetch_bundled.py` fetches the icons and fonts again from pinned commits.
 
 **Fonts**, by purpose:
 
 | Font | For | |
 |---|---|---|
 | `sans` | pocketed or raised letters | DejaVu Sans Bold (ships with matplotlib) |
-| `stencil` | letters cut through: bridges keep the middles of o, a, e | Allerta Stencil (OFL, `tools/fonts/`) |
-| `stroke` | small text: single-stroke lines, a groove as wide as the cutter | Hershey Simplex (`tools/fonts/futural.jhf`) |
+| `stencil` | letters cut through: bridges keep the middles of o, a, e | Allerta Stencil (OFL, `gcodile/data/tools/fonts/`) |
+| `stroke` | small text: single-stroke lines, a groove as wide as the cutter | Hershey Simplex (`gcodile/data/tools/fonts/futural.jhf`) |
 
 With the 4 mm cutter, sans letters for a pocket want about 14 mm cap height (ESTIMATE). When letters are too fine,
 the checks offer both fixes: scale up to the size that fits, or single-stroke letters.
@@ -156,7 +156,7 @@ Personal plates (names, gifts) go under `private/`, which is never committed.
 ## Machine settings
 
 The **Machine settings** tab (in the header, and as the last step of every project) shows the machine profiles
-(`machines/*.toml`) and the cutter library (`tools/mill.toml`) with the note each value has in the file. **VERIFY**
+(`gcodile/data/machines/*.toml`) and the cutter library (`gcodile/data/tools/mill.toml`) with the note each value has in the file. **VERIFY**
 and **ESTIMATE** mark values nobody has measured yet. For a laser, it shows which SVG colour lands on which
 LightBurn layer. Power, speed and passes stay in LightBurn.
 

@@ -1,4 +1,9 @@
-"""Machine profiles (machines/*.toml), tool libraries and the material library (tools/*.toml).
+"""Machine profiles (gcodile/data/machines/*.toml), tool libraries and the material library
+(gcodile/data/tools/*.toml).
+
+Both folders are package data, under `gcodile/data/`, read with `importlib.resources`, so a source checkout, an
+editable install and an installed wheel find the same files. Finding none is an error (`MissingData`), never an
+empty list.
 
 A machine file has a general part (title, kind, controller, work area) and one
 section per kind: [mill] or [laser]. The toolchain code stays machine-agnostic;
@@ -15,12 +20,32 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from functools import cache
+from importlib import resources
+from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
-MACHINES_DIR = ROOT / "machines"
-TOOLS_DIR = ROOT / "tools"
+ROOT = Path(__file__).resolve().parent.parent   # the checkout: projects/ and private/ (not the shipped data)
+DATA: Traversable = resources.files("gcodile").joinpath("data")
+MACHINES_DIR = DATA.joinpath("machines")
+TOOLS_DIR = DATA.joinpath("tools")
+
+
+class MissingData(RuntimeError):
+    """The shipped machine profiles or tool libraries are not there: a broken install, not a user mistake."""
+
+
+def _missing(what: str, folder: Traversable) -> MissingData:
+    return MissingData(f"no {what} found in {folder}: this gcodile install has no data. Install it again from the "
+                       f"source folder (pip install .) or from a wheel built there (pip wheel .).")
+
+
+def data_path(item: Traversable) -> Path:
+    """A shipped file or folder as a path on disk, for readers that need one (fonts, the motif libraries).
+    Installs unpack the package into folders, so this is the file itself; a zipped package is refused."""
+    if not isinstance(item, Path):
+        raise MissingData(f"{item}: gcodile must be installed as files, not zipped")
+    return item
 
 
 def settings_dir() -> Path:
@@ -36,14 +61,26 @@ def merge(base: dict, over: dict) -> dict:
     return out
 
 
-def _read(path: Path) -> dict:
+def _read(path: Path | Traversable) -> dict:
     return tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def _tomls(folder: Traversable) -> list[Traversable]:
+    return [p for p in folder.iterdir() if p.name.endswith(".toml") and p.is_file()] if folder.is_dir() else []
+
+
+def tool_libraries() -> list[str]:
+    """The shipped tool and material libraries (`mill`, `materials`); none is `MissingData`."""
+    names = sorted(p.name.removesuffix(".toml") for p in _tomls(TOOLS_DIR))
+    if not names:
+        raise _missing("tool libraries", TOOLS_DIR)
+    return names
 
 
 def machine_data(name: str, local: bool = True) -> dict:
     """A machine profile as TOML data, with the local settings laid over it (`local=False`: as shipped)."""
-    path = MACHINES_DIR / f"{name}.toml"
-    if not path.exists():
+    path = MACHINES_DIR.joinpath(f"{name}.toml")
+    if not path.is_file():
         raise KeyError(f"unknown machine '{name}' (known: {', '.join(machine_ids())})")
     data = _read(path)
     return merge(data, _read(settings_dir() / "machines" / f"{name}.toml")) if local else data
@@ -51,9 +88,9 @@ def machine_data(name: str, local: bool = True) -> dict:
 
 def tools_data(library: str, local: bool = True) -> dict:
     """A tool library as TOML data, with the local settings laid over its tools (`local=False`: as shipped)."""
-    data = _read(TOOLS_DIR / f"{library}.toml")
+    data = _read(TOOLS_DIR.joinpath(f"{library}.toml"))
     if not data:
-        raise KeyError(f"no tool library tools/{library}.toml")
+        raise KeyError(f"no tool library gcodile/data/tools/{library}.toml (libraries: {', '.join(tool_libraries())})")
     if not local:
         return data
     over = _read(settings_dir() / "tools" / f"{library}.toml")
@@ -121,7 +158,7 @@ class Stock:
     size_x: float
     size_y: float
     thickness: float
-    material: str = "wood"  # a material from tools/materials.toml, or directly a key into the tool presets
+    material: str = "wood"  # a material from gcodile/data/tools/materials.toml, or directly a key into the tool presets
     origin: tuple[float, float] = (0.0, 0.0)  # where X0 Y0 lies: mm right of and behind the front-left corner
 
     @property
@@ -149,7 +186,7 @@ class Stock:
 
 @dataclass(frozen=True)
 class Material:
-    """A sheet material the owner has (tools/materials.toml)."""
+    """A sheet material the owner has (gcodile/data/tools/materials.toml)."""
     id: str
     title: str
     preset: str                         # key into the tool presets
@@ -199,7 +236,11 @@ class Tool:
 
 
 def machine_ids() -> list[str]:
-    return sorted(p.stem for p in MACHINES_DIR.glob("*.toml"))
+    """The shipped machine profiles; none is `MissingData`, so a broken install never lists nothing."""
+    ids = sorted(p.name.removesuffix(".toml") for p in _tomls(MACHINES_DIR))
+    if not ids:
+        raise _missing("machine profiles", MACHINES_DIR)
+    return ids
 
 
 def load_machine(name: str) -> Machine:
@@ -218,8 +259,9 @@ def load_machine(name: str) -> Machine:
 
 @cache
 def load_materials(library: str = "materials") -> dict[str, Material]:
-    path = TOOLS_DIR / f"{library}.toml"
-    if not path.exists():
+    path = TOOLS_DIR.joinpath(f"{library}.toml")
+    if not path.is_file():
+        tool_libraries()  # no data at all is MissingData; only this one library missing gives no materials
         return {}
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     return {mid: Material(id=mid, title=m["title"], preset=m["preset"],

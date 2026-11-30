@@ -29,10 +29,10 @@ Write a `README.md` next to `job.py` first, with:
   piece whose `shapes.min_width` is above that never fits), no protruding rods or knobs, rounded corners
   (`shapes.soften`), toy-safe finish (EN 71-3). No magnets unless the owner asks for them; then only closed inside
   pieces too big to swallow (`pieces.magnet_piece`), glued with epoxy, and the README says to hang it out of reach.
-- **What the machine can do:** read `machines/<id>.toml` (work area, clamping area, spindle) and
-  `tools/<library>.toml` (feeds, stepdowns; only cutters with `owned = true` are in the workshop). Only 2.5D:
+- **What the machine can do:** read `gcodile/data/machines/<id>.toml` (work area, clamping area, spindle) and
+  `gcodile/data/tools/<library>.toml` (feeds, stepdowns; only cutters with `owned = true` are in the workshop). Only 2.5D:
   profiles, pockets, holes, from the top. Side holes, undercuts and back-face features need a different design.
-- **What material is there:** `tools/materials.toml` lists the sheet materials, the thicknesses in stock and the board
+- **What material is there:** `gcodile/data/tools/materials.toml` lists the sheet materials, the thicknesses in stock and the board
   size. Design with those thicknesses and the owned cutters; anything else makes the build warn and is a purchase.
 - If there are several candidate designs, compare them against these goals in a table and say why one wins.
 
@@ -80,7 +80,7 @@ Stack("name", "shapeoko-3-xxl", [
 ```
 
 - Every full-size layer should carry the frame band, so the stack glues solid all round and each sheet is one piece.
-- `Stack(material="multiplex")` names the sheet material from `tools/materials.toml` for every layer;
+- `Stack(material="multiplex")` names the sheet material from `gcodile/data/tools/materials.toml` for every layer;
   `Layer(material=...)` overrides it for one layer.
 - `Rotary(center, axle, seat, play, fit, clearance)` and `Linear(travel, clearance)`: the stack cuts the swept area plus
   clearance out of the other layers in the plane, and makes the axle's glue hole (seat), running hole (moving layer)
@@ -107,7 +107,7 @@ Single-sheet projects use a plain `Job` with `Profile` / `Pocket` operations ins
 - The stack makes them: pockets first, then holes and windows (inside profiles, tabs on loose waste),
   the outline last (outside profile with tabs). One `.nc` file per tool.
 - Through cuts go `overcut` (0.8 mm) into the spoilboard; never more than the profile's `max_spoilboard_cut`.
-- **Never above the library:** feeds, plunge rates and stepdowns at or below `tools/mill.toml`. For first runs use the
+- **Never above the library:** feeds, plunge rates and stepdowns at or below `gcodile/data/tools/mill.toml`. For first runs use the
   cautious values the heart uses (2.5 mm stepdown, 800 mm/min, plunge 300 with the 4 mm cutter).
   Only the owner may ask for more.
 

@@ -12,7 +12,7 @@ idea / image / AI session ──► design (geometry) ──► operations ─�
    plan: material, nested sheets, tool changes, time ──► viewer.html (everything, in the browser)
 ```
 
-The toolchain is machine-agnostic. Each concrete machine is a small profile in `machines/`, so the same
+The toolchain is machine-agnostic. Each concrete machine is a small profile in `gcodile/data/machines/`, so the same
 design can go to any mill or laser that has a profile. Everything is plain text or Python, so an AI
 assistant can write, change and verify each step, and git keeps every version.
 See [ROADMAP.md](ROADMAP.md) for where this is going.
@@ -94,13 +94,13 @@ Every step shows what the tools suggest; you decide, change it, run it again and
    **redrawn**: download it as an SVG in mm (red = sheet, blue = top level, green = pocket, black = engrave), edit it
    in Inkscape and load it back. The drawing (`overrides/` next to `project.json`) then replaces the layer's shapes,
    until you go back to the shapes. A 3D view of the stack turns and explodes.
-   **Objects** are placed on a layer on top of its shapes: a motif from the shared library (`tools/motifs/`: cloud,
+   **Objects** are placed on a layer on top of its shapes: a motif from the shared library (`gcodile/data/tools/motifs/`: cloud,
    star, heart, moon, bird, sun, tree, flower, drop) or the private one (`private/motifs/`, never committed), text, or a
    traced shape taken out of its level ("Make objects") to move it freely. Each one has a position, scale, rotation
    and mirror. Each also has its own combination of effects: on the sheet it is added, cut out, or leaves the sheet as
    it is; on the face it can also be a top level, a pocket, engraved, or an engraved outline. The checks say when an
    object is too fine for the cutter.
-3. **Material** and thickness per layer, from `tools/materials.toml`, with what is in stock.
+3. **Material** and thickness per layer, from `gcodile/data/tools/materials.toml`, with what is in stock.
 4. **Process.** The machine per layer: the laser cuts and engraves (an SVG for LightBurn: red hairline = cut, black
    fill = engrave), the mill cuts with tabs, pockets and engraves (G-code per cutter). Mill and laser settings.
 5. **Simulate and check.** All files are written and read back: G-code checker and milled result for the mill,
@@ -137,7 +137,7 @@ like LightBurn's layers: every colour is one operation for the whole plate (pock
 cut out with tabs, laser fill, laser line, laser cut, off) with its depth or LightBurn layer. Place objects from the
 library by click or drag, move them on the plate, and see the result, the checks (with one-click fixes for letters too fine for the cutter) and the job steps in order.
 Import your own SVG, and each of its colours becomes a plate colour. Bundled icon sets (game-icons.net, Phosphor; offline,
-licences in `tools/icons/`) and three fonts (bold sans, stencil, single stroke) are built in.
+licences in `gcodile/data/tools/icons/`) and three fonts (bold sans, stencil, single stroke) are built in.
 Through cuts follow the measured board thickness. The same operations run from the shell (`gcodile plate
 new|show|set|colour|place|object|simulate|export`) and from Python (`gcodile.plate`), and `gcodile build` builds a
 plate. Laser colours go to LightBurn in a hand-off SVG, one colour per layer; with both machines, alignment marks in
@@ -191,8 +191,8 @@ tip included. A shape wider than the bit carves at its depth limit is refused an
 |---|---|
 | `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow/`: state, geometry, suggestions, checks, steps, build, views), code projects' settings and redrawn objects (`params.py`, `code.py`), plates (`plate.py`), local machine settings (`settings.py`) and the web app for all of them (`app.py`, `app.html`) |
 | `gcodile/laser/` | Laser: hand-off SVG for LightBurn and its reader, checker, burn simulation, laser jobs and nesting |
-| `machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
-| `tools/` | `mill.toml`: cutters (feeds, speeds, which ones the owner has); `materials.toml`: sheet materials and thicknesses in stock, board size; `motifs/`: the shared motif library; `icons/` and `fonts/`: bundled icon sets and fonts with their licences (`fetch_bundled.py`) |
+| `gcodile/data/machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
+| `gcodile/data/tools/` | `mill.toml`: cutters (feeds, speeds, which ones the owner has); `materials.toml`: sheet materials and thicknesses in stock, board size; `motifs/`: the shared motif library; `icons/` and `fonts/`: bundled icon sets and fonts with their licences (fetched by `scripts/fetch_bundled.py`) |
 | `projects/<name>/` | One project = `job.py` (with `params.json` and `overrides/` once something is adjusted), or `project.json` for a workflow project; `out/` is generated locally and gitignored (only the heart example is committed) |
 | `private/<name>/` | Personal projects (gifts, names, dates), built the same way; the whole folder is gitignored |
 | `laser/` | Standalone laser tools imported from the Workshop folder: checker, burn simulator, web UI, generators; their output goes to the gitignored `laser/out/` ([laser/README.md](laser/README.md)) |
@@ -245,7 +245,7 @@ Every build also answers the workshop questions before the mill runs:
   the top and in 3D (`*_milled.png`): rounded inside corners, pocket floors, tabs. It is compared with the design;
   red marks what the cutter cannot reach (a pocket corner, a slit or a letter stroke narrower than the cutter, a notch),
   and the build warns when a real detail is lost, not just a corner rounded.
-- **Material.** `tools/materials.toml` lists the sheets in stock (material, thicknesses, board size, default
+- **Material.** `gcodile/data/tools/materials.toml` lists the sheets in stock (material, thicknesses, board size, default
   600 x 1000 mm). The planner nests all parts of a project, grouped by material and thickness, onto as few boards as
   it can (`gcodile/nest.py`: real outlines, rotations 0/90/180/270, small parts may go into another part's window,
   cutter plus web between parts so the tabs hold). A board larger than the machine is first sawn to what fits.
@@ -253,7 +253,7 @@ Every build also answers the workshop questions before the mill runs:
 - **Jobs.** Each sheet load is one job in `out/sheets/` with G-code per tool, so the number of jobs is the number of
   times a sheet is clamped. `PLAN.md` lists the boards, sheet loads, parts, tool changes and the milling time per job
   and in total (ESTIMATE, with the acceleration values of the machine profile). It warns when a project needs a sheet
-  thickness that is not in stock or a cutter the owner does not have (`owned` in `tools/mill.toml`).
+  thickness that is not in stock or a cutter the owner does not have (`owned` in `gcodile/data/tools/mill.toml`).
 - **viewer.html** shows all of it, step by step: the design, every layer as drawn and as milled, the nested sheet
   layouts, toolpaths per file, the stack with its exploded view and a slider for the motion, and the plan.
   One self-contained file, no server and no network.

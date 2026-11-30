@@ -178,7 +178,8 @@ def _set_layer(p: Plate, ly: PlateLayer, changes: dict) -> list[str]:
             ly.measured = _num(k, v, 0.5, none=True)
         elif k == "material":
             if v and v not in load_materials():
-                raise WorkflowError(f"unknown material {v!r} (tools/materials.toml: {', '.join(load_materials())})")
+                raise WorkflowError(f"unknown material {v!r} "
+                                    f"(gcodile/data/tools/materials.toml: {', '.join(load_materials())})")
             ly.material = v or ""
         elif k in ("laser", "beside"):
             setattr(ly, k, v in (True, "true", "yes", "on", 1, "1"))

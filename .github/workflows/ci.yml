@@ -31,3 +31,28 @@ jobs:
         run: python -m pytest -q -rs -m "bench and cheap" bench
         env:
           GCODILE_WORKERS: "1"
+
+  wheel:
+    # the package as a user gets it: a built wheel in a fresh environment, away from the source folders
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the wheel
+        run: pip wheel . --no-deps -w "$RUNNER_TEMP/dist"
+      - name: Install it into a fresh environment
+        run: |
+          python -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install "$RUNNER_TEMP"/dist/gcodile-*.whl
+      - name: Build a copy of projects/heart with the installed gcodile
+        run: |
+          mkdir "$RUNNER_TEMP/work"
+          cp -r projects/heart "$RUNNER_TEMP/work/heart"
+          rm -rf "$RUNNER_TEMP/work/heart/out"
+          cd "$RUNNER_TEMP/work"
+          "$RUNNER_TEMP/env/bin/python" -c "import gcodile; print(gcodile.__file__)" | grep "$RUNNER_TEMP/env/"
+          "$RUNNER_TEMP/env/bin/gcodile" machines
+          "$RUNNER_TEMP/env/bin/gcodile" build heart
+          test -s heart/out/heart.nc && test -s heart/out/SETUP.md

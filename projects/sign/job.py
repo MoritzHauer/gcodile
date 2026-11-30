@@ -15,7 +15,7 @@ from gcodile.shapes import text
 from gcodile.vcarve import VEngrave
 
 THICKNESS = 8.0        # mm multiplex - measure the board, adjust and rebuild if it differs
-MATERIAL = "multiplex"  # tools/materials.toml
+MATERIAL = "multiplex"  # gcodile/data/tools/materials.toml
 VBIT = "v-60deg-1f"    # owned; the widest stroke it carves is about 3.1 mm
 TEXT = param("text", "Workshop", help="the text on the sign")
 HEIGHT = param("text_height", 9.0, "mm", 5, 10, "height of the capital letters. The widest stroke must stay below "
@@ -46,6 +46,6 @@ def job() -> Job:
         notes=[
             f"V-carving only: nothing is cut through. Clamp the {THICKNESS:g} mm board anywhere outside the border.",
             "Zero Z on the board's top with the V-bit's tip: every depth is measured from there.",
-            "The V-bit's feeds are careful first values (ESTIMATE in tools/mill.toml); try it on scrap first.",
+            "The V-bit's feeds are careful first values (ESTIMATE in gcodile/data/tools/mill.toml); try it on scrap first.",
         ],
     )

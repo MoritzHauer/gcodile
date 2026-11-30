@@ -9,7 +9,7 @@ from gcodile.ops import Profile, Tabs
 from gcodile.shapes import heart
 
 THICKNESS = 8.0  # mm plywood - measure the board, adjust and rebuild if it differs
-MATERIAL = "multiplex"  # tools/materials.toml
+MATERIAL = "multiplex"  # gcodile/data/tools/materials.toml
 OVERCUT = 0.8    # mm into the spoilboard: slightly too deep beats not cutting through
 MARGIN = 12.0    # mm around the heart (room for the tool and screws)
 

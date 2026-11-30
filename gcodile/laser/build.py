@@ -37,7 +37,7 @@ class LaserJob:
     name: str
     machine: Machine                    # a Machine, or its id in machines/ (loaded on creation)
     size: tuple[float, float]               # mm, the piece of sheet on the bed
-    material: str                           # tools/materials.toml id
+    material: str                           # gcodile/data/tools/materials.toml id
     thickness: float
     cut: BaseGeometry                       # the parts: every outline and hole is cut (Y up, on the sheet)
     engrave: BaseGeometry | None = None     # areas engraved on the face
@@ -269,7 +269,7 @@ def plan_laser(name: str, machine: Machine, parts: list[Part], engrave: dict[str
             for problem in check_spacing(s, margin, web):
                 found.append(Finding("ERROR", f"nesting: {problem}"))
         if info is None:
-            found.append(Finding("WARNING", f"material '{mat}' ({t:g} mm) is not in tools/materials.toml: stock not "
+            found.append(Finding("WARNING", f"material '{mat}' ({t:g} mm) is not in gcodile/data/tools/materials.toml: stock not "
                                             f"checked, {size[0]:g} x {size[1]:g} mm boards assumed"))
         elif not info.in_stock(t):
             have = ", ".join(f"{v:g}" for v in info.thicknesses) or "none"

@@ -159,6 +159,7 @@ def test_api_places_objects_and_adds_motifs(server, tmp_path, monkeypatch):
     home = tmp_path / "home"
     shutil.copytree(motifs.library_dir("shared"), home / "tools" / "motifs")
     monkeypatch.setattr(motifs, "HOME", home)
+    monkeypatch.setattr(motifs, "SHIPPED", home)
     url, _root = server
     call(url, "/api/new", {"folder": "projects/pic", "width": 150})
     status, r = call(url, "/api/image?project=projects/pic&name=p.png", raw=picture(tmp_path / "in.png").read_bytes())

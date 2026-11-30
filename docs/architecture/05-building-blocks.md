@@ -8,7 +8,7 @@
 | Web app | The engine's process, `gcodile app`: `http.server` on 127.0.0.1 and `app.html` | `gcodile/app.py`, `gcodile/app.html` |
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/` |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
-| Machine and tool data | Read by `gcodile/config.py` from the checkout | `machines/`, `tools/` |
+| Machine and tool data | Package data, read by `gcodile/config.py` with `importlib.resources` | `gcodile/data/machines/`, `gcodile/data/tools/` |
 | Benchmark | Its own processes, one per case | `bench/` |
 | Standalone laser scripts (legacy) | Their own environment, excluded from lint and CI | `laser/` (D7) |
 

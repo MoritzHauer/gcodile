@@ -11,16 +11,16 @@ flowchart LR
       conf[("gcodile.conf: path of the gcodile program")]
     end
     subgraph venv["gcodile's Python 3.11+ environment"]
-      eng["gcodile package, installed editable from the checkout"]
+      eng["gcodile package with its data (gcodile/data/): editable from a checkout, or a wheel"]
       nat[("native wheels: numpy, shapely with GEOS, matplotlib, Pillow, pyvoronoi")]
     end
-    data[("checkout: machines/, tools/, projects/")]
+    data[("checkout: projects/, private/")]
     browser(["browser"])
   end
   ext --> conf
   ext -- "subprocess: gcodile package or inlay" --> eng
   eng --> nat
-  eng -- "config.ROOT, two folders above the package" --> data
+  eng -- "config.ROOT, the folder above the package (D15)" --> data
   browser -- "127.0.0.1 only" --> eng
 ```
 
@@ -28,8 +28,8 @@ flowchart LR
 
 | Piece | How | Where |
 |---|---|---|
-| Engine | A source checkout and `pip install -e ".[dev]"` into a venv | [README](../../README.md) "Quick start" |
-| Machine and tool data | Read from the checkout: `config.ROOT` is the folder above `gcodile/`, and `MACHINES_DIR`, `TOOLS_DIR` hang off it | `gcodile/config.py` |
+| Engine | A source checkout and `pip install -e ".[dev]"` into a venv; or a wheel (`pip wheel .`), tested in CI | [README](../../README.md) "Quick start" |
+| Machine and tool data | Package data under `gcodile/data/`, read with `importlib.resources` (`config.DATA`, `MACHINES_DIR`, `TOOLS_DIR`); none found exits 2 ([ADR 0004](adr/0004-data-ships-as-package-data.md)) | `gcodile/config.py`, `pyproject.toml` package-data |
 | Inkscape extension | `inkscape/install.sh` (POSIX shell) copies the extension files into Inkscape's user extension folder and writes `gcodile.conf` with the engine's path | `inkscape/install.sh`, [docs/inkscape.md](../inkscape.md) |
 | Engine lookup from the extension | `$GCODILE`, else the path in `gcodile.conf`, else `gcodile` on the `PATH` | `inkscape/gcodile_common.program()` |
 | Web app | Part of the engine: `gcodile app`, bound to 127.0.0.1 | `gcodile/app.py` |
@@ -38,9 +38,11 @@ flowchart LR
 ## The wheel
 
 `pip wheel .` builds a wheel with the packages `gcodile`, `gcodile.laser` and `gcodile.workflow` and the package
-data `app.html` (`pyproject.toml`, `[tool.setuptools]`). It does not contain `machines/` or `tools/`. Installed from
-the wheel, `config.ROOT` points into `site-packages`, `gcodile machines` prints nothing and exits 0, and every build
-fails with "Machine … is not known" (R1). Only an editable install from a checkout works.
+data `app.html` plus `gcodile/data/` (machine profiles, tool and material libraries, fonts, motifs, icon sets;
+`pyproject.toml`, `[tool.setuptools.package-data]`). Installed from the wheel it finds its data and builds
+projects; with the data missing it exits 2 with a message instead of listing nothing (R1, resolved). The CI job
+`wheel` builds the wheel, installs it into a fresh venv and builds a copy of `projects/heart` there. User data
+still follows `config.ROOT`, which points into `site-packages` in a wheel install (D15).
 
 ## Platform matrix
 
@@ -53,7 +55,7 @@ first use, but it is a required dependency, so without a wheel the whole install
 
 | Platform | pyvoronoi wheel | Engine install | Inkscape extension | Tested in CI |
 |---|---|---|---|---|
-| Linux x86_64, glibc 2.28 or newer | yes | works (editable checkout) | `install.sh` | yes: Ubuntu, Python 3.12 |
+| Linux x86_64, glibc 2.28 or newer | yes | works (editable checkout or wheel) | `install.sh` | yes: Ubuntu, Python 3.12 |
 | Linux aarch64, glibc 2.28 or newer | yes | expected to work *(inferred)* | `install.sh` | no |
 | Linux with glibc older than 2.28 | no: compiler and Boost needed | fails without them | `install.sh` | no |
 | macOS 11+ on Apple silicon | yes | expected to work *(inferred)* | no installer; `install.sh` is untested there | no |
@@ -67,7 +69,7 @@ with inkex 1.2.2 in a separate venv (`.github/workflows/ci.yml`).
 ## Trust boundaries
 
 - Everything runs as the local user. Apart from the web app listening on 127.0.0.1, neither the engine nor the
-  extension opens a network connection (`tools/fetch_bundled.py` and the opt-in bench comparison fetch files, on
+  extension opens a network connection (`scripts/fetch_bundled.py` and the opt-in bench comparison fetch files, on
   request only).
 - The web app runs `job.py` of any project it opens, without authentication; binding to 127.0.0.1 is the only
   protection. Publishing it beyond the local machine ([issue #13](https://github.com/MoritzHauer/cnc-gcodile/issues/13))

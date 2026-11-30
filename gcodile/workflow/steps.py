@@ -491,7 +491,7 @@ def detach_shape(p: Project, shape: int, by: str = "python") -> dict:
 
 
 def add_motif(library: str, name: str, svg: str | bytes, by: str = "python") -> dict:
-    """Put an SVG into the shared (tools/motifs) or private (private/motifs) motif library."""
+    """Put an SVG into the shared (gcodile/data/tools/motifs) or private (private/motifs) motif library."""
     try:
         mid = motifs.add(library, name, svg)
     except motifs.MotifError as e:

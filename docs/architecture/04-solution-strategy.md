@@ -14,7 +14,7 @@ design (shapely) -> operations -> toolpath -> G-code -> parse -> check -> simula
 | Goal | Approach |
 |---|---|
 | Q1 Safety | Generate, write, then re-read the file and check it with rules that share no code with the generators ([ADR 0001](adr/0001-checker-independent-of-generators.md)). The checker also runs on files from other software. Every build renders a preview, which an agent looks at before saying done. |
-| Q2 Beginner install | Native code only through maintained wheels ([ADR 0003](adr/0003-native-code-through-maintained-wheels.md)). Not met today (R1, R2). |
+| Q2 Beginner install | Native code only through maintained wheels ([ADR 0003](adr/0003-native-code-through-maintained-wheels.md)). The wheel is a working install ([ADR 0004](adr/0004-data-ships-as-package-data.md)); not met where pyvoronoi has no wheel (R2). |
 | Q3 Make responsiveness | Inkscape runs the engine as a separate process ([ADR 0002](adr/0002-inkscape-runs-the-engine-as-a-process.md)). `gcodile package` builds the job once, without a sheet plan. `import gcodile` does not load matplotlib or the layer stack (`gcodile/__init__.py`, `gcodile/mpl.py`). Time budgets in `bench/test_budgets.py`. |
 | Q4 Understandable failure | Problems with a drawing are refused with a plain sentence naming the object (`package.py`, `inlay_model.InlayProblem`). Not yet for generator errors (D11). |
 | Q5 Changeability | Machines are data, operations are one class with `generate(job) -> Toolpath`, check rules are cases in one function. Lint, types and tests in CI. |
@@ -23,8 +23,9 @@ design (shapely) -> operations -> toolpath -> G-code -> parse -> check -> simula
 
 - **Units and zero.** mm everywhere; Z0 on top of the stock; X0 Y0 front-left, as in
   [02-constraints.md](02-constraints.md).
-- **Machine profiles.** `machines/<id>.toml`, a general part plus a `[mill]` or `[laser]` section, read by
-  `gcodile/config.py`. Tool and material libraries in `tools/`. A local overlay in the gitignored
+- **Machine profiles.** `gcodile/data/machines/<id>.toml`, a general part plus a `[mill]` or `[laser]` section, read
+  by `gcodile/config.py` with `importlib.resources`. Tool and material libraries in `gcodile/data/tools/`. No data
+  found is `config.MissingData`, exit 2 at the CLI. A local overlay in the gitignored
   `private/settings/` changes values without touching the shipped files (`gcodile/settings.py`).
 - **Error model.** Four styles today: `check.Finding` with a level (`ERROR`, `WARNING`, `INFO`) in `check` and `milled`;
   `workflow.state.WorkflowError` in the workflow; `inlay_model.InlayProblem` codes in the inlay; plain `ValueError`
