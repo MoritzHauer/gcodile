@@ -8,6 +8,7 @@ import re
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+from ..problems import InputError
 from ..trace import Trace, trace_image
 
 STATE = "project.json"
@@ -46,7 +47,7 @@ FACE_EFFECTS = ("top", "pocket", "engrave", "outline")  # and on the sheet's fac
 OBJECTS = "objects"                         # the folder of placed copies of traced shapes and uploads
 
 
-class WorkflowError(ValueError):
+class WorkflowError(InputError):
     """A step cannot run in the project's current state (the message says what is missing)."""
 
 

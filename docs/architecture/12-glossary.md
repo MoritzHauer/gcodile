@@ -4,7 +4,7 @@
 |---|---|
 | Air frame | An optional pass at the start of a mill file that traces the outer bound of the cuts 3 mm above the stock, so the human can see where the job will go |
 | Checker | `gcodile check` and `gcodile/check.py`: rules applied to a parsed G-code file, independent of how the file was made |
-| Finding | One result of a check, with a level (`ERROR`, `WARNING`, `INFO`) and text (`check.Finding`). A file with an `ERROR` does not run |
+| Finding | One result of a check, with a level (`ERROR`, `WARNING`, `INFO`) and text (`problems.Finding`; `check.Finding` still works). A file with an `ERROR` does not run |
 | Generator | Code that turns a design into moves: the operations in `ops.py`, `vcarve.py`, `inlay.py`, `stack.py`, `plate.py` and friends |
 | GEOS | The C/C++ geometry library behind shapely: offsets, booleans, buffers |
 | Job | One piece of stock, one machine, a list of operations (`gcodile/job.py`); built into one `.nc` file per tool |

@@ -49,6 +49,7 @@ from .config import Machine, Stock, load_machine, load_tools
 from .job import Built, Job, Output, toolpaths_of
 from .mpl import agg
 from .ops import Pocket, Profile, Tabs, prepare_pockets
+from .problems import InputError, Unsupported
 from .shapes import SMALL_PARTS, min_width
 from .toolpath import Toolpath
 
@@ -124,15 +125,15 @@ class PinTrack:
         line, d = self.line, self.spacing
         a0, b0 = (line.project(Point(p)) for p in self.pins)
         if b0 <= a0:
-            raise ValueError("PinTrack: list the pins in travel order (the first pin leads along the path)")
+            raise InputError("PinTrack: list the pins in travel order (the first pin leads along the path)")
         a = a0 + s * self.travel
         if not -1e-9 <= a <= line.length + 1e-9:
-            raise ValueError("PinTrack: the path is too short for the travel")
+            raise InputError("PinTrack: the path is too short for the travel")
         p = _at(line, a)
         lo, hi = a, a + d  # the second pin sits where the chord from the first one is d long
         while np.linalg.norm(_at(line, hi) - p) < d:
             if hi >= line.length:
-                raise ValueError("PinTrack: the path is too short for the travel")
+                raise InputError("PinTrack: the path is too short for the travel")
             lo, hi = hi, min(line.length, hi + d)
         for _ in range(48):
             mid = (lo + hi) / 2
@@ -222,9 +223,9 @@ class Alignment:
 
     def check(self, shapes: dict[str, BaseGeometry]) -> list[Finding]:
         if self.tolerance < 0 or not math.isfinite(self.tolerance) or self.region.is_empty:
-            raise ValueError(f"{self.name}: alignment needs a nonempty region and nonnegative tolerance")
+            raise InputError(f"{self.name}: alignment needs a nonempty region and nonnegative tolerance")
         if any(name not in shapes for name in self.layers):
-            raise ValueError(f"{self.name}: unknown alignment layer in {self.layers}")
+            raise InputError(f"{self.name}: unknown alignment layer in {self.layers}")
         a, b = (shapes[name].boundary.intersection(self.region) for name in self.layers)
         if a.is_empty or b.is_empty:
             return [Finding("WARNING", f"{self.name}: alignment edge missing in {' / '.join(self.layers)}")]
@@ -263,7 +264,7 @@ class Stack:
         if isinstance(self.machine, str):
             self.machine = load_machine(self.machine)
         if self.machine.kind != "mill":
-            raise NotImplementedError(f"layered projects need a mill, '{self.machine.id}' is a {self.machine.kind}")
+            raise Unsupported(f"layered projects need a mill, '{self.machine.id}' is a {self.machine.kind}")
 
     def machine_of(self, layer: Layer) -> Machine:
         return load_machine(layer.machine) if layer.machine else self.machine
@@ -276,7 +277,7 @@ class Stack:
         planes = [tuple(p) if isinstance(p, (tuple, list)) else (p,) for p in self.planes]
         names = [l.name for p in planes for l in p] + [l.name for pc in self.pieces for l in pc.layers]
         if len(set(names)) != len(names):
-            raise ValueError(f"layer names must be unique: {names}")
+            raise InputError(f"layer names must be unique: {names}")
         where = {l.name: i for i, p in enumerate(planes) for l in p}
         shapes = {l.name: l.shape for p in planes for l in p}
         extra: dict[str, tuple[list[Pocket], list[Pocket]]] = {l.name: ([], []) for p in planes for l in p}  # front, back
@@ -314,7 +315,7 @@ class Stack:
                 if isinstance(m.motion, Rotary):
                     mo = m.motion
                     if mo.seat not in where or where[mo.seat] == i:
-                        raise ValueError(f"{m.name}: axle seat '{mo.seat}' must be a layer in another plane")
+                        raise InputError(f"{m.name}: axle seat '{mo.seat}' must be a layer in another plane")
                     lo, hi = sorted((where[mo.seat], i))
                     c = Point(mo.center)
                     shapes[m.name] = shapes[m.name].difference(c.buffer((mo.axle + mo.play) / 2, quad_segs=32))
@@ -353,7 +354,7 @@ class Stack:
         """Pin holes, the track in the seat, and how well the pins ride it."""
         mo, found = _motion(m, PinTrack), []
         if mo.seat not in where or abs(where[mo.seat] - i) != 1:
-            raise ValueError(f"{m.name}: track seat '{mo.seat}' must be a layer in the plane just behind or in front")
+            raise InputError(f"{m.name}: track seat '{mo.seat}' must be a layer in the plane just behind or in front")
         seat = next(l for l in planes[where[mo.seat]] if l.name == mo.seat)
         off = max(mo.line.distance(Point(p)) for p in mo.pins)
         if off > 0.5:
@@ -372,7 +373,7 @@ class Stack:
             what = "slot"
         else:
             if mo.depth > seat.thickness - 0.8:
-                raise ValueError(f"{m.name}: a {mo.depth:g} mm groove leaves less than 0.8 mm of {seat.name} "
+                raise InputError(f"{m.name}: a {mo.depth:g} mm groove leaves less than 0.8 mm of {seat.name} "
                                  f"({seat.thickness:g} mm)")
             pocket = Pocket(track, self.cut_tool, mo.depth, stepdown=self.stepdown, feed=self.feed,
                             plunge=self.plunge, rpm=self.rpm, label=f"track for {m.name}")
@@ -526,10 +527,10 @@ class Stack:
     def _layer_job(self, layer: Layer, number: int, name: str | None, notes: list[str] | None, stock: Stock,
                    m: list[float], tools: dict) -> Job:
         if layer.pockets and layer.back_pockets:
-            raise ValueError(f"{layer.name}: pockets in both faces need two setups; move one side's pockets "
+            raise InputError(f"{layer.name}: pockets in both faces need two setups; move one side's pockets "
                              f"to a neighbouring layer")
         if layer.engrave is not None:
-            raise ValueError(f"{layer.name}: engraving needs a laser layer (Layer(machine=<a laser>))")
+            raise InputError(f"{layer.name}: engraving needs a laser layer (Layer(machine=<a laser>))")
         flip = bool(layer.back_pockets)
         move = lambda g: affinity.affine_transform(g, m)
         r = tools[self.cut_tool].radius

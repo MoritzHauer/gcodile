@@ -28,6 +28,7 @@ from ..raster import polygons, rasterize
 from .burn import CHAR, BurnSettings, burn_image, burn_line, similarity, to_wood
 from .check import Limits, check_svg
 from .svg import SvgFile, read_svg, write_svg
+from ..problems import InputError
 
 BED = (58, 63, 68)   # the honeycomb under the sheet, where material is cut away
 
@@ -47,7 +48,7 @@ class LaserJob:
         if isinstance(self.machine, str):
             self.machine = load_machine(self.machine)
         if self.machine.kind != "laser":
-            raise ValueError(f"{self.name}: {self.machine.id} is a {self.machine.kind}, not a laser")
+            raise InputError(f"{self.name}: {self.machine.id} is a {self.machine.kind}, not a laser")
 
 
 @dataclass
@@ -95,7 +96,7 @@ def build_layer(layer, machine: Machine, out_dir: Path, material: str, margin: f
     `layer.engrave` is engraved into its front face (front face up, unmirrored). One laser job on a piece of
     sheet `margin` mm larger all round; written to out_dir (named after it) like any laser job."""
     if layer.pockets or layer.back_pockets:
-        raise ValueError(f"{layer.name}: pockets need the mill; on the laser use `engrave`")
+        raise InputError(f"{layer.name}: pockets need the mill; on the laser use `engrave`")
     minx, miny, maxx, maxy = layer.shape.bounds
     size = (float(round(maxx - minx + 2 * margin)), float(round(maxy - miny + 2 * margin)))
     move = lambda g: affinity.translate(g, (size[0] - (maxx - minx)) / 2 - minx, (size[1] - (maxy - miny)) / 2 - miny)

@@ -27,6 +27,7 @@ from .inlay_fit import FitReport, Preview, verify_pair
 from .inlay_model import InlayProblem, InlaySpec, duration, mm, read_inlay
 from .medial import _polygons
 from .mpl import agg
+from .problems import InputError
 
 VONLY_LIMIT = 90.0      # minutes a pair cut with the V-bit alone may take
 LONG_JOB = 120.0        # minutes above which a pair is only made on request
@@ -162,8 +163,8 @@ def make_inlay_package(spec: InlaySpec, out: Path, allow_long_job: bool = False)
     try:
         try:
             _make(spec, stage, res, allow_long_job)
-        except InlayProblem as e:
-            res.problems.append(e)
+        except InputError as e:
+            res.problems.append(InlayProblem.of(e))
         res.ok = not res.problems
         if res.ok:
             names = sorted(p.name for p in stage.iterdir())
@@ -543,10 +544,10 @@ def main(pair_file: Path, out: Path, allow_long_job: bool = False, as_json: bool
         except (OSError, ValueError) as e:
             raise InlayProblem("INLAY_FILE", why=f"Cannot read {pair_file.name}: {e}") from e
         spec = read_inlay(data)
-    except InlayProblem as e:
+    except InputError as e:
         out.mkdir(parents=True, exist_ok=True)
         clear(out)
-        res = InlayResult(False, out, problems=[e])
+        res = InlayResult(False, out, problems=[InlayProblem.of(e)])
         (out / "result.json").write_text(json.dumps(res.as_dict(), indent=1) + "\n", encoding="utf-8")
     else:
         res = make_inlay_package(spec, out, allow_long_job)

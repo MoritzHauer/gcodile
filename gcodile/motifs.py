@@ -27,6 +27,7 @@ from shapely.ops import unary_union
 
 from .config import DATA, ROOT, data_path
 from .laser.svg import read_svg
+from .problems import InputError
 from .raster import polygons
 from .shapes import stroke_text
 from .shapes import text as text_shape
@@ -38,7 +39,7 @@ SHIPPED = data_path(DATA)   # where the shared library and the icon sets are (te
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,48}")
 
 
-class MotifError(ValueError):
+class MotifError(InputError):
     """A motif that cannot be found or read (the message says why)."""
 
 

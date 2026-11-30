@@ -12,6 +12,7 @@ import numpy as np
 from .config import Stock, Tool
 from .gcode import Program
 from .mpl import agg
+from .problems import Unsupported
 
 PREVIEW_PX = 900  # cells along the longer side of a shaded preview: about what the figure shows
 CHUNK = 256       # steps measured together when the deepest cut per pass is tracked (`_carve`)
@@ -29,7 +30,7 @@ def _kernel(tool: Tool, res: float, shrink: float = 0.0) -> np.ndarray:
     elif tool.type == "vbit" and tool.angle:
         k = np.maximum(0.0, d - tool.tip_flat / 2) / math.tan(math.radians(tool.angle / 2))
     else:
-        raise NotImplementedError(f"simulation for tool type {tool.type} not implemented yet")
+        raise Unsupported(f"simulation for tool type {tool.type} not implemented yet")
     k[d > tool.radius - shrink] = np.inf
     return k
 

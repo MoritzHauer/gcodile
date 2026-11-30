@@ -21,6 +21,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .laser.svg import read_svg
+from .problems import InputError
 from .raster import polygons
 
 PAD = 10.0                  # mm of page around the picture
@@ -30,7 +31,7 @@ NAMES = {"#ff0000": "red", "#0000ff": "blue", "#00a000": "green", "#000000": "bl
 NS = "https://github.com/MoritzHauer/cnc-gcodile"
 
 
-class DrawingError(ValueError):
+class DrawingError(InputError):
     """A drawing that cannot be read back (the message says why)."""
 
 

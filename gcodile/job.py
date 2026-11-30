@@ -16,6 +16,7 @@ from .config import Machine, Stock, Tool, load_machine, load_tools
 from .milled import Milled
 from .ops import prepare_pockets
 from .post import to_gcode
+from .problems import UnknownName, Unsupported
 from .report import setup_sheet, write_svg
 from .toolpath import Toolpath
 
@@ -40,7 +41,7 @@ class Job:
 
     def tool(self, tool_id: str) -> Tool:
         if self.tools is None or tool_id not in self.tools:
-            raise KeyError(f"unknown tool '{tool_id}' (see gcodile/data/tools/{self.machine.as_mill().tools}.toml)")
+            raise UnknownName(f"unknown tool '{tool_id}' (see gcodile/data/tools/{self.machine.as_mill().tools}.toml)")
         return self.tools[tool_id]
 
 
@@ -88,7 +89,7 @@ def toolpaths_of(job: Job) -> tuple[list[Toolpath], list[str]]:
 
 def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
     if job.machine.kind != "mill":
-        raise NotImplementedError(f"machine kind '{job.machine.kind}' has no pipeline yet")
+        raise Unsupported(f"machine kind '{job.machine.kind}' has no pipeline yet")
     out_dir.mkdir(parents=True, exist_ok=True)
     job = prepare_pockets(job)
     toolpaths, notes = toolpaths_of(job)
@@ -118,7 +119,9 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
     for n, ((nc, suffix, tool, rpm, prog), heights) in enumerate(zip(files, steps)):
         preset = tool.presets.get(job.stock.preset)
         before = [(p, t) for *_, t, _, p in files[:n]]
-        findings = checks.check(prog, job.machine, job.stock, tool, preset, before=before)
+        # what the operations tell about their own toolpaths (a V-carving's uncut strokes), then the checks
+        findings = [f for tp in by_tool[tool.id] for f in tp.findings]
+        findings += checks.check(prog, job.machine, job.stock, tool, preset, before=before)
         lo_rpm, hi_rpm = job.machine.as_mill().spindle_rpm
         if not lo_rpm <= rpm <= hi_rpm:
             findings.insert(0, checks.Finding(

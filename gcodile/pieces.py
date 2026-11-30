@@ -24,6 +24,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import polylabel, unary_union
 
 from .ops import Pocket
+from .problems import InputError, UnknownName
 from .raster import polygons
 from .shapes import heart, min_width, soften, text
 from .stack import Layer, Piece
@@ -147,7 +148,7 @@ def shape(name: str, *, cutter: float = 4.0, ink: str = INK, color: str = "#c855
         rays = [affinity.rotate(Polygon([(-6, 14), (6, 14), (0, 27)]), k * 45, origin=(0, 0)) for k in range(8)]
         return _motif(name, soften(unary_union([Point(0, 0).buffer(17, quad_segs=48), *rays]), 2.5),
                       paint=lambda g: [(g, "#e8b54a")])
-    raise KeyError(f"unknown shape '{name}' (known: {', '.join(SHAPES)})")
+    raise UnknownName(f"unknown shape '{name}' (known: {', '.join(SHAPES)})")
 
 
 def _motif(name: str, outline: BaseGeometry, relief: BaseGeometry | None = None, paint=None) -> Motif:
@@ -184,10 +185,10 @@ def magnet_piece(motif: Motif, *, front: float = 3.0, back: float = 4.0, magnet:
         widest = max(polygons(outline), key=lambda q: q.area)  # a Polygon: the outline's largest part
         center = polylabel(widest, tolerance=0.1)
         if not outline.buffer(-(r + wall)).contains(center):
-            raise ValueError(f"{motif.name}: too small for a {magnet.diameter:g} mm magnet with {wall:g} mm walls")
+            raise InputError(f"{motif.name}: too small for a {magnet.diameter:g} mm magnet with {wall:g} mm walls")
     depth = magnet.height + magnet.fit
     if back - depth < min_floor:
-        raise ValueError(f"{motif.name}: a {depth:g} mm magnet pocket leaves {back - depth:.2f} mm of the "
+        raise InputError(f"{motif.name}: a {depth:g} mm magnet pocket leaves {back - depth:.2f} mm of the "
                          f"{back:g} mm back part, less than {min_floor:g} mm")
     pocket = Point(center).buffer(r, quad_segs=32)
     back_layer = Layer(f"{motif.name}-back", back, outline, color=back_color,
@@ -206,7 +207,7 @@ def row(motifs: list[Motif], width: float, gap: float = 4.0) -> list[tuple[float
     widths = [m.outline.bounds[2] - m.outline.bounds[0] for m in motifs]
     total = sum(widths) + gap * (len(motifs) - 1)
     if total > width + 1e-6:
-        raise ValueError(f"{len(motifs)} pieces need {total:.0f} mm, only {width:g} mm are there")
+        raise InputError(f"{len(motifs)} pieces need {total:.0f} mm, only {width:g} mm are there")
     x, out = (width - total) / 2, []
     for m, w in zip(motifs, widths):
         out.append((x - m.outline.bounds[0], 0.0))

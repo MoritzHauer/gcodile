@@ -27,6 +27,7 @@ from .inlay_model import DEPTH_RESERVE, MIN_BASE_FLOOR, VProfile
 from .medial import _polygons, clip, medial_paths
 from .ops import Pocket
 from .passes import Cutting, cut_chains, cut_rows, hatch, ladder, polylines, serpentine
+from .problems import Finding, InputError
 from .toolpath import Move, Toolpath
 
 if TYPE_CHECKING:
@@ -45,6 +46,7 @@ REACH_QUAD = 16      # segments per quarter circle of `reached`: only for the un
                      # so the note counts a little more uncut floor, never less
 WALL_GAP = 0.01      # mm the clearing end mills keep from the V-bit's wall at the floor
 SPECK = 0.005        # mm: pieces of floor thinner than twice this are rounding, not material
+THIN_LONG = 1.0      # mm: an uncut stroke shorter than this (a sharp corner's very tip) is not worth a warning
 ARC = 1 - math.cos(math.pi / (4 * QUAD))    # how far a round offset's chords fall short, per mm of radius
 ARC16 = 1 - math.cos(math.pi / 64)          # the same for the end mills' offsets (16 segments a quarter)
 
@@ -421,6 +423,22 @@ def reached(moves: list[Move], z: float, r0: float, tan: float = 0.0) -> BaseGeo
     return unary_union(parts) if parts else Polygon()
 
 
+def _open_paths(region: BaseGeometry, label: str) -> Finding | None:
+    """A warning for the open paths in `region`: a V-carving only carves areas and leaves them out."""
+    def parts(g: BaseGeometry) -> list[BaseGeometry]:
+        return [q for p in g.geoms for q in parts(p)] if hasattr(g, "geoms") else [g]
+    lines = [g for g in parts(region) if g.geom_type in ("LineString", "LinearRing") and not g.is_empty]
+    if not lines:
+        return None
+    n = len(lines)
+    spots = ", ".join(f"X{g.coords[0][0]:.1f} Y{g.coords[0][1]:.1f}" for g in lines[:3])
+    more = f" and {n - 3} more" if n > 3 else ""
+    return Finding("WARNING", f"{label}: {n} open path{'s' if n > 1 else ''} cannot be V-carved and "
+                   f"{'are' if n > 1 else 'is'} left out (starting at {spots}{more}). Close "
+                   f"{'them' if n > 1 else 'it'}, or V-engrave {'them' if n > 1 else 'it'} with a groove width "
+                   "(VEngrave).", "VCARVE_OPEN_PATH", float(n))
+
+
 @dataclass
 class CarvePlan:
     """A V-carving with its floor clearing: one toolpath per cutter in cutting order (end mills largest first,
@@ -468,7 +486,7 @@ class VCarve:
 
     def generate(self, job: Job) -> Toolpath:
         if self.clearing:
-            raise ValueError(f"{self.label}: a V-carving with clearing end mills makes one toolpath per cutter; "
+            raise InputError(f"{self.label}: a V-carving with clearing end mills makes one toolpath per cutter; "
                              "use plan()")
         return self.plan(job).toolpaths[-1]
 
@@ -477,20 +495,20 @@ class VCarve:
         profile = VProfile.from_tool(tool)
         preset = tool.preset(job.stock.preset)
         if self.max_depth > profile.usable_depth + 1e-9:
-            raise ValueError(f"{tool.id} cuts {profile.usable_depth:.2f} mm deep at most, not {self.max_depth:g} mm")
+            raise InputError(f"{tool.id} cuts {profile.usable_depth:.2f} mm deep at most, not {self.max_depth:g} mm")
         if self.reference_z > 0 or -self.reference_z > self.max_depth:
-            raise ValueError("reference_z must lie between the stock top and max_depth")
+            raise InputError("reference_z must lie between the stock top and max_depth")
         if self.ridge <= 0:
-            raise ValueError(f"{self.label}: ridge must be above 0 mm")
+            raise InputError(f"{self.label}: ridge must be above 0 mm")
         mills = [job.tool(i) for i in self.clearing]
         for m in mills:
             if m.type != "flat":
-                raise ValueError(f"{self.label}: {m.id} is not a flat end mill and cannot clear the floor")
+                raise InputError(f"{self.label}: {m.id} is not a flat end mill and cannot clear the floor")
         if any(a.diameter <= b.diameter for a, b in zip(mills, mills[1:])):
-            raise ValueError(f"{self.label}: list the clearing end mills largest first, each smaller than the one "
+            raise InputError(f"{self.label}: list the clearing end mills largest first, each smaller than the one "
                              f"before ({', '.join(self.clearing)})")
         if mills and not self.clear_floor:
-            raise ValueError(f"{self.label}: clearing end mills need clear_floor")
+            raise InputError(f"{self.label}: clearing end mills need clear_floor")
         t, r0, depth, ref = profile.tan, profile.r0, self.max_depth, self.reference_z
         stepdown = self.stepdown or preset.stepdown
         cap = cap_region(self.region, profile, depth, ref)
@@ -513,7 +531,13 @@ class VCarve:
             self._floor_rows(c, profile, cap, swept, stepdown)
             if r0 > 0:
                 self._corners(c, profile, cap, floor)
-        toolpaths.append(Toolpath(tool.id, self.rpm or preset.rpm, simplify(c.moves, t), self.label))
+        found = [f for f in (_open_paths(self.region, self.label), self._thin(profile)) if f is not None]
+        toolpaths.append(Toolpath(tool.id, self.rpm or preset.rpm, simplify(c.moves, t), self.label, found))
+        if not any(m.feed is not None and m.z < -1e-9 for tp in toolpaths for m in tp.moves):
+            why = (" ".join(f.text.removeprefix(f"{self.label}: ") for f in found)
+                   or "The region has no part the bit can enter (no area, or narrower than its flat tip).")
+            raise InputError(f"{self.label}: nothing to cut with {tool.id}, so no file is made. {why}",
+                             code="VCARVE_EMPTY")
         if not clear:
             return CarvePlan(toolpaths, notes, Polygon(), Polygon())
 
@@ -595,6 +619,30 @@ class VCarve:
         chains = ladder(depths, levels, lambda k, move: allowed[k].covers(move))
         cut_chains(c, chains, c.pos[:2] if c.pos else (0.0, 0.0))
 
+    def _thin(self, profile: VProfile) -> Finding | None:
+        """Strokes the bit leaves uncut: narrower than its flat tip where it enters the stock, so its centre
+        line never gets below the stock top (`carve_lines` starts there). Corner tips are not counted."""
+        lo = profile.r0 + self.reference_z * profile.tan
+        if lo <= 0:
+            return None
+        area = unary_union(_polygons(self.region))
+        missed = _opened(area.difference(area.buffer(-lo, quad_segs=16).buffer(lo, quad_segs=16)))
+        strokes = []
+        for p in _polygons(missed):
+            width = 2 * shapely.maximum_inscribed_circle(p, tolerance=SPECK).length
+            if p.area / max(width, SPECK) >= THIN_LONG:
+                strokes.append((p.area / max(width, SPECK), width, p.representative_point()))
+        if not strokes:
+            return None
+        strokes.sort(key=lambda s: -s[0])
+        spots = ", ".join(f"X{at.x:.1f} Y{at.y:.1f} (at most {w:.2f} mm wide)" for _, w, at in strokes[:3])
+        more = f" and {len(strokes) - 3} more" if len(strokes) > 3 else ""
+        n = len(strokes)
+        return Finding("WARNING", f"{self.label}: {n} stroke{'s' if n > 1 else ''} narrower than the "
+                       f"{2 * lo:.2f} mm flat tip of {profile.tool_id} {'are' if n > 1 else 'is'} not cut: "
+                       f"{spots}{more}. Draw {'them' if n > 1 else 'it'} wider or use a V-bit with a smaller tip.",
+                       "VCARVE_THIN_SKIPPED", float(n))
+
     def _uncut_note(self, uncut: BaseGeometry, unreachable: BaseGeometry, profile: VProfile) -> str:
         pieces = sorted(_polygons(uncut), key=lambda p: -p.area)
         if pieces:
@@ -638,10 +686,10 @@ class VEngrave:
         polys = [g for g in parts if g.geom_type in ("Polygon", "MultiPolygon") and not g.is_empty]
         lines = [g for g in parts if g.geom_type in ("LineString", "MultiLineString", "LinearRing") and not g.is_empty]
         if len(polys) + len(lines) < len([g for g in parts if not g.is_empty]):
-            raise ValueError(f"{self.label}: only polygons and lines can be V-carved")
+            raise InputError(f"{self.label}: only polygons and lines can be V-carved")
         if lines:
             if self.width is None or self.width <= 0:
-                raise ValueError(f"{self.label}: open lines need a groove width")
+                raise InputError(f"{self.label}: open lines need a groove width")
             polys.append(unary_union(lines).buffer(self.width / 2, quad_segs=QUAD))
         return unary_union(polys) if polys else shapely.Polygon()
 
@@ -651,7 +699,7 @@ class VEngrave:
         if self.max_depth is None:
             return limit
         if self.max_depth > limit + 1e-9:
-            raise ValueError(f"{self.label}: {profile.tool_id} on {thickness:g} mm stock may go "
+            raise InputError(f"{self.label}: {profile.tool_id} on {thickness:g} mm stock may go "
                              f"{limit:.2f} mm deep at most, not {self.max_depth:g} mm")
         return self.max_depth
 
@@ -660,14 +708,14 @@ class VEngrave:
         depth = self.depth_limit(profile, job.stock.thickness)
         region = self.region()
         if self.width is not None and self.width <= profile.tip + 1e-9:
-            raise ValueError(f"{self.label}: a {self.width:g} mm groove is not wider than the "
+            raise InputError(f"{self.label}: a {self.width:g} mm groove is not wider than the "
                              f"{profile.tip:g} mm flat tip of {profile.tool_id}")
         floor = cap_region(region, profile, depth)
         if floor.area > 1e-6:
             widest = max(_polygons(region), key=lambda p: shapely.maximum_inscribed_circle(p).length)
             centre = shapely.maximum_inscribed_circle(widest)
             x, y = centre.coords[0]
-            raise ValueError(
+            raise InputError(
                 f"{self.label}: {2 * centre.length:.2f} mm wide near X{x:.1f} Y{y:.1f}; {profile.tool_id} "
                 f"carves {2 * profile.radius_at_depth(depth):.2f} mm wide at {depth:.2f} mm. Use smaller or "
                 f"thinner letters, a wider bit, or VCarve with a pocket for the floor")

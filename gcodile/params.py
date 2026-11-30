@@ -31,10 +31,12 @@ from typing import Any
 from shapely.geometry import LineString, MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 
+from .problems import InputError
+
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
-class ParamError(ValueError):
+class ParamError(InputError):
     """A value or an object that the project's declarations do not allow (the message says why)."""
 
 
@@ -148,7 +150,7 @@ def param(name: str, default, unit: str = "", min: float | None = None, max: flo
           options: list | None = None, step: float | None = None):
     """Declare a setting and return its value: `default`, or what params.json sets for `name`."""
     if not NAME.fullmatch(name):
-        raise ValueError(f"param name {name!r}: letters, digits, '_' and '-' only")
+        raise InputError(f"param name {name!r}: letters, digits, '_' and '-' only")
     p = Param(name, default, unit, min, max, help, list(options) if options else None, step)
     p.cast(default)  # the default itself must be allowed
     s = _SESSION.get()
@@ -156,7 +158,7 @@ def param(name: str, default, unit: str = "", min: float | None = None, max: flo
         return default
     known = s.params.get(name)
     if known is not None and known.default != default:
-        raise ValueError(f"param '{name}' is declared twice with different defaults ({known.default!r}, {default!r})")
+        raise InputError(f"param '{name}' is declared twice with different defaults ({known.default!r}, {default!r})")
     s.params.setdefault(name, p)
     if name not in s.values:
         return default
@@ -173,9 +175,9 @@ def named(name: str, geometry: BaseGeometry, help: str = "") -> BaseGeometry:
     `geometry` is polygons (an outline, a window, a pocket shape) or a LineString (a path, e.g. a track). It is
     in picture coordinates (mm, Y up), the same as everything else in job.py."""
     if not NAME.fullmatch(name):
-        raise ValueError(f"object name {name!r}: letters, digits, '_' and '-' only (it names a file)")
+        raise TypeError(f"object name {name!r}: letters, digits, '_' and '-' only (it names a file)")
     if not isinstance(geometry, (Polygon, MultiPolygon, LineString)):
-        raise TypeError(f"object '{name}': a Polygon, MultiPolygon or LineString, not {type(geometry).__name__}")
+        raise InputError(f"object '{name}': a Polygon, MultiPolygon or LineString, not {type(geometry).__name__}")
     s = _SESSION.get()
     if s is None:
         return geometry

@@ -22,6 +22,7 @@ import numpy as np
 
 from .config import Tool
 from .gcode import Program
+from .problems import Unsupported
 
 LEAF = 4             # cells along a leaf node (small: a leaf keeps only the moves that matter in it)
 CHUNK = 3_000_000    # move-point pairs evaluated at once (a few hundred MB of temporaries at most)
@@ -56,7 +57,7 @@ def tool_shape(tool: Tool) -> tuple[float, float]:
         return tool.radius, 0.0
     if tool.type == "vbit" and tool.angle:
         return tool.tip_flat / 2, 1.0 / math.tan(math.radians(tool.angle / 2))
-    raise NotImplementedError(f"exact sweep for tool type {tool.type} is not implemented")
+    raise Unsupported(f"exact sweep for tool type {tool.type} is not implemented")
 
 
 def cuts(prog: Program, tool: Tool, mirror_x: float | None = None, below: float = 0.0) -> Cuts:

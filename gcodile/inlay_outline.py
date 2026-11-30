@@ -33,6 +33,7 @@ from .inlay_model import (
     read_inlay,
 )
 from .medial import _polygons
+from .problems import InputError
 
 PLACES = 3   # most places of a shape whose loss is named
 
@@ -139,17 +140,19 @@ def make_outline(data: dict) -> dict:
         profile = VProfile.from_tool(vbit)
         answer = outline(spec, profile)
         answer["drawing"] = drawing_check(spec, profile)
-    except InlayProblem as e:
-        return {"ok": False, "shapes": [], "notes": [], "problems": [e.as_dict()], "drawing": []}
+    except InputError as e:
+        return {"ok": False, "shapes": [], "notes": [], "problems": [InlayProblem.of(e).as_dict()], "drawing": []}
     return answer
 
 
 def main(pair_file: Path, as_json: bool = False) -> int:
     try:
-        answer = make_outline(json.loads(pair_file.read_text(encoding="utf-8")))
-    except (OSError, ValueError) as e:
+        data = json.loads(pair_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:   # unreadable or not JSON; a drawing problem is make_outline's answer
         problem = InlayProblem("INLAY_FILE", why=f"Cannot read {pair_file.name}: {e}")
-        answer = {"ok": False, "shapes": [], "notes": [], "problems": [problem.as_dict()], "drawing": []}
+        answer: dict = {"ok": False, "shapes": [], "notes": [], "problems": [problem.as_dict()], "drawing": []}
+    else:
+        answer = make_outline(data)
     if as_json:
         print(json.dumps(answer, indent=1))
     else:

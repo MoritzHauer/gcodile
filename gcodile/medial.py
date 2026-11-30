@@ -17,11 +17,13 @@ import numpy as np
 import shapely
 from shapely.geometry.base import BaseGeometry
 
+from .problems import InputError, Unsupported
+
 SCALE = 100_000        # diagram units per mm (the outline is rounded to 0.01 um)
 INT_LIMIT = 2 ** 30    # Boost Voronoi takes 32-bit integers; keep a factor of two in hand
 
 
-class EngineMissing(RuntimeError):
+class EngineMissing(Unsupported, RuntimeError):
     """pyvoronoi is not installed."""
 
 
@@ -120,7 +122,7 @@ def medial_paths(region: BaseGeometry, xy_error: float = 0.0001, max_rho: float 
     x0, y0, x1, y1 = region.bounds
     origin = np.array([(x0 + x1) / 2, (y0 + y1) / 2])     # work near zero: full integer range for the outline
     if max(x1 - x0, y1 - y0) / 2 * SCALE >= INT_LIMIT:
-        raise ValueError(f"the region is too large for the medial axis: {max(x1 - x0, y1 - y0):.0f} mm "
+        raise InputError(f"the region is too large for the medial axis: {max(x1 - x0, y1 - y0):.0f} mm "
                          f"(limit {2 * INT_LIMIT / SCALE:.0f} mm)")
     # the outline as the diagram will see it: on its grid, without repeated points
     rounded = []
@@ -130,12 +132,12 @@ def medial_paths(region: BaseGeometry, xy_error: float = 0.0001, max_rho: float 
             pts = np.round((np.asarray(ring.coords)[:, :2] - origin) * SCALE) / SCALE
             pts = pts[np.concatenate([[True], np.any(pts[1:] != pts[:-1], axis=1)])]
             if len(pts) < 4:
-                raise ValueError("the outline has a part too small for the medial axis (under 0.00001 mm)")
+                raise InputError("the outline has a part too small for the medial axis (under 0.00001 mm)")
             rings.append(pts)
         rounded.append(shapely.Polygon(rings[0], rings[1:]))
     region = shapely.MultiPolygon(rounded)
     if not region.is_valid:
-        raise ValueError(f"the outline crosses or touches itself: {shapely.is_valid_reason(region)}")
+        raise InputError(f"the outline crosses or touches itself: {shapely.is_valid_reason(region)}")
     pv = pyvoronoi.Pyvoronoi(SCALE)
     for poly in rounded:
         for ring in [poly.exterior, *poly.interiors]:
@@ -179,7 +181,7 @@ def medial_paths(region: BaseGeometry, xy_error: float = 0.0001, max_rho: float 
         inside = shapely.contains_xy(region, look[:, 0], look[:, 1])
         if inside.any() != inside.all():
             where = look[1] + origin
-            raise ValueError(f"the medial axis is not clear near X{where[0]:.3f} Y{where[1]:.3f}")
+            raise InputError(f"the medial axis is not clear near X{where[0]:.3f} Y{where[1]:.3f}")
         if not inside.all():
             continue
         if max_rho is not None and pts[:, 2].min() > max_rho:

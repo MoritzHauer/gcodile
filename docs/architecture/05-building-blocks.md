@@ -20,7 +20,7 @@ flowchart TB
   L1["workflows: workflow/*, code, plate, plate_layers, stack, inlay_package, package"]
   L2["generators: ops, passes, vcarve, medial, inlay, inlay_model, inlay_outline, pieces, nest, plan, laser/build"]
   L3["verification (independent): gcode, check, sweep, sim, inlay_fit, laser/check"]
-  L4["model: config, params, settings, shapes, drawing, motifs, toolpath, trace, raster"]
+  L4["model: problems, config, params, settings, shapes, drawing, motifs, toolpath, trace, raster"]
   Out["output: post, job, report, viewer"]
   L0 --> L1 --> L2 --> L4
   L1 --> L3
@@ -35,7 +35,7 @@ flowchart TB
 | Workflows | `workflow/*`, `code`, `plate`, `plate_layers`, `stack`, `inlay_package`, `package` | One function per step, shared by the CLI, the app and Python callers. |
 | Generators | `ops`, `passes`, `vcarve`, `medial`, `inlay`, `inlay_model`, `inlay_outline`, `pieces`, `nest`, `plan`, `laser/build` | Operations implement `generate(job) -> Toolpath` (`Profile` in `ops.py` is the pattern). |
 | Verification | `gcode`, `check`, `sweep`, `sim`, `inlay_fit`, `laser/check`; `milled` (see below) | Works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)). |
-| Model | `config`, `params`, `settings`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`, `raster` | Profiles, parameters, geometry helpers. |
+| Model | `problems`, `config`, `params`, `settings`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`, `raster` | Profiles, parameters, geometry helpers. |
 | Output | `post`, `job`, `report`, `viewer` | G-code writer, the build of one job, setup sheets, `viewer.html`. |
 
 Other modules: `mpl` (selects matplotlib's Agg backend once, used by every renderer), and the laser

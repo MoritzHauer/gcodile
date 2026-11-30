@@ -36,10 +36,10 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from . import drawing
-from .check import Finding
 from .config import ROOT, Stock, load_tools
 from .job import Job
 from .params import NAME, ParamError, Session, collecting
+from .problems import Finding
 from .project import build_project
 from .raster import polygons
 from .stack import Stack, laser_files, pose_matrix

@@ -6,7 +6,9 @@ so they verify what the machine will actually receive.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from .problems import Finding
 
 
 @dataclass(frozen=True)
@@ -32,3 +34,4 @@ class Toolpath:
     rpm: int
     moves: list[Move]
     label: str = ""
+    findings: list[Finding] = field(default_factory=list)   # what the operation tells about these moves

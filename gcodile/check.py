@@ -5,27 +5,16 @@ Levels: ERROR = do not run this file, WARNING = look at it, INFO = facts.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 
 import numpy as np
 
 from . import sim, sweep
 from .config import Machine, Preset, Stock, Tool
 from .gcode import MAX_LINE, Program
+from .problems import Finding, InputError
 
 XY_TOL = 0.001   # mm: X or Y below -XY_TOL is below the zero
 MIN_FLOOR = 0.5  # mm: a pocket floor thinner than this breaks through when the sheet is a little thinner
-
-
-@dataclass
-class Finding:
-    level: str  # "ERROR" | "WARNING" | "INFO"
-    text: str
-    code: str = ""   # a stable name for findings a caller reacts to ("CUT_TOO_DEEP", "UNCHECKED_CODE")
-    value: float | None = None
-
-    def __str__(self) -> str:
-        return f"[{self.level}] {self.text}"
 
 
 def estimate_minutes(prog: Program, machine: Machine) -> float:
@@ -112,7 +101,7 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
     `faced` = mm the file itself first faces off the whole stock top: the cutting length a deeper cut needs
     counts from there."""
     if machine.mill is None:
-        raise ValueError(f"{machine.id} is not a mill; laser checks are not implemented yet")
+        raise InputError(f"{machine.id} is not a mill; laser checks are not implemented yet")
     m = machine.mill
     f: list[Finding] = []
     err = lambda t: f.append(Finding("ERROR", t))

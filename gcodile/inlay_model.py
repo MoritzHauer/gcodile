@@ -28,6 +28,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .config import Tool
+from .problems import InputError
 
 FORMAT, VERSION = "gcodile-inlay", 1
 MAX_TIP = 0.5            # mm: largest flat tip this version supports
@@ -42,6 +43,7 @@ MERGE = 0.02             # mm: a point of the drawing closer than this to the on
 
 MESSAGES = {
     "INLAY_FILE": "{why}",
+    "INLAY_INPUT": "{why}",
     "THICKNESS_REQUIRED": "Enter the measured thickness of both boards. No router files were made.",
     "BASE_TOO_THIN": "The pocket leaves only {remaining} mm below it. At least 1 mm must remain. Use a thicker "
                      "base or pocket depth {dmax} mm or less.",
@@ -100,13 +102,20 @@ def duration(minutes: float) -> str:
     return f"{m} min" if m < 60 else f"{m // 60} h {m % 60} min"
 
 
-class InlayProblem(ValueError):
+class InlayProblem(InputError):
     """Why a pair cannot be made: a stable `code`, the sentence for the user, and the shape it is about."""
 
     def __init__(self, code: str, label: str = "", at: tuple[float, float] | None = None, **values):
         self.code, self.label, self.at = code, label, at
         self.text = MESSAGES[code].format(**values)
         super().__init__(self.text)
+
+    @classmethod
+    def of(cls, e: InputError) -> InlayProblem:
+        """Another input problem (a tool the library lacks, a depth the bit cannot reach) as one of the pair's."""
+        if isinstance(e, InlayProblem):
+            return e
+        return cls("INLAY_INPUT", why=str(e))
 
     def as_dict(self) -> dict:
         d: dict = {"code": self.code, "text": self.text, "label": self.label}

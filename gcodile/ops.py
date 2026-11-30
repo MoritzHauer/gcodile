@@ -17,6 +17,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
+from .problems import InputError
 from .toolpath import Move, Toolpath
 
 if TYPE_CHECKING:
@@ -108,7 +109,7 @@ class Profile:
         offset = {"outside": r, "inside": -r, "on": 0.0}[self.side]
         geom = self.shape.buffer(offset, quad_segs=16) if offset else self.shape
         if geom.is_empty or geom.geom_type != "Polygon":
-            raise ValueError(f"{self.label}: contour is too small for the tool or falls apart")
+            raise InputError(f"{self.label}: contour is too small for the tool or falls apart")
         ring = geom.exterior
         want_ccw = (self.side != "inside") == (self.direction == "climb")
         coords = np.array(ring.coords)[:-1]
@@ -166,14 +167,14 @@ class Pocket:
         plunge = self.plunge or preset.plunge
         safe = job.machine.as_mill().safe_z
         if not 0 < self.stepover <= 0.5:
-            raise ValueError(f"{self.label}: stepover {self.stepover} outside 0..0.5 of the tool diameter")
+            raise InputError(f"{self.label}: stepover {self.stepover} outside 0..0.5 of the tool diameter")
         if not 0 <= self.link_clearance <= safe:
-            raise ValueError(f"{self.label}: link clearance must be between 0 and safe Z ({safe:g} mm)")
+            raise InputError(f"{self.label}: link clearance must be between 0 and safe Z ({safe:g} mm)")
 
         shape = self.cutting_shape()
         area = shape.buffer(-tool.radius, quad_segs=16)  # where the tool centre may go
         if area.is_empty:
-            raise ValueError(f"{self.label}: no part of the pocket is wide enough for {tool.id}")
+            raise InputError(f"{self.label}: no part of the pocket is wide enough for {tool.id}")
         regions = [orient(p, sign=-1.0) for p in getattr(area, "geoms", [area]) if p.area >= 1e-9]
         rings: list[list[tuple[int, np.ndarray]]] = [[] for _ in regions]  # per region: (offset no, points)
         k = 0
@@ -322,7 +323,7 @@ class Trace:
         todo = [_densify_open(np.array(getattr(ln, "coords", ln), dtype=float), 0.5) for ln in self.lines]
         todo = [p for p in todo if len(p) >= 2]
         if not todo:
-            raise ValueError(f"{self.label}: no line to follow")
+            raise InputError(f"{self.label}: no line to follow")
         n_passes = int(np.ceil(self.depth / stepdown - 1e-9))
         levels = [-self.depth * (i + 1) / n_passes for i in range(n_passes)]
         moves = [Move.at(todo[0][0], safe)]

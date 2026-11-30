@@ -21,6 +21,7 @@ from . import workflow as wf
 from .check import check
 from .config import MissingData, Stock, load_machine, load_tools, machine_ids
 from .plan import minutes
+from .problems import InputError, UnknownName
 from .project import build_project
 from .stack import Stack
 
@@ -41,8 +42,18 @@ def _load_job(project: Path):
     return project_
 
 
+def _numbers(option: str, text: str, sep: str) -> list[float]:
+    try:
+        return [float(v) for v in text.lower().split(sep)]
+    except ValueError:
+        raise InputError(f"{option}: numbers in mm separated by '{sep}' expected, not {text}") from None
+
+
 def _ids(text: str) -> list[int]:
-    return [int(v) for v in text.replace(" ", "").split(",") if v]
+    try:
+        return [int(v) for v in text.replace(" ", "").split(",") if v]
+    except ValueError:
+        raise InputError(f"shape ids like 3,4,5 expected, not {text}") from None
 
 
 def _workflow_parser(sub) -> None:
@@ -259,13 +270,17 @@ def _plate_parser(sub) -> None:
     proj(cs.add_parser("export", help="the machine files, setup sheet, plan and a zip"))
 
 
-def _values(items: list[str]) -> dict:
-    """KEY=VALUE pairs from the command line: yes/no as booleans, an empty value as None."""
-    out = {}
+def _values(items: list[str], typed: bool = True) -> dict:
+    """KEY=VALUE pairs from the command line: yes/no as booleans, an empty value as None (`typed`), or as
+    written."""
+    out: dict = {}
     for item in items:
         if "=" not in item:
             raise wf.WorkflowError(f"KEY=VALUE expected: {item}")
         k, v = item.split("=", 1)
+        if not typed:
+            out[k] = v
+            continue
         low = v.strip().lower()
         out[k.strip()] = (True if low in ("true", "yes", "on") else False if low in ("false", "no", "off")
                           else None if low in ("", "none") else v)
@@ -441,8 +456,7 @@ def _workflow(a) -> int:
     elif a.step == "reset":
         r = wf.reset_shapes(p, _ids(a.shapes) if a.shapes else None, by=by)
     elif a.step == "settings":
-        pairs = lambda items: dict(i.split("=", 1) for i in items)
-        r = wf.set_settings(p, mill=pairs(a.mill), laser=pairs(a.laser), by=by)
+        r = wf.set_settings(p, mill=_values(a.mill, typed=False), laser=_values(a.laser, typed=False), by=by)
     elif a.step in ("simulate", "export"):
         r = (wf.simulate if a.step == "simulate" else wf.export)(p, by=by)
         rep = r["report"]
@@ -464,15 +478,7 @@ def _workflow(a) -> int:
     return 0
 
 
-def main(argv=None) -> int:
-    try:
-        return _main(argv)
-    except MissingData as e:   # a broken install: say so, never an empty success
-        print(f"gcodile: error: {e}", file=sys.stderr)
-        return 2
-
-
-def _main(argv) -> int:
+def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="gcodile")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="build a project: G-code, checks, previews, setup sheets, plan, viewer")
@@ -525,8 +531,27 @@ def _main(argv) -> int:
     _workflow_parser(sub)
     _code_parser(sub)
     _plate_parser(sub)
-    a = ap.parse_args(argv)
+    return ap
 
+
+def main(argv=None) -> int:
+    """Every subcommand. Input it cannot make (`problems.InputError`: a depth the bit cannot reach, an unknown
+    tool, a workflow step that does not fit) is one `[ERROR]` line on stderr and exit code 2, no traceback;
+    a file that was made but fails a check is exit code 1 (`gcodile.problems` has the whole model)."""
+    try:
+        ap = _parser()
+        a = ap.parse_args(argv)
+        try:
+            return _run(a, ap)
+        except InputError as e:
+            print(e.finding(), file=sys.stderr)
+            return 2
+    except MissingData as e:   # a broken install: say so, never an empty success
+        print(f"gcodile: error: {e}", file=sys.stderr)
+        return 2
+
+
+def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
     if a.cmd == "machines":
         for mid in machine_ids():
             mm = load_machine(mid)
@@ -545,11 +570,7 @@ def _main(argv) -> int:
         from .inlay_package import main as inlay_main
         return inlay_main(a.pair, a.out, a.allow_long_job, a.json)
     if a.cmd in ("workflow", "code", "plate"):
-        try:
-            return {"workflow": _workflow, "code": _code, "plate": _plate}[a.cmd](a)
-        except wf.WorkflowError as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 2
+        return {"workflow": _workflow, "code": _code, "plate": _plate}[a.cmd](a)
     if a.cmd == "app":
         from .app import serve
         server = serve(a.port)
@@ -568,11 +589,7 @@ def _main(argv) -> int:
             print("--air-frame is not used for plates: switch on air_frame in the plate's mill settings")
         if a.arcs:
             print("--arcs is not used for plates yet")
-        try:
-            return _plate(argparse.Namespace(step="export", project=a.project))
-        except wf.WorkflowError as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 2
+        return _plate(argparse.Namespace(step="export", project=a.project))
     if a.cmd == "build" and not (a.project / "job.py").exists() and (a.project / wf.STATE).exists():
         if a.sheet is not None:
             print("--sheet is not used for workflow projects: their boards come from gcodile/data/tools/materials.toml")
@@ -589,9 +606,9 @@ def _main(argv) -> int:
             project.arcs = True
         board = None
         if a.sheet:
-            size = [float(v) for v in a.sheet.lower().split("x")]
+            size = _numbers("--sheet", a.sheet, "x")
             if len(size) != 2:
-                raise SystemExit(f"--sheet: width x height in mm, e.g. 600x1000 (not {a.sheet})")
+                raise InputError(f"--sheet: width x height in mm, e.g. 600x1000 (not {a.sheet})")
             board = (size[0], size[1])
         pb = build_project(project, out, board=board, viewer=not a.no_viewer, sheet=a.sheet is not None)
         if pb.stack:
@@ -626,12 +643,21 @@ def _main(argv) -> int:
     else:
         if a.machine not in machine_ids():
             ap.error(f"check: --machine {a.machine!r} is not a machine profile (choose from {', '.join(machine_ids())})")
-        sx, sy, sz = (float(v) for v in a.stock.lower().split("x"))
-        ox, oy = (float(v) for v in a.origin.split(","))
-        stock = Stock(sx, sy, sz, a.material, origin=(ox, oy))
+        size, origin = _numbers("--stock", a.stock, "x"), _numbers("--origin", a.origin, ",")
+        if len(size) != 3 or len(origin) != 2:
+            raise InputError(f"--stock WxDxT and --origin X,Y in mm, e.g. --stock 100x95x6 --origin 0,0 "
+                             f"(not {a.stock}, {a.origin})")
+        stock = Stock(size[0], size[1], size[2], a.material, origin=(origin[0], origin[1]))
         machine = load_machine(a.machine)
-        tool = load_tools(machine.as_mill().tools)[a.tool]
-        prog = gcode.parse(a.nc.read_text(encoding="utf-8", errors="replace"))
+        tools = load_tools(machine.as_mill().tools)
+        if a.tool not in tools:
+            raise UnknownName(f"unknown tool '{a.tool}' (see tools/{machine.as_mill().tools}.toml)")
+        tool = tools[a.tool]
+        try:
+            text = a.nc.read_text(encoding="utf-8", errors="replace")
+        except OSError as e:
+            raise InputError(f"cannot read {a.nc}: {e.strerror or e}") from e
+        prog = gcode.parse(text)
         findings = check(prog, machine, stock, tool, tool.presets.get(stock.preset))
         for f in findings:
             print(f)

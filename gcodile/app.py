@@ -43,6 +43,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import code, plate, plate_layers, settings
 from . import workflow as wf
 from .config import ROOT
+from .problems import InputError
 
 PAGE = Path(__file__).with_name("app.html")
 MAX_UPLOAD = 50 * 1024 * 1024
@@ -211,7 +212,11 @@ def handler(app: App):
         def guard(self, fn):
             try:
                 self.reply(fn())
-            except (wf.WorkflowError, ValueError, KeyError, TypeError, FileNotFoundError, OSError) as e:
+            except InputError as e:   # input that cannot be made: the finding line, no traceback
+                self.reply({"error": str(e)}, 400)
+            except (ValueError, KeyError, TypeError, FileNotFoundError, OSError) as e:
+                # a request the app cannot read; logged with its traceback, as it may also be a bug
+                traceback.print_exc()
                 msg = e.args[0] if isinstance(e, KeyError) and e.args else str(e)
                 self.reply({"error": str(msg)}, 400)
             except Exception as e:  # report, don't crash the server

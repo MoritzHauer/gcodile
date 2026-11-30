@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from .gcode import MAX_LINE
+from .problems import InputError
 from .toolpath import Move, Toolpath
 
 if TYPE_CHECKING:
@@ -229,7 +230,7 @@ def to_gcode(job: Job, toolpaths: list[Toolpath], precision: int = 3, arcs: bool
     st, mill, rpm = job.stock, job.machine.as_mill(), toolpaths[0].rpm
     by_gcode = mill.spindle_control == "gcode"
     if arcs and not mill.arcs:
-        raise ValueError(f"arc output: the profile of {job.machine.id} does not say that its controller runs "
+        raise InputError(f"arc output: the profile of {job.machine.id} does not say that its controller runs "
                          f"G2/G3 (arcs = true)")
     lines = [
         f"(Job: {job.name})",

@@ -25,6 +25,8 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 
+from .problems import InputError, UnknownName
+
 ROOT = Path(__file__).resolve().parent.parent   # the checkout: projects/ and private/ (not the shipped data)
 DATA: Traversable = resources.files("gcodile").joinpath("data")
 MACHINES_DIR = DATA.joinpath("machines")
@@ -81,7 +83,7 @@ def machine_data(name: str, local: bool = True) -> dict:
     """A machine profile as TOML data, with the local settings laid over it (`local=False`: as shipped)."""
     path = MACHINES_DIR.joinpath(f"{name}.toml")
     if not path.is_file():
-        raise KeyError(f"unknown machine '{name}' (known: {', '.join(machine_ids())})")
+        raise UnknownName(f"unknown machine '{name}' (known: {', '.join(machine_ids())})")
     data = _read(path)
     return merge(data, _read(settings_dir() / "machines" / f"{name}.toml")) if local else data
 
@@ -90,7 +92,7 @@ def tools_data(library: str, local: bool = True) -> dict:
     """A tool library as TOML data, with the local settings laid over its tools (`local=False`: as shipped)."""
     data = _read(TOOLS_DIR.joinpath(f"{library}.toml"))
     if not data:
-        raise KeyError(f"no tool library gcodile/data/tools/{library}.toml (libraries: {', '.join(tool_libraries())})")
+        raise UnknownName(f"no tool library gcodile/data/tools/{library}.toml (libraries: {', '.join(tool_libraries())})")
     if not local:
         return data
     over = _read(settings_dir() / "tools" / f"{library}.toml")
@@ -143,13 +145,13 @@ class Machine:
     def as_mill(self) -> MillSpec:
         """The mill settings; a clear error on a machine of another kind."""
         if self.mill is None:
-            raise ValueError(f"{self.id} is a {self.kind}, not a mill")
+            raise InputError(f"{self.id} is a {self.kind}, not a mill")
         return self.mill
 
     def as_laser(self) -> LaserSpec:
         """The laser settings; a clear error on a machine of another kind."""
         if self.laser is None:
-            raise ValueError(f"{self.id} is a {self.kind}, not a laser")
+            raise InputError(f"{self.id} is a {self.kind}, not a laser")
         return self.laser
 
 
@@ -232,7 +234,7 @@ class Tool:
         try:
             return self.presets[material]
         except KeyError:
-            raise KeyError(
+            raise UnknownName(
                 f"tool {self.id} has no preset for '{material}' "
                 f"(available: {', '.join(self.presets) or '-'})"
             ) from None
@@ -255,7 +257,7 @@ def load_machine(name: str) -> Machine:
     if laser:
         laser = LaserSpec(**laser)
     if (data["kind"] == "mill") != (mill is not None):
-        raise ValueError(f"{name}.toml: kind '{data['kind']}' needs a matching [{data['kind']}] section")
+        raise InputError(f"{name}.toml: kind '{data['kind']}' needs a matching [{data['kind']}] section")
     data["work_area"] = tuple(data.get("work_area", ()))
     return Machine(id=name, mill=mill, laser=laser, **data)
 

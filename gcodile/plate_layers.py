@@ -57,6 +57,7 @@ from .plate import (
 )
 from .plate import check as plate_check
 from .plate import job as plate_job
+from .problems import InputError
 from .raster import polygons
 from .stack import Layer, Linear, PinTrack, Rotary, Stack
 from .workflow import WorkflowError, _jsonable, slug
@@ -295,7 +296,7 @@ def _motion(ly: PlateLayer, names: dict[str, str]):
     line = LineString(m["path"])
     a = m["start"]
     if a + m["spacing"] + m["travel"] > line.length + 1e-6:
-        raise ValueError(f"{ly.name}: the track is {line.length:.0f} mm long, the pins need {a:g} + {m['spacing']:g} "
+        raise InputError(f"{ly.name}: the track is {line.length:.0f} mm long, the pins need {a:g} + {m['spacing']:g} "
                          f"+ {m['travel']:g} mm (start + spacing + travel): lengthen the path or shorten the travel")
     pins = tuple(line.interpolate(d).coords[0] for d in (a, a + m["spacing"]))
     return PinTrack(line, pins, m["travel"], seat, pin=m["pin"], depth=m.get("depth"))

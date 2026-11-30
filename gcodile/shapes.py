@@ -13,6 +13,8 @@ from shapely import affinity
 from shapely.geometry import LineString, MultiLineString, Polygon
 from shapely.geometry.base import BaseGeometry
 
+from .problems import InputError
+
 if TYPE_CHECKING:
     from matplotlib.path import Path as MplPath
 
@@ -22,8 +24,10 @@ def cubic_bezier(p0, p1, p2, p3, step: float = 0.25) -> np.ndarray:
     pts = np.array([p0, p1, p2, p3], dtype=float)
     n = max(8, int(np.ceil(np.sum(np.linalg.norm(np.diff(pts, axis=0), axis=1)) / step)))
     t = np.linspace(0, 1, n)[:, None]
-    return ((1 - t) ** 3 * pts[0] + 3 * (1 - t) ** 2 * t * pts[1]
-            + 3 * (1 - t) * t ** 2 * pts[2] + t ** 3 * pts[3])
+    s = 1 - t
+    # products, not `**`: numpy's power for exponents other than 2 runs an AVX-512 routine on CPUs that have it,
+    # which rounds differently from the one on other CPUs, and the outline (so the G-code) would follow the CPU
+    return s * s * s * pts[0] + 3 * s * s * t * pts[1] + 3 * s * t * t * pts[2] + t * t * t * pts[3]
 
 
 def fit(geom: BaseGeometry, width: float | None = None, origin=(0.0, 0.0)) -> BaseGeometry:
@@ -101,7 +105,7 @@ def text(s: str, height: float, font: str | None = None, step: float = 0.1) -> B
         if len(ring) > 2:
             geom = geom.symmetric_difference(Polygon(ring).buffer(0))  # even-odd fill
     if geom.is_empty:
-        raise ValueError(f"text {s!r} has no outline")
+        raise InputError(f"text {s!r} has no outline")
     return geom
 
 
@@ -144,7 +148,7 @@ def stroke_text(s: str, height: float, font: str) -> MultiLineString:
         lines += [LineString([((x + px - left) * scale, -py * scale) for px, py in st]) for st in strokes]
         x += right - left
     if not lines:
-        raise ValueError(f"text {s!r} has no strokes")
+        raise InputError(f"text {s!r} has no strokes")
     return MultiLineString(lines)
 
 

@@ -11,6 +11,7 @@ from gcodile.check import check
 from gcodile.config import load_machine, load_tools
 from gcodile.inlay_model import VProfile
 from gcodile.post import to_gcode
+from gcodile.problems import InputError
 from gcodile.vcarve import (
     OUTLINE,
     QUAD,
@@ -168,9 +169,11 @@ def test_deeper_than_the_bit_cuts_is_refused():
         carve(NOTCH, "v-60deg-1f", 1.0, reference_z=-1.5)
 
 
-def test_an_empty_region_gives_an_empty_path():
-    tp, _, _ = carve(Polygon(), "v-60deg-1f", 1.0)
-    assert tp.moves == []
+def test_an_empty_region_is_refused():
+    """Nothing to cut is an input problem, not an empty file (tests/test_vcarve_warnings.py has the rest)."""
+    with pytest.raises(InputError, match="nothing to cut") as e:
+        carve(Polygon(), "v-60deg-1f", 1.0)
+    assert e.value.code == "VCARVE_EMPTY"
 
 
 def test_closed_walks_cover_every_edge_and_return():

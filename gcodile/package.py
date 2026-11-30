@@ -29,6 +29,7 @@ from shapely.ops import unary_union
 from .config import Stock
 from .job import Built, Job, build_job
 from .ops import Pocket, Profile, Tabs, Trace
+from .problems import InputError
 
 FORMAT, VERSION = "gcodile-job", 1
 OVERCUT = 0.8          # mm into the spoilboard on through cuts (CLAUDE.md: slightly too deep beats not through)
@@ -38,7 +39,7 @@ ZERO = ("X0 Y0 on the front-left corner of the board (the bottom-left corner of 
         "Z0 on the top of the board")
 
 
-class JobFileError(ValueError):
+class JobFileError(InputError):
     """The job.json itself is unusable (not a drawing problem)."""
 
 
@@ -217,9 +218,9 @@ def package(path: Path, out: Path) -> Result:
         return Result(False, errors=problems)
     try:
         built = build_job(job, out, view3d=False)
-    except ValueError as e:   # a toolpath that cannot be made (the operation's label is in the message)
+    except InputError as e:   # a toolpath that cannot be made (the operation's label is in the message)
         clear(out, name)
-        return Result(False, errors=[Problem(str(e))])
+        return Result(False, errors=[Problem(e.finding().text)])
     res = Result(True, minutes=built.minutes)
     for o in built.outputs:
         for f in o.findings:
@@ -361,7 +362,7 @@ def _too_close(outs: list[Profile], d: float) -> list[Problem]:
 def main(job_file: Path, out: Path) -> int:
     try:
         res = package(job_file, out)
-    except JobFileError as e:
-        res = Result(False, errors=[Problem(str(e))])
+    except InputError as e:   # an unusable job.json, or input no toolpath can be made of
+        res = Result(False, errors=[Problem(e.finding().text)])
     print(json.dumps(res.as_dict(), indent=1))
     return 0 if res.ok else 1

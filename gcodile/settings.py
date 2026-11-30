@@ -18,13 +18,14 @@ from pathlib import Path
 from .check import Finding
 from .config import MACHINES_DIR, TOOLS_DIR, machine_data, machine_ids, settings_dir, tools_data
 from .laser.svg import CUT, ENGRAVE
+from .problems import InputError
 
 FIXED = {"kind", "docs", "tools"}           # what the profile is, not a setting
 PRESET_KEYS = ("rpm", "feed", "plunge", "stepdown")
 LIMITS = {"feed", "plunge", "stepdown", "rpm"}   # a local value above the shipped one is a raise
 
 
-class SettingsError(ValueError):
+class SettingsError(InputError):
     """A change that cannot be made (the message says why)."""
 
 
