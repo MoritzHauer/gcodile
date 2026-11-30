@@ -1,6 +1,6 @@
 # 0003. Native code only through maintained wheels; optional native features degrade with a message
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
 
 ## Context

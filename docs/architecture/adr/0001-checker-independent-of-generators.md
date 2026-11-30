@@ -1,6 +1,6 @@
 # 0001. The checker stays independent of the generators and works on parsed G-code only
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
 
 ## Context

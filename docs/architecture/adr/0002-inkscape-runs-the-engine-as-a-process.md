@@ -1,6 +1,6 @@
 # 0002. Inkscape runs the engine as a separate process over a versioned JSON file contract
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
 
 ## Context

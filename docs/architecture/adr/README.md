@@ -4,9 +4,9 @@ One decision per record, numbered `NNNN-short-title.md`, from [template.md](temp
 
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-checker-independent-of-generators.md) | The checker stays independent of the generators and works on parsed G-code only | Proposed |
-| [0002](0002-inkscape-runs-the-engine-as-a-process.md) | Inkscape runs the engine as a separate process over a versioned JSON file contract | Proposed |
-| [0003](0003-native-code-through-maintained-wheels.md) | Native code only through maintained wheels; optional native features degrade with a message | Proposed |
+| [0001](0001-checker-independent-of-generators.md) | The checker stays independent of the generators and works on parsed G-code only | Accepted |
+| [0002](0002-inkscape-runs-the-engine-as-a-process.md) | Inkscape runs the engine as a separate process over a versioned JSON file contract | Accepted |
+| [0003](0003-native-code-through-maintained-wheels.md) | Native code only through maintained wheels; optional native features degrade with a message | Accepted |
 
 ## Rules
 
