@@ -1,0 +1,66 @@
+# 5. Building blocks
+
+## Containers
+
+| Container | Runs in | Code |
+|---|---|---|
+| Engine: library and CLI | gcodile's own Python environment (3.11 or newer) | `gcodile/` |
+| Web app | The engine's process, `gcodile app`: `http.server` on 127.0.0.1 and `app.html` | `gcodile/app.py`, `gcodile/app.html` |
+| Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/` |
+| Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
+| Machine and tool data | Read by `gcodile/config.py` from the checkout | `machines/`, `tools/` |
+| Benchmark | Its own processes, one per case | `bench/` |
+| Standalone laser scripts (legacy) | Their own environment, excluded from lint and CI | `laser/` (D7) |
+
+## Engine modules by layer
+
+```mermaid
+flowchart TB
+  L0["entry: __main__, app, project, parallel, inkscape/* (separate process)"]
+  L1["workflows: workflow/*, code, plate, plate_layers, stack, inlay_package, package"]
+  L2["generators: ops, passes, vcarve, medial, inlay, inlay_model, inlay_outline, pieces, nest, plan, laser/build"]
+  L3["verification (independent): gcode, check, sweep, sim, inlay_fit, laser/check"]
+  L4["model: config, params, settings, shapes, drawing, motifs, toolpath, trace, raster"]
+  Out["output: post, job, report, viewer"]
+  L0 --> L1 --> L2 --> L4
+  L1 --> L3
+  L1 --> Out
+  L3 --> L4
+  L3 -.->|"milled.py today (violation)"| L2
+```
+
+| Layer | Modules | Notes |
+|---|---|---|
+| Entry | `__main__`, `app`, `project`, `parallel`; `inkscape/*` in another process | `__main__` holds every subcommand. `app` dispatches through its `OPS`, `CODE_OPS` and `PLATE_OPS` tables. |
+| Workflows | `workflow/*`, `code`, `plate`, `plate_layers`, `stack`, `inlay_package`, `package` | One function per step, shared by the CLI, the app and Python callers. |
+| Generators | `ops`, `passes`, `vcarve`, `medial`, `inlay`, `inlay_model`, `inlay_outline`, `pieces`, `nest`, `plan`, `laser/build` | Operations implement `generate(job) -> Toolpath` (`Profile` in `ops.py` is the pattern). |
+| Verification | `gcode`, `check`, `sweep`, `sim`, `inlay_fit`, `laser/check`; `milled` (see below) | Works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)). |
+| Model | `config`, `params`, `settings`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`, `raster` | Profiles, parameters, geometry helpers. |
+| Output | `post`, `job`, `report`, `viewer` | G-code writer, the build of one job, setup sheets, `viewer.html`. |
+
+Other modules: `mpl` (selects matplotlib's Agg backend once, used by every renderer), and the laser
+modules `laser/{burn,labels,layers,svg}`, which sit beside `laser/build` and `laser/check`.
+
+## Layer rules
+
+These are the rules to enforce with `import-linter` inside `pytest`. They are not enforced yet (D12); until then
+they are a review checklist.
+
+1. **Independence:** `gcodile.gcode`, `gcodile.check`, `gcodile.sweep` and `gcodile.sim` must not import `ops`,
+   `passes`, `vcarve`, `medial`, `inlay`, `stack`, `plate`. This keeps Q1 true and is the single most valuable
+   rule. `milled` goes on an explicit, commented ignore list as debt D3.
+2. **Layers:** `__main__|app` > `workflow|code|plate|stack|inlay_package|package` > generators > model.
+3. **No cycles** between top-level modules.
+4. **Inkscape boundary:** `inkscape/*` must not import `gcodile` (it runs in another Python). A test already
+   guarantees this in practice; make it a rule.
+
+How main stands against them today:
+- Rule 1 holds: `gcode` imports nothing from gcodile; `check` imports `sim`, `sweep`, `config` and `gcode`; `sweep`
+  and `sim` import `config`, `gcode` and (in `sim`) `mpl`.
+- `milled.py` imports `ops` and `vcarve` (and `inlay_model`) inside functions to rebuild the design it compares
+  against: the dashed edge in the diagram, debt D3. Function-local imports count as imports.
+- `inlay_fit.py` imports `inlay` and `medial._polygons`, generator modules. Rule 1 does not list `inlay_fit`, but
+  the diagram's verification layer depends only on the model; debt D13.
+- Rule 4 holds in practice: no file in `inkscape/` imports `gcodile`, and the extension's tests run it in a
+  separate Python that has inkex but not gcodile's dependencies (`INKEX_PYTHON` in `.github/workflows/ci.yml`,
+  `tests/test_package.py`), so such an import would fail there.

@@ -1,0 +1,26 @@
+# Decision records
+
+One decision per record, numbered `NNNN-short-title.md`, from [template.md](template.md).
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-checker-independent-of-generators.md) | The checker stays independent of the generators and works on parsed G-code only | Proposed |
+| [0002](0002-inkscape-runs-the-engine-as-a-process.md) | Inkscape runs the engine as a separate process over a versioned JSON file contract | Proposed |
+| [0003](0003-native-code-through-maintained-wheels.md) | Native code only through maintained wheels; optional native features degrade with a message | Proposed |
+
+## Rules
+
+- An ADR is `Proposed` in its PR and becomes `Accepted` when the owner merges it. For new work, the ADR is
+  approved before the implementation is built.
+- Accepted ADRs are not edited. A changed decision gets a new ADR that supersedes the old one; the only edit to
+  the old one is its status.
+- An ADR lands in the same PR as the arc42 sections, diagrams, [hard-to-change](../hard-to-change.md) entries and
+  layer rules it changes.
+
+## Does this change need an ADR?
+
+Yes when it touches an entry in [hard-to-change.md](../hard-to-change.md); adds or replaces a store, a protocol,
+an external or native dependency at a seam, a deployment or packaging path, or a trust boundary; changes a layer
+rule; or contradicts an accepted ADR.
+No for anything in the easy-to-extend table, a bug fix inside a module, or an additive field on an existing
+contract. When reviewing, answer exactly this question and name the entry or ADR concerned.

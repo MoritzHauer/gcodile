@@ -1,0 +1,43 @@
+# 4. Solution strategy
+
+gcodile is a Python library with a CLI on top: a pipeline from geometry to toolpaths to G-code, followed by an
+independent verification of the written files. The project format is Python itself (`job.py`), so the engine,
+the projects and the skills share one language.
+
+```
+design (shapely) -> operations -> toolpath -> G-code -> parse -> check -> simulate -> preview, setup sheet
+                    (generators)                        (verification, independent of the generators)
+```
+
+## Approach per quality goal
+
+| Goal | Approach |
+|---|---|
+| Q1 Safety | Generate, write, then re-read the file and check it with rules that share no code with the generators ([ADR 0001](adr/0001-checker-independent-of-generators.md)). The checker also runs on files from other software. Every build renders a preview, which an agent looks at before saying done. |
+| Q2 Beginner install | Native code only through maintained wheels ([ADR 0003](adr/0003-native-code-through-maintained-wheels.md)). Not met today (R1, R2). |
+| Q3 Make responsiveness | Inkscape runs the engine as a separate process ([ADR 0002](adr/0002-inkscape-runs-the-engine-as-a-process.md)). `gcodile package` builds the job once, without a sheet plan. `import gcodile` does not load matplotlib or the layer stack (`gcodile/__init__.py`, `gcodile/mpl.py`). Time budgets in `bench/test_budgets.py`. |
+| Q4 Understandable failure | Problems with a drawing are refused with a plain sentence naming the object (`package.py`, `inlay_model.InlayProblem`). Not yet for generator errors (D11). |
+| Q5 Changeability | Machines are data, operations are one class with `generate(job) -> Toolpath`, check rules are cases in one function. Lint, types and tests in CI. |
+
+## Cross-cutting concepts
+
+- **Units and zero.** mm everywhere; Z0 on top of the stock; X0 Y0 front-left, as in
+  [02-constraints.md](02-constraints.md).
+- **Machine profiles.** `machines/<id>.toml`, a general part plus a `[mill]` or `[laser]` section, read by
+  `gcodile/config.py`. Tool and material libraries in `tools/`. A local overlay in the gitignored
+  `private/settings/` changes values without touching the shipped files (`gcodile/settings.py`).
+- **Error model.** Four styles today: `check.Finding` with a level (`ERROR`, `WARNING`, `INFO`) in `check` and `milled`;
+  `workflow.state.WorkflowError` in the workflow; `inlay_model.InlayProblem` codes in the inlay; plain `ValueError`
+  in the generators. Only the first three reach the user without a traceback (D11).
+- **Parallelism.** `gcodile/parallel.py` builds stack layers, sheet loads and laser files in a forkserver pool
+  (`GCODILE_WORKERS`, default the CPU cores, at most 8), preloading `gcodile.job`. The files are the same byte for
+  byte as a build in one process. Peak memory grows with the number of workers.
+- **Lazy loading.** matplotlib is imported inside the functions that draw, after `mpl.agg()` selects the Agg
+  backend; the layer-stack names on the package come through a module-level `__getattr__`; pyvoronoi is imported
+  on first use in `gcodile/medial.py`. `tests/test_imports.py` keeps this true.
+- **Caching.** None: `out/` is rebuilt on every build. The workflow keeps a hash of the project state
+  (`workflow/build.py`, `_state_hash`) but uses it only to mark a result stale.
+- **Provenance.** Profile values marked `VERIFY` (assumption) or `ESTIMATE` (rough number); tool presets from
+  the FLKA Shapeoko checklist ([docs/reference/](../reference/)).
+- **Performance fitness functions.** `bench/` (B1-B7, G1): line counts and accuracy guards on every push, time
+  budgets nightly (`.github/workflows/bench.yml`).

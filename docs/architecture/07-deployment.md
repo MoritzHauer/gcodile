@@ -1,0 +1,76 @@
+# 7. Deployment: the packaging matrix
+
+gcodile has no server deployment. It is installed on the user's computer, so deployment means: which package,
+on which platform, with which native wheels, and how the Inkscape extension finds the engine.
+
+```mermaid
+flowchart LR
+  subgraph pc["User's computer"]
+    subgraph inkpy["Inkscape's Python: inkex, lxml"]
+      ext["inkscape/gcodile_*.py, copied by install.sh into the Inkscape extension folder"]
+      conf[("gcodile.conf: path of the gcodile program")]
+    end
+    subgraph venv["gcodile's Python 3.11+ environment"]
+      eng["gcodile package, installed editable from the checkout"]
+      nat[("native wheels: numpy, shapely with GEOS, matplotlib, Pillow, pyvoronoi")]
+    end
+    data[("checkout: machines/, tools/, projects/")]
+    browser(["browser"])
+  end
+  ext --> conf
+  ext -- "subprocess: gcodile package or inlay" --> eng
+  eng --> nat
+  eng -- "config.ROOT, two folders above the package" --> data
+  browser -- "127.0.0.1 only" --> eng
+```
+
+## How it is installed today
+
+| Piece | How | Where |
+|---|---|---|
+| Engine | A source checkout and `pip install -e ".[dev]"` into a venv | [README](../../README.md) "Quick start" |
+| Machine and tool data | Read from the checkout: `config.ROOT` is the folder above `gcodile/`, and `MACHINES_DIR`, `TOOLS_DIR` hang off it | `gcodile/config.py` |
+| Inkscape extension | `inkscape/install.sh` (POSIX shell) copies the extension files into Inkscape's user extension folder and writes `gcodile.conf` with the engine's path | `inkscape/install.sh`, [docs/inkscape.md](../inkscape.md) |
+| Engine lookup from the extension | `$GCODILE`, else the path in `gcodile.conf`, else `gcodile` on the `PATH` | `inkscape/gcodile_common.program()` |
+| Web app | Part of the engine: `gcodile app`, bound to 127.0.0.1 | `gcodile/app.py` |
+| Legacy laser scripts | Their own venv with svgelements and scipy, not declared anywhere | `laser/` (D7, D8) |
+
+## The wheel
+
+`pip wheel .` builds a wheel with the packages `gcodile`, `gcodile.laser` and `gcodile.workflow` and the package
+data `app.html` (`pyproject.toml`, `[tool.setuptools]`). It does not contain `machines/` or `tools/`. Installed from
+the wheel, `config.ROOT` points into `site-packages`, `gcodile machines` prints nothing and exits 0, and every build
+fails with "Machine … is not known" (R1). Only an editable install from a checkout works.
+
+## Platform matrix
+
+The engine's runtime dependencies are numpy, shapely, matplotlib, Pillow and pyvoronoi (`pyproject.toml`).
+numpy, shapely, matplotlib and Pillow publish wheels for every platform below *(inferred from their PyPI file
+lists)*. pyvoronoi 1.2.8 publishes wheels for cp311 to cp314 on `win_amd64`, `macosx_11_0_arm64` and
+`manylinux_2_28` (x86_64, aarch64) only *(PyPI file list, checked 2026-11-22)*. Elsewhere pip builds it from the
+sdist, which needs a C++ compiler and the Boost headers. pyvoronoi is imported only by `gcodile/medial.py`, on
+first use, but it is a required dependency, so without a wheel the whole install fails, not only V-carve (R2).
+
+| Platform | pyvoronoi wheel | Engine install | Inkscape extension | Tested in CI |
+|---|---|---|---|---|
+| Linux x86_64, glibc 2.28 or newer | yes | works (editable checkout) | `install.sh` | yes: Ubuntu, Python 3.12 |
+| Linux aarch64, glibc 2.28 or newer | yes | expected to work *(inferred)* | `install.sh` | no |
+| Linux with glibc older than 2.28 | no: compiler and Boost needed | fails without them | `install.sh` | no |
+| macOS 11+ on Apple silicon | yes | expected to work *(inferred)* | no installer; `install.sh` is untested there | no |
+| macOS on Intel | no: compiler and Boost needed | fails without them | no installer | no |
+| Windows x64 | yes | expected to work *(inferred)* | no installer (`install.sh` is a shell script) | no |
+| Windows on ARM | no | fails without a compiler | no installer | no |
+
+The extension itself runs in Inkscape's bundled Python and needs only inkex, which Inkscape ships; CI tests it
+with inkex 1.2.2 in a separate venv (`.github/workflows/ci.yml`).
+
+## Trust boundaries
+
+- Everything runs as the local user. Apart from the web app listening on 127.0.0.1, neither the engine nor the
+  extension opens a network connection (`tools/fetch_bundled.py` and the opt-in bench comparison fetch files, on
+  request only).
+- The web app runs `job.py` of any project it opens, without authentication; binding to 127.0.0.1 is the only
+  protection. Publishing it beyond the local machine ([issue #13](https://github.com/MoritzHauer/cnc-gcodile/issues/13))
+  would change this boundary (R5).
+- Inkscape passes data to the engine only as a JSON file and argv, and gets back stdout and files
+  ([ADR 0002](adr/0002-inkscape-runs-the-engine-as-a-process.md)).

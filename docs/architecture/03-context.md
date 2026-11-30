@@ -1,0 +1,44 @@
+# 3. Context
+
+gcodile is a local tool. It has no server of its own on the network and no database. It reads projects and
+profiles from the repository checkout and writes files into the project's `out/` folder (or the folder it is
+given). The machines are never driven by gcodile: their files go to the machine's own sender or vendor software.
+
+```mermaid
+flowchart LR
+  owner(["Owner, at the shell"])
+  agent(["AI agent, skills in .claude/skills"])
+  browser(["Owner in a browser"])
+  ink(["Inkscape user"])
+  other(["Other CAM software"])
+  subgraph host["The user's computer"]
+    gc["gcodile engine: CLI and Python library"]
+    app["gcodile app: local web server on 127.0.0.1"]
+    ext["Inkscape extension, in Inkscape's own Python"]
+    repo[("Repository checkout: projects, machines, tools")]
+  end
+  sender(["G-code sender for the mill"])
+  lb(["LightBurn or vendor laser software"])
+  owner --> gc
+  agent --> gc
+  browser -- "HTTP, local only" --> app
+  app --> gc
+  ink --> ext
+  ext -- "job.json or pair.json, subprocess" --> gc
+  other -- ".nc file" --> gc
+  gc <--> repo
+  gc -- ".nc files, setup sheets" --> sender
+  gc -- "SVG with layers" --> lb
+```
+
+| Neighbour | Interface | Where |
+|---|---|---|
+| Owner and AI agents | `gcodile` CLI (`build`, `check`, `machines`, `package`, `inlay`, `workflow`, `code`, `plate`, `app`) and the Python API used by `job.py` | `gcodile/__main__.py`, `gcodile/__init__.py` |
+| Browser | `gcodile app`: `app.html` and a JSON API, bound to 127.0.0.1. It runs a code project's `job.py`, so it opens only folders under `projects/` and `private/` | `gcodile/app.py` |
+| Inkscape | The extension writes a versioned JSON file and runs `gcodile package` or `gcodile inlay` as a separate process; the result comes back as JSON on stdout plus files ([ADR 0002](adr/0002-inkscape-runs-the-engine-as-a-process.md)) | `inkscape/gcodile_make.py`, `inkscape/gcodile_inlay.py`, `gcodile/package.py`, `gcodile/inlay_model.py` |
+| Other CAM software | `gcodile check file.nc`: the same parser and rules as for gcodile's own files ([ADR 0001](adr/0001-checker-independent-of-generators.md)) | `gcodile/gcode.py`, `gcodile/check.py` |
+| Mill | G-code files, one per tool, run by the machine's sender; the setup sheet tells the human how to clamp and zero | `gcodile/post.py`, `gcodile/report.py` |
+| Laser | An SVG with one LightBurn layer per colour | `gcodile/laser/svg.py` |
+
+Trust boundary: everything runs as the local user. The app executes `job.py` from the project folders it serves
+and has no authentication; it is safe only because it binds to 127.0.0.1 (R5).
