@@ -7,7 +7,7 @@ dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8", "pillow>=10.0",
                 "contourpy>=1.2"]   # milled.py, trace.py: height grids to contour lines
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.6", "mypy>=1.11", "types-shapely"]
+dev = ["pytest>=8.0", "ruff>=0.6", "mypy>=1.11", "types-shapely", "import-linter>=2.2"]
 
 [project.scripts]
 gcodile = "gcodile.__main__:main"
@@ -26,11 +26,61 @@ gcodile = ["app.html", "data/machines/*.toml", "data/tools/*.toml", "data/tools/
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "bench"]
-addopts = "-m 'not bench'"      # the budgets run on request: pytest -m bench bench (bench/README.md)
+addopts = "-m 'not bench and not slow'"   # all tests: pytest -m "not bench"; the budgets: pytest -m bench bench (bench/README.md)
 markers = [
+    "slow: tests of 4 s and more (tests/conftest.py), left out of the default run, in CI nightly",
     "bench: speed budgets and accuracy guards (bench/test_budgets.py), not in the default run",
     "cheap: the part of the bench that is quick and deterministic, run on every push",
 ]
+
+# Layer rules, checked by tests/test_import_rules.py. Each ignored import is debt today's code carries; the run fails
+# when one of them goes away, so the entry goes with it. Imports under `if TYPE_CHECKING:` (annotations only) are not counted.
+[tool.importlinter]
+root_packages = ["gcodile", "inkscape"]   # inkscape/ is read as a namespace package of the extension's modules
+exclude_type_checking_imports = true
+
+[[tool.importlinter.contracts]]
+id = "independence"
+name = "The verifier does not import the generators: the checker judges files from any software"
+type = "forbidden"
+source_modules = ["gcodile.gcode", "gcodile.check", "gcodile.sweep", "gcodile.sim", "gcodile.milled"]
+forbidden_modules = ["gcodile.ops", "gcodile.passes", "gcodile.vcarve", "gcodile.medial", "gcodile.inlay", "gcodile.stack",
+                     "gcodile.plate"]
+ignore_imports = [
+    "gcodile.milled -> gcodile.ops",     # debt D3: the milled-result review re-derives the design from the job's operations
+    "gcodile.milled -> gcodile.vcarve",  # debt D3: the same for V-carve and V-engrave operations
+]
+
+[[tool.importlinter.contracts]]
+id = "layers"
+name = "Entry points > workflows > generators > model"
+type = "layers"
+containers = ["gcodile"]
+layers = [
+    "__main__ : app",
+    "workflow : code : plate : plate_layers : stack : inlay_package : package",
+    "ops : passes : vcarve : medial : inlay : inlay_model : inlay_outline : pieces : nest : plan : laser.build",
+    "config : params : settings : shapes : drawing : motifs : toolpath : trace : raster",
+]
+ignore_imports = [
+    "gcodile.pieces -> gcodile.stack",  # debt D16: Layer and Piece are model types but live in the workflow module stack
+]
+
+[[tool.importlinter.contracts]]
+id = "acyclic"
+name = "No import cycles between the modules of a package"
+type = "acyclic_siblings"
+ancestors = ["gcodile"]
+ignore_imports = [
+    "gcodile.plate -> gcodile.plate_layers",  # debt D4 (deferred imports): plate hands layered pieces to plate_layers, which imports plate
+]
+
+[[tool.importlinter.contracts]]
+id = "inkscape"
+name = "The Inkscape extension does not import gcodile: it runs in Inkscape's Python and calls the engine as a process"
+type = "forbidden"
+source_modules = ["inkscape"]
+forbidden_modules = ["gcodile"]
 
 [tool.mypy]
 python_version = "3.11"

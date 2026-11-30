@@ -9,7 +9,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 .venv/bin/gcodile machines                    # list machine profiles
 .venv/bin/gcodile build projects/<name>       # writes .nc, .png, .svg, SETUP.md to projects/<name>/out/
 .venv/bin/gcodile check file.nc --machine <id> --stock 100x95x6 --tool flat-4mm-2f --preview p.png
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q                   # without the slow tests; all: -m "not bench" (nightly in CI)
 .venv/bin/ruff check gcodile tests projects && .venv/bin/mypy     # lint and types, as in CI
 ```
 

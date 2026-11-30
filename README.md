@@ -28,7 +28,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/gcodile app projects/fish        # a code project in the browser: settings, redraw objects, motion
 .venv/bin/gcodile app                      # "New project" -> plate: icons and letters on a board, colours = operations
 .venv/bin/gcodile inlay tests/fixtures/inlay-notch.json --out /tmp/notch   # V-carve inlay: pocket and plug
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q                     # without the slow tests; all: -m "not bench" (nightly in CI)
 ```
 
 Output in `projects/heart/out/`:

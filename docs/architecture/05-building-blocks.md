@@ -43,24 +43,31 @@ modules `laser/{burn,labels,layers,svg}`, which sit beside `laser/build` and `la
 
 ## Layer rules
 
-These are the rules to enforce with `import-linter` inside `pytest`. They are not enforced yet (D12); until then
-they are a review checklist.
+These rules are `import-linter` contracts in `[tool.importlinter]` of `pyproject.toml`, enforced by
+`tests/test_import_rules.py` in the default `pytest` run. Imports under `if TYPE_CHECKING:` are not counted.
 
-1. **Independence:** `gcodile.gcode`, `gcodile.check`, `gcodile.sweep` and `gcodile.sim` must not import `ops`,
-   `passes`, `vcarve`, `medial`, `inlay`, `stack`, `plate`. This keeps Q1 true and is the single most valuable
-   rule. `milled` goes on an explicit, commented ignore list as debt D3.
-2. **Layers:** `__main__|app` > `workflow|code|plate|stack|inlay_package|package` > generators > model.
-3. **No cycles** between top-level modules.
-4. **Inkscape boundary:** `inkscape/*` must not import `gcodile` (it runs in another Python). A test already
-   guarantees this in practice; make it a rule.
+1. **Independence** (`independence`): `gcodile.gcode`, `gcodile.check`, `gcodile.sweep`, `gcodile.sim` and
+   `gcodile.milled` must not import `ops`, `passes`, `vcarve`, `medial`, `inlay`, `stack`, `plate`. This keeps Q1
+   true and is the single most valuable rule.
+2. **Layers** (`layers`): `__main__|app` > `workflow|code|plate|plate_layers|stack|inlay_package|package` >
+   generators > model.
+3. **No cycles** (`acyclic`) between the modules of a package.
+4. **Inkscape boundary** (`inkscape`): `inkscape/*` must not import `gcodile` (it runs in another Python).
+
+Each import that breaks a rule today is on the contract's explicit ignore list with a comment naming its debt.
+The test fails when one of them goes away, so its entry goes with it:
+- `milled -> ops` and `milled -> vcarve` (rule 1): `milled.py` imports them inside functions to rebuild the
+  design it compares against, the dashed edge in the diagram; debt D3.
+- `pieces -> stack` (rule 2): `Layer` and `Piece` are model types but live in the workflow module `stack`;
+  debt D16.
+- `plate -> plate_layers` (rule 3): `plate` hands layered pieces to `plate_layers` through deferred imports, and
+  `plate_layers` imports `plate`; debt D4.
 
 How main stands against them today:
-- Rule 1 holds: `gcode` imports nothing from gcodile; `check` imports `sim`, `sweep`, `config` and `gcode`; `sweep`
-  and `sim` import `config`, `gcode` and (in `sim`) `mpl`.
-- `milled.py` imports `ops` and `vcarve` (and `inlay_model`) inside functions to rebuild the design it compares
-  against: the dashed edge in the diagram, debt D3. Function-local imports count as imports.
-- `inlay_fit.py` imports `inlay` and `medial._polygons`, generator modules. Rule 1 does not list `inlay_fit`, but
-  the diagram's verification layer depends only on the model; debt D13.
-- Rule 4 holds in practice: no file in `inkscape/` imports `gcodile`, and the extension's tests run it in a
-  separate Python that has inkex but not gcodile's dependencies (`INKEX_PYTHON` in `.github/workflows/ci.yml`,
-  `tests/test_package.py`), so such an import would fail there.
+- Rule 1 holds for the four checker modules: `gcode` imports nothing from gcodile; `check` imports `sim`, `sweep`,
+  `config` and `gcode`; `sweep` and `sim` import `config`, `gcode` and (in `sim`) `mpl`.
+- `inlay_fit.py` imports `inlay` and `medial._polygons`, generator modules. It is not a source of the
+  `independence` contract, but the diagram's verification layer depends only on the model; debt D13.
+- Rule 4 is enforced by the `inkscape` contract. Besides, the extension's tests run it in a separate Python that
+  has inkex but not gcodile's dependencies (`INKEX_PYTHON` in `.github/workflows/ci.yml`, `tests/test_package.py`),
+  so such an import would fail there too.

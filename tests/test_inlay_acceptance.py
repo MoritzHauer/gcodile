@@ -24,7 +24,7 @@ from gcodile.inlay_package import MADE, changed_files, make_inlay_package
 FIXTURE = Path(__file__).parent / "fixtures" / "inlay-notch.json"
 FLAT = "flat-4mm-2f"
 POCKET = {30: 3.0, 45: 2.74, 60: 1.72}  # automatic: the most each bit and a 10 mm board allow
-slow = pytest.mark.skipif(not os.environ.get("GCODILE_SLOW"), reason="qualification run: set GCODILE_SLOW=1")
+qualification = pytest.mark.skipif(not os.environ.get("GCODILE_SLOW"), reason="qualification run: set GCODILE_SLOW=1")
 
 
 def fixture(angle: int, **changes) -> dict:
@@ -295,7 +295,7 @@ def corner_loss(angle: float, tip: float) -> float:
     return tip / 2 * (1 - 1 / math.sqrt(2)) / math.tan(math.radians(angle / 2))
 
 
-@slow
+@qualification
 @pytest.mark.parametrize("angle", [30.0, 60.0])
 @pytest.mark.parametrize("tip", [0.1, 0.2, 0.3, 0.5])
 def test_corner_coupons(angle, tip):
@@ -319,7 +319,7 @@ TIPS: list = [(a, t) for a in (30.0, 60.0) for t in (0.1, 0.3, 0.5) if (a, t) !=
 TIPS.append(pytest.param(60.0, 0.1, marks=pytest.mark.xfail(strict=True, reason="floor pass 0.54 mm deep: refused")))
 
 
-@slow
+@qualification
 @pytest.mark.parametrize("angle, tip", TIPS)
 def test_fixture_with_other_tips(angle, tip, tmp_path, monkeypatch):
     config = inlay.PairConfig(MACHINE, {**TOOLS, "v-test": vbit(angle, tip)})
@@ -330,6 +330,6 @@ def test_fixture_with_other_tips(angle, tip, tmp_path, monkeypatch):
     assert res.fit is not None and res.fit.max_bound <= 0.05
 
 
-@slow
+@qualification
 def test_coupon_pair_helper_is_the_public_format():
     assert pair([ELL]).name == "coupon"

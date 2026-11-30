@@ -1,0 +1,28 @@
+name: Full tests
+
+# Every test, the `slow` ones included (tests/conftest.py): about 25 minutes on an 8-core machine, longer on a runner.
+# The push CI (ci.yml) runs the default set without them. The bench budgets have their own nightly run (bench.yml).
+on:
+  schedule:
+    - cron: "47 1 * * *"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: inkex 1.2 for the Inkscape extension tests (Inkscape's own library, without its GUI dependencies)
+        run: |
+          python -m venv /tmp/inkex
+          /tmp/inkex/bin/pip install --no-deps "inkex==1.2.2"
+          /tmp/inkex/bin/pip install "lxml<5" "numpy<2" cssselect packaging
+      - name: All tests
+        run: python -m pytest -q -rs -m "not bench" --durations=30
+        env:
+          INKEX_PYTHON: /tmp/inkex/bin/python
