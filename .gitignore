@@ -13,3 +13,7 @@ projects/*/out/*
 
 # Personal projects (gifts, names, dates): never committed
 private/
+
+# benchmark results and fetched comparison engines (bench/README.md)
+bench/results/
+bench/.cache/

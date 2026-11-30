@@ -197,6 +197,7 @@ tip included. A shape wider than the bit carves at its depth limit is refused an
 | `private/<name>/` | Personal projects (gifts, names, dates), built the same way; the whole folder is gitignored |
 | `laser/` | Standalone laser tools imported from the Workshop folder: checker, burn simulator, web UI, generators; their output goes to the gitignored `laser/out/` ([laser/README.md](laser/README.md)) |
 | `.claude/skills/` | Claude skills `image-workflow` (image to laser and mill files), `mill-project-create` (idea to checked G-code), `laser-svg-create` and `laser-svg-review` |
+| `bench/` | Benchmark: fixed jobs B1-B7 with speed budgets and accuracy guards (`pytest -m bench bench`), and the opt-in comparison with other CAM engines ([bench/README.md](bench/README.md)) |
 | `docs/machines/` | Operating notes and troubleshooting per machine |
 | `docs/reference/` | Original third-party material (course slides, checklists) |
 

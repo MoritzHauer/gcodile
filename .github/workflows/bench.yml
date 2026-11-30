@@ -1,0 +1,39 @@
+name: Bench
+
+# The full speed budgets and accuracy guards (bench/test_budgets.py): B1-B7 and G1 once each, about 10 minutes.
+# The results file is kept as an artifact; compare it with `python -m bench.compare <file>`.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: inkex 1.2 for B6 (the Inkscape Make extension); B6 is skipped without it
+        run: |
+          python -m venv /tmp/inkex
+          /tmp/inkex/bin/pip install --no-deps "inkex==1.2.2"
+          /tmp/inkex/bin/pip install "lxml<5" "numpy<2" cssselect packaging
+      - name: Budgets and guards
+        run: python -m pytest -m bench bench -rs -v
+        env:
+          GCODILE_WORKERS: "1"
+          INKEX_PYTHON: /tmp/inkex/bin/python
+          BENCH_RESULTS: bench/results
+      - name: Delta against the baseline
+        if: always()
+        run: for f in bench/results/*.json; do python -m bench.compare "$f"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-results
+          path: bench/results/*.json
+          if-no-files-found: warn

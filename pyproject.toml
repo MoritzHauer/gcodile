@@ -22,11 +22,16 @@ packages = ["gcodile", "gcodile.laser", "gcodile.workflow"]
 gcodile = ["app.html"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "bench"]
+addopts = "-m 'not bench'"      # the budgets run on request: pytest -m bench bench (bench/README.md)
+markers = [
+    "bench: speed budgets and accuracy guards (bench/test_budgets.py), not in the default run",
+    "cheap: the part of the bench that is quick and deterministic, run on every push",
+]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["gcodile", "tests"]
+files = ["gcodile", "tests", "bench"]
 # next step: check_untyped_defs = true (bodies of functions without annotations; 175 findings today)
 
 [[tool.mypy.overrides]]

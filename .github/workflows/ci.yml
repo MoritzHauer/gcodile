@@ -14,7 +14,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - name: Lint
-        run: ruff check gcodile tests projects
+        run: ruff check gcodile tests projects bench
       - name: Types
         run: mypy
       - name: inkex 1.2 for the Inkscape extension tests (Inkscape's own library, without its GUI dependencies)
@@ -27,3 +27,7 @@ jobs:
           INKEX_PYTHON: /tmp/inkex/bin/python
       - name: Build all projects
         run: for p in projects/*/; do gcodile build "$p"; done
+      - name: Bench, cheap part (deterministic line counts and accuracy guards on small inputs; bench/README.md)
+        run: python -m pytest -q -rs -m "bench and cheap" bench
+        env:
+          GCODILE_WORKERS: "1"
