@@ -36,11 +36,11 @@ pytestmark = pytest.mark.bench
 BASE: dict[str, Any] = json.loads(BASELINE.read_text(encoding="utf-8"))
 
 # seconds (or lines) on the baseline's machine; the review's example in the comment where it is tighter
-BUDGET_B1_WALL = 5.0              # measured 3.8 s; the review's 5 s
-BUDGET_B2_PLAIN_WALL = 88.0       # measured 68.6 s; review target: 30 s
-BUDGET_B2_LINES = 110_000         # measured 87.5 k; review target: 90 k lines
-BUDGET_IMPORT_MAIN = 1.0          # measured 0.755 s; review target: 600 ms
-BUDGET_B6_ENGINE = 3.0            # review: 3 s (measured 1.72 s)
+BUDGET_B1_WALL = 5.0              # measured 1.36 s; the review's 5 s
+BUDGET_B2_PLAIN_WALL = 14.0       # measured 11.1 s; review target: 30 s
+BUDGET_B2_LINES = 57_000          # measured 44.9 k; review target: 90 k lines
+BUDGET_IMPORT_MAIN = 1.0          # measured 0.234 s; review target: 600 ms
+BUDGET_B6_ENGINE = 3.0            # review: 3 s (measured 1.25 s)
 
 # (case, guard, absolute tolerance, relative tolerance): fails when new > baseline + max(abs, rel * |baseline|)
 GUARDS: list[tuple[str, str, float, float]] = [
@@ -125,7 +125,7 @@ def _ok(rec: dict[str, Any]) -> dict[str, Any]:
 def test_b1_output(cheap):
     r, b = _ok(cheap["B1"]), BASE["cases"]["B1"]
     assert r["errors"] == 0
-    assert r["files"] == 1      # heart.nc: a one-part job builds no sheet layout without --sheet (baseline: 2 with it)
+    assert r["files"] == 1      # heart.nc: a one-part job builds no sheet layout without --sheet
     assert r["lines"] <= b["lines"] * 1.10, f"B1 lines {r['lines']} > baseline {b['lines']} + 10 %"
     assert r["minutes"] <= b["minutes"] * 1.10, f"B1 minutes {r['minutes']} > baseline {b['minutes']} + 10 %"
 
