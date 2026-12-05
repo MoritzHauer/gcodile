@@ -1,10 +1,13 @@
-"""Machine settings: view and change the machine profiles and the tool libraries, as the app's settings tab does.
+"""Machine settings: view and change the machine profiles, the tool libraries and the material library, as the
+app's settings tab and the Inkscape Settings window (through `gcodile settings`) do.
 
-The shipped files (`gcodile/data/machines/<id>.toml`, `gcodile/data/tools/<library>.toml`) stay as they are. A
-change is written to the local settings (`private/settings/`, see `config.settings_dir`), which hold only the changed
-keys and are laid over the shipped values whenever a profile is loaded. Every field shows both values, with the
-note the shipped file gives it (`VERIFY`, `ESTIMATE`, ...), and can be reset to the shipped value.
+The shipped files (`gcodile/data/machines/<id>.toml`, `gcodile/data/tools/<library>.toml`, `.../materials.toml`)
+stay as they are. A change is written to the local settings (`private/settings/`, see `config.settings_dir`), which
+hold only the changed keys and are laid over the shipped values whenever a profile, a cutter or a material is loaded.
+Every field shows both values, with the note the shipped file gives it (`VERIFY`, `ESTIMATE`, ...), and can be reset
+to the shipped value.
 
+A value of the wrong type or out of its range is refused with one plain sentence, and nothing is written.
 A tool preset above the shipped library is allowed (the owner set it on purpose) but never silent: the field says
 so and every build that uses it gets a warning.
 """
@@ -15,14 +18,36 @@ from collections.abc import Collection
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-from .check import Finding
-from .config import MACHINES_DIR, TOOLS_DIR, machine_data, machine_ids, settings_dir, tools_data
+from .check import Finding, vbit_usable_depth
+from .config import MACHINES_DIR, TOOLS_DIR, load_tools, machine_data, machine_ids, merge, settings_dir, tools_data
 from .laser.svg import CUT, ENGRAVE
 from .problems import InputError
 
 FIXED = {"kind", "docs", "tools"}           # what the profile is, not a setting
 PRESET_KEYS = ("rpm", "feed", "plunge", "stepdown")
 LIMITS = {"feed", "plunge", "stepdown", "rpm"}   # a local value above the shipped one is a raise
+MATERIALS = "materials"   # the material library in gcodile/data/tools/ (the "material" scope)
+SCOPES = ("machine", "tool", "material")
+
+# The plain name and unit of a field, by its last key, for sentences and the Inkscape Settings window.
+LABELS = {
+    "diameter": ("Cutting diameter", "mm"), "flute_length": ("Cutting length", "mm"),
+    "shank_diameter": ("Shank diameter", "mm"), "flutes": ("Flutes", ""), "angle": ("V angle", "degrees"),
+    "tip_flat": ("Flat tip", "mm"), "rpm": ("Spindle speed", "rpm"), "feed": ("Feed", "mm/min"),
+    "plunge": ("Plunge feed", "mm/min"), "stepdown": ("Stepdown", "mm"), "thicknesses": ("Thicknesses", "mm"),
+    "sheet": ("Board size", "mm"), "title": ("Name", ""), "preset": ("Speeds preset", ""), "color": ("Colour", ""),
+    "verify": ("Still to check", ""), "owned": ("Owned", ""), "type": ("Type", ""),
+}
+# The range a cutter's or a material's value must be in, by its last key: (lowest, highest, lowest allowed itself,
+# whole numbers only). A value outside is refused; a machine's numbers only need to be 0 or more.
+RANGES: dict[str, dict[str, tuple[float, float, bool, bool]]] = {
+    "tool": {"diameter": (0, 50, False, False), "flute_length": (0, 100, False, False),
+             "shank_diameter": (0, 25, False, False), "flutes": (1, 8, True, True), "angle": (1, 179, True, False),
+             "tip_flat": (0, 0.5, True, False), "rpm": (1000, 60000, True, True), "feed": (0, 20000, False, False),
+             "plunge": (0, 20000, False, False), "stepdown": (0, 50, False, False)},
+    "material": {"thicknesses": (0, 200, False, False), "sheet": (0, 5000, False, False)},
+}
+SIZES = {"sheet": 2, "clamp_area": 3, "spindle_rpm": 2}   # lists that are a size of this many numbers
 
 
 class SettingsError(InputError):
@@ -32,13 +57,14 @@ class SettingsError(InputError):
 # ---------------------------------------------------------------- reading
 
 def notes(path: Path | Traversable) -> dict[str, str]:
-    """The comment after each `key = value` line of a TOML file, by dotted key (`mill.max_feed`)."""
+    """The comment after each `key = value` line of a TOML file, by dotted key (`mill.max_feed`). A `#` inside a
+    quoted value (a colour) is part of the value, not a comment."""
     out, table = {}, ""
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if m := re.fullmatch(r"\[([^\]]+)\]\s*(#.*)?", line):
             table = m.group(1).strip()
-        elif m := re.match(r"([A-Za-z0-9_.-]+)\s*=\s*[^#]*?#\s*(.*)$", line):
+        elif m := re.match(r"""([A-Za-z0-9_.-]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^#"'])*?#\s*(.*)$""", line):
             out[f"{table}.{m.group(1)}" if table else m.group(1)] = m.group(2).strip()
     return out
 
@@ -53,14 +79,37 @@ def _kind(v) -> str:
     return "text"
 
 
-def _field(key: str, base, local, note: str) -> dict:
-    f = {"key": key, "type": _kind(base), "base": base, "value": base if local is None else local,
-         "local": local is not None, "note": note}
+def _field(key: str, base, local, note: str, scope: str = "machine") -> dict:
+    last = key.rsplit(".", 1)[-1]
+    label, unit = LABELS.get(last, (last.replace("_", " ").capitalize(), ""))
+    f: dict = {"key": key, "type": _kind(base), "base": base, "value": base if local is None else local,
+               "local": local is not None, "note": note, "label": label, "unit": unit}
+    if (r := RANGES.get(scope, {}).get(last)) is not None:
+        f["range"] = [r[0], r[1]]
+        f["allowed"] = _allowed(r, unit)
+    if f["type"] == "list" and (size := _size(last, base)):
+        f["size"] = size
     if any(w in note for w in ("VERIFY", "ESTIMATE")):
         f["flag"] = "VERIFY" if "VERIFY" in note else "ESTIMATE"
     if local is not None and key.rsplit(".", 1)[-1] in LIMITS and isinstance(base, (int, float)) and local > base:
         f["raised"] = True
+        f["warning"] = (f"Raised above the shipped {_show(base)}{' ' + unit if unit else ''}. Only use a value you "
+                        "have tested on your machine; every Make with this cutter warns about it.")
     return f
+
+
+def _size(last: str, base) -> int | None:
+    """How many numbers a list setting holds: 2 or 3 for a size (600 x 1000), None for a list of values (3, 4, 8)."""
+    if last in SIZES:
+        return SIZES[last]
+    return len(base) if len(base) in (2, 3) and last not in ("thicknesses", "collets") else None
+
+
+def _allowed(r: tuple[float, float, bool, bool], unit: str) -> str:
+    """A range as words: "from 1 to 8", "a whole number from 1 to 8", "more than 0 and at most 50 mm"."""
+    lo, hi, lo_in, whole = r
+    span = f"from {lo:g} to {hi:g}" if lo_in else f"more than {lo:g} and at most {hi:g}"
+    return f"{'a whole number ' if whole else ''}{span}{' ' + unit if unit else ''}"
 
 
 def _flat(data: dict, prefix: str = "") -> dict[str, object]:
@@ -97,8 +146,8 @@ def laser_layers() -> list[dict]:
             {"colour": ENGRAVE, "layer": "Engrave", "mode": "Fill", "what": "filled areas, even-odd"}]
 
 
-def tools(library: str) -> list[dict]:
-    """The tools of a library, each with its fields (presets as `presets.<material>.<key>`)."""
+def _entries(library: str, scope: str) -> list[dict]:
+    """The entries of a library in gcodile/data/tools/ (cutters or materials), each with its fields."""
     base = tools_data(library, local=False)
     over = _local(settings_dir() / "tools" / f"{library}.toml")
     n = notes(TOOLS_DIR / f"{library}.toml")
@@ -106,12 +155,40 @@ def tools(library: str) -> list[dict]:
     for tid, t in base.items():
         o = _flat(over.get(tid, {}))
         # a preset written on one line carries one comment for all of its values
-        fields = [_field(k, v, o.get(k), n.get(f"{tid}.{k}") or n.get(f"{tid}.{k.rsplit('.', 1)[0]}", ""))
+        fields = [_field(k, v, o.get(k), n.get(f"{tid}.{k}") or n.get(f"{tid}.{k.rsplit('.', 1)[0]}", ""), scope)
                   for k, v in _flat(t).items()]
-        for f in fields:
+        out.append({"id": tid, "fields": fields})
+    return out
+
+
+def tools(library: str) -> list[dict]:
+    """The tools of a library, each with its fields (presets as `presets.<material>.<key>`), its type, whether the
+    owner has it and, for a V-bit, the deepest it cuts with the current values (`usable_depth`, mm)."""
+    out = _entries(library, "tool")
+    loaded = load_tools(library)
+    for t in out:
+        for f in t["fields"]:
             if f["key"].startswith("presets.") and not f["note"]:
                 f["note"] = "FLKA Shapeoko checklist: the upper limit for now"
-        out.append({"id": tid, "fields": fields})
+        tool = loaded[t["id"]]
+        t.update(type=tool.type, owned=tool.owned)
+        if tool.type == "vbit" and tool.angle:
+            t["usable_depth"] = round(vbit_usable_depth(tool), 3)
+    return out
+
+
+def materials() -> list[dict]:
+    """The materials of gcodile/data/tools/materials.toml, each with its fields."""
+    return _entries(MATERIALS, "material")
+
+
+def presets() -> list[str]:
+    """Every speeds preset the cutter libraries name (`wood`, ...), in library order: what a material can point at."""
+    out: list[str] = []
+    for m in machine_ids():
+        lib = machine_data(m, local=False).get("mill", {}).get("tools")
+        for t in tools_data(lib, local=False).values() if lib else ():
+            out += [p for p in t.get("presets", {}) if p not in out]
     return out
 
 
@@ -119,63 +196,121 @@ def overview() -> dict:
     """Everything the settings tab shows."""
     ms = [machine(m) for m in machine_ids()]
     libraries = sorted({m["tools"] for m in ms if m["tools"]})
-    return {"machines": ms, "tools": {lib: tools(lib) for lib in libraries}, "folder": str(settings_dir())}
+    return {"machines": ms, "tools": {lib: tools(lib) for lib in libraries}, "materials": materials(),
+            "presets": presets(), "folder": str(settings_dir())}
 
 
 # ---------------------------------------------------------------- changing
 
-def _target(scope: str, name: str) -> tuple[dict, Path]:
-    """The shipped data of what is changed, and its local settings file."""
+def _target(scope: str, name: str) -> tuple[dict, Path, str]:
+    """The shipped data of what is changed, its local settings file and its name in that file ('' for a machine)."""
     if scope == "machine":
-        return machine_data(name, local=False), settings_dir() / "machines" / f"{name}.toml"
-    tool, _, library = name.partition("@")
-    lib = tools_data(library or "mill", local=False)
-    if tool not in lib:
-        raise SettingsError(f"no tool {tool} in gcodile/data/tools/{library or 'mill'}.toml")
-    return lib[tool], settings_dir() / "tools" / f"{library or 'mill'}.toml"
+        return machine_data(name, local=False), settings_dir() / "machines" / f"{name}.toml", ""
+    if scope == "material":
+        entry, library = name, MATERIALS
+    else:
+        entry, _, library = name.partition("@")
+        library = library or "mill"
+        if library == MATERIALS:
+            raise SettingsError(f"{name}: a material is changed in the material scope, not as a tool")
+    lib = tools_data(library, local=False)
+    if entry not in lib:
+        raise SettingsError(f"no {scope} {entry} in gcodile/data/tools/{library}.toml")
+    return lib[entry], settings_dir() / "tools" / f"{library}.toml", entry
 
 
-def _coerce(base, value):
+def _number(v) -> str:
+    return f"{v:g}"
+
+
+def _coerce(base, value, key: str = "", scope: str = "machine"):
+    """`value` as the type of the shipped `base`, checked against the field's range; else one plain sentence."""
+    last = key.rsplit(".", 1)[-1]
+    label, unit = LABELS.get(last, (last.replace("_", " ").capitalize() or "The value", ""))
+    units = f" {unit}" if unit else ""
     kind = _kind(base)
     if kind == "bool":
+        if isinstance(value, str) and value.strip().lower() in ("true", "yes", "false", "no"):
+            value = value.strip().lower() in ("true", "yes")
         if not isinstance(value, bool):
-            raise SettingsError(f"expected true or false, got {value!r}")
+            raise SettingsError(f"{label} must be yes or no (true or false), not {value!r}.")
         return value
     if kind == "number":
+        if isinstance(value, bool):
+            raise SettingsError(f"{label} must be a number, like {_number(base)}{units}; not {value!r}.")
         try:
-            v = float(value)
+            v = float(str(value).strip().replace(",", ".")) if isinstance(value, str) else float(value)
         except (TypeError, ValueError):
-            raise SettingsError(f"expected a number, got {value!r}") from None
-        if v < 0:
-            raise SettingsError(f"expected a number of 0 or more, got {v:g}")
+            raise SettingsError(f"{label} must be a number, like {_number(base)}{units}; "
+                                f"not {str(value).strip() or 'empty'!r}.") from None
+        if v != v or v in (float("inf"), float("-inf")):
+            raise SettingsError(f"{label} must be a number, like {_number(base)}{units}.")
+        r = RANGES.get(scope, {}).get(last)
+        if r is not None:
+            lo, hi, lo_in, whole = r
+            if (whole and v != int(v)) or v > hi or v < lo or (v == lo and not lo_in):
+                raise SettingsError(f"{label} must be {_allowed(r, unit)}, not {v:g}.")
+        elif v < 0:
+            raise SettingsError(f"{label} must be 0 or more{units}, not {v:g}.")
         return int(v) if isinstance(base, int) and v == int(v) else v
     if kind == "list":
         if isinstance(value, str):
-            value = [p for p in re.split(r"[\s,;x×]+", value.strip()) if p]
-        if not isinstance(value, list) or not value or (len(base) in (2, 3) and len(value) != len(base)):
-            raise SettingsError(f"expected {len(base) if len(base) in (2, 3) else 'some'} numbers, got {value!r}")
-        return [_coerce(base[0] if base else 0.0, v) for v in value]
+            value = [p for p in re.split(r"[\s,;x×\[\]]+", value.strip()) if p]
+        size = _size(last, base)
+        count = (f"{size} numbers" if size else "one or more numbers") + (f" in {unit}" if unit else "")
+        example = (" x " if size else ", ").join(_number(b) for b in base) if base else "3, 4"
+        if not isinstance(value, list) or not value or (size is not None and len(value) != size):
+            raise SettingsError(f"{label} must be {count}, like {example}.")
+        try:
+            return [_coerce(base[0] if base else 0.0, v, key, scope) for v in value]
+        except SettingsError as e:
+            if any(isinstance(v, str) and not re.fullmatch(r"[-+]?[0-9]*[.,]?[0-9]+", v.strip()) for v in value):
+                raise SettingsError(f"{label} must be {count}, like {example}; "
+                                    f"not {' '.join(map(str, value))!r}.") from None
+            raise e
     if not isinstance(value, str):
-        raise SettingsError(f"expected text, got {value!r}")
+        raise SettingsError(f"{label} must be text, not {value!r}.")
     return value.strip()
 
 
-def change(scope: str, name: str, key: str, value=None, reset: bool = False) -> dict:
-    """Set one field locally (`scope` = "machine" with a machine id, or "tool" with `<tool>@<library>`), or reset it.
+def _whole(scope: str, name: str, merged: dict) -> None:
+    """Checks between the fields of one cutter or material, on its values after the change."""
+    if scope == "tool" and merged.get("type") == "vbit":
+        tip, d = float(merged.get("tip_flat", 0) or 0), float(merged.get("diameter", 0) or 0)
+        if tip >= d:
+            raise SettingsError(f"The flat tip ({tip:g} mm) must be narrower than the cutting diameter ({d:g} mm).")
+    if scope == "material":
+        if not str(merged.get("title", "")).strip():
+            raise SettingsError("Name must not be empty.")
+        known = presets()
+        if merged.get("preset") not in known:
+            raise SettingsError(f"Speeds preset must be one the cutters have: {', '.join(known)}; "
+                                f"not {merged.get('preset')!r}.")
+        if (c := merged.get("color")) and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(c)):
+            raise SettingsError(f"Colour must be written like #e3cba0, not {c!r}.")
 
-    Returns the fresh overview. Setting the shipped value again resets the field.
+
+def change(scope: str, name: str, key: str, value=None, reset: bool = False) -> dict:
+    """Set one field locally (`scope` = "machine" with a machine id, "tool" with `<tool>@<library>`, or "material"
+    with a material id), or reset it.
+
+    Returns the fresh overview. Setting the shipped value again resets the field. A value that is refused
+    (`SettingsError`, one plain sentence) writes nothing.
     """
-    if scope not in ("machine", "tool"):
-        raise SettingsError(f"no settings scope {scope!r} (machine or tool)")
-    base, path = _target(scope, name)
+    if scope not in SCOPES:
+        raise SettingsError(f"no settings scope {scope!r} ({', '.join(SCOPES)})")
+    base, path, entry_id = _target(scope, name)
     flat = _flat(base)
-    if key not in flat or key.rsplit(".", 1)[-1] in FIXED or key == "title":
+    if key not in flat or key.rsplit(".", 1)[-1] in FIXED or (key == "title" and scope != "material") \
+            or (scope == "tool" and key == "type"):   # a cutter's type is what it is, not a setting
         raise SettingsError(f"{name} has no setting {key!r}")
     data = _local(path)
-    entry = data if scope == "machine" else data.setdefault(name.partition("@")[0], {})
+    entry = data if scope == "machine" else data.setdefault(entry_id, {})
     parts = key.split(".")
     if not reset:
-        v = _coerce(flat[key], value)
+        v = _coerce(flat[key], value, key, scope)
+        if scope != "machine":
+            _whole(scope, name, _flat_set(merge(base, entry), parts, v))
         if v == flat[key]:
             reset = True
     node, chain = entry, []
@@ -187,12 +322,22 @@ def change(scope: str, name: str, key: str, value=None, reset: bool = False) -> 
         for parent, p in reversed(chain):  # drop tables left empty
             if parent.get(p) == {}:
                 del parent[p]
-        if scope == "tool" and not entry:
-            data.pop(name.partition("@")[0], None)
+        if scope != "machine" and not entry:
+            data.pop(entry_id, None)
     else:
         node[parts[-1]] = v
     write(path, data)
     return overview()
+
+
+def _flat_set(data: dict, parts: list[str], value) -> dict:
+    """A copy of `data` with the dotted key `parts` set to `value`."""
+    out = dict(data)
+    if len(parts) == 1:
+        out[parts[0]] = value
+    else:
+        out[parts[0]] = _flat_set(dict(out.get(parts[0], {})), parts[1:], value)
+    return out
 
 
 def write(path: Path, data: dict) -> None:

@@ -15,6 +15,7 @@ dest=${INKSCAPE_EXTENSIONS:-$(inkscape --user-data-directory 2>/dev/null || echo
 mkdir -p "$dest"
 cp "$here"/gcodile_common.py "$here"/gcodile_window.py "$here"/gcodile_machining.py "$here"/gcodile_set.py "$here"/gcodile_set.inx "$here"/gcodile_make.py "$here"/gcodile_make.inx "$here"/gcodile_progress.py \
    "$here"/gcodile_inlay.py "$here"/gcodile_inlay_common.py "$here"/gcodile_inlay.inx \
+   "$here"/gcodile_settings.py "$here"/gcodile_settings_window.py "$here"/gcodile_settings.inx \
    "$here"/gcodile_inlay_help.svg "$dest"/
 printf '%s\n' "$prog" > "$dest/gcodile.conf"
 echo "Installed into $dest (gcodile program: $prog)."

@@ -173,7 +173,9 @@ On **V-bit and depths**:
 - Choose the **V-bit for both boards**: the owned single-flute 30° bit is the default; 45° and 60° are shallower
   alternatives. The 30° and 60° bits have the owner's stated 0.2 mm flat tip; it is assumed for the 45° bit.
   **VERIFY** cutting diameter, shank and cutting length against the
-  actual bits; the displayed dimensions are library assumptions. Cut a small wood sample first.
+  actual bits; the displayed dimensions are library assumptions. Enter what you measured in
+  **Extensions > G-Codile > Settings** ([Settings](#settings-your-machine-cutters-and-materials)). Cut a small wood
+  sample first.
 - Leave **Pocket depth** at 0 for automatic depth, up to 3 mm. **Space for glue** starts at 0.2 mm and
   **Gap for cutting away the backing** at 1 mm. The result shows the actual depths the command used.
 
@@ -249,7 +251,72 @@ needed.
    zero Z again on an untouched part of the board's original top (X and Y stay).
 5. Afterwards cut the holding tabs with a knife or saw and sand them flush.
 
+## Settings: your machine, cutters and materials
+
+**Extensions > G-Codile > Settings** opens the G-Codile **Settings** window beside Inkscape. It never changes your
+drawing, and Inkscape stays usable while it is open: keep it open while you draw. Running Settings again brings
+the open window to the front.
+
+The window has three tabs:
+
+- **Machine**: the router's profile (work area, safe heights, the deepest cut into the spoilboard, ...).
+- **Cutters and speeds**: the cutters you have. Each one has its **measurements** (cutting diameter, cutting
+  length, shank, flutes; for a V-bit also the V angle and the flat tip) and its **speeds per material** (spindle
+  speed, feed, plunge feed, stepdown). Tick **Also show the cutters you do not have** to see the whole library.
+  When you select a V-bit, a drawing on the right shows it to scale with the deepest V-carve it can cut.
+- **Materials**: the boards you have, with their thicknesses, board size and which speeds they use.
+
+### Where the values come from
+
+Every value starts as gcodile's **shipped value**, the value in gcodile's own files. Under each field a line says
+where its value comes from: "Shipped value." or "Yours (shipped: 3 mm)." When you change a value, gcodile keeps
+your value in your **local settings** (the folder named at the top of the window), never in its own files. Your
+values are laid over the shipped ones, so an update of gcodile keeps them.
+
+The gcodile app's **Machine settings** tab shows and changes the same values. A change in one shows up in the
+other: the window reads the values again when you click into it.
+
+### What VERIFY and ESTIMATE mean
+
+- **VERIFY**: an assumption. Nobody has measured it on your cutter or board yet. Measure it and enter
+  what you measured.
+- **ESTIMATE**: a rough number, for example careful first speeds. Replace it once you know better.
+
+### Entering a measured cutter
+
+1. Measure the cutter with calipers: the cutting diameter (for a V-bit: across the widest part of the cutting
+   edges), the cutting length (how far the cutting edges reach up from the tip), and the shank.
+2. Open **Cutters and speeds**, select the cutter, click into a field and type the value in mm.
+3. Press **Enter** or click into another field: that saves it. A blue bar at the top says it was saved.
+
+For a V-bit, the drawing and the line "Deepest V-carve with these values" follow at once. A short cutting length
+can be what limits the depth; the drawing says which. The next **1 Set machining** window offers that depth.
+
+A value that does not fit is refused with one sentence under the field in red, for example "Cutting length must
+be a number, like 3 mm; not 'two'." Nothing is saved then: fix the value or press **Reset to shipped**.
+
+### Raised speeds
+
+The shipped speeds are the upper limit gcodile knows for each cutter. You may set a feed, plunge feed, stepdown or
+spindle speed above it, for example after testing on your machine. The field then shows a **Warning** that the
+value is raised above the shipped one, and every Make with this cutter lists the same warning in its result.
+gcodile never raises a value for you.
+
+### Going back to the shipped value
+
+Every field has **Reset to shipped**. It removes your value, and the field shows the shipped one again. Typing the
+shipped value does the same.
+
+### When does a change count?
+
+The next **Make**, **V-inlay** or **1 Set machining** run uses it. A G-Codile dialog that is already open does not
+change; it picks the change up when you run it again. Router files you made before stay as they are: make them
+again.
+
+If the window says "This gcodile is too old for the Settings window", update gcodile (`git pull`, then
+`pip install -e .` in its folder). Without a screen for windows, use the gcodile app's Machine settings tab.
+
 ## What this version does not do yet
 
-- Measured V-bit values (the V-bits' sizes are library values marked VERIFY), several layers, moving parts, the laser, other materials than wood, nesting,
+- Several layers, moving parts, the laser, other materials than wood, nesting,
   Windows and macOS installers. For those, use the code projects, plates and the workflow app (README).

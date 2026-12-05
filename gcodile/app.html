@@ -1494,19 +1494,19 @@ function bindPlate() {
 }
 
 // ---------------------------------------------------------------- machine settings (all projects)
-const showVal = v => Array.isArray(v) ? (v.length ? v.join(v.length > 3 ? ", " : " x ") : "–") : typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
+const showVal = (v, size) => Array.isArray(v) ? (v.length ? v.join(size ? " x " : ", ") : "–") : typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
 function settingInput(f, scope, name) {
   const a = `data-sscope="${scope}" data-sname="${esc(name)}" data-skey="${esc(f.key)}" aria-label="${esc(f.key)}"`;
   if (f.type === "bool") return `<input type="checkbox" ${a} ${f.value ? "checked" : ""}>`;
   if (f.type === "number") return `<input type="number" step="any" min="0" ${a} value="${f.value}">`;
-  if (f.type === "list") return `<input ${a} value="${esc(f.value.join(f.value.length > 3 ? ", " : " x "))}" style="width:12em">`;
+  if (f.type === "list") return `<input ${a} value="${esc(showVal(f.value, f.size))}" style="width:12em">`;
   return `<input ${a} value="${esc(f.value)}" style="width:13em">`;
 }
 function settingRows(fields, scope, name) {
   return fields.map(f => `<tr class="${f.local ? "set" : ""}"><td><code>${esc(f.key)}</code></td>
     <td style="white-space:nowrap">${settingInput(f, scope, name)}
-      ${f.raised ? `<span class="chip warn" title="above the shipped library: every build that uses it warns">raised</span>` : ""}</td>
-    <td class="mute" style="white-space:nowrap">${f.local ? `shipped: ${esc(showVal(f.base))}
+      ${f.raised ? `<span class="chip warn" title="${esc(f.warning || "above the shipped library: every build that uses it warns")}">raised</span>` : ""}</td>
+    <td class="mute" style="white-space:nowrap">${f.local ? `shipped: ${esc(showVal(f.base, f.size))}
       <button type="button" class="alt small" data-sreset data-sscope="${scope}" data-sname="${esc(name)}" data-skey="${esc(f.key)}">reset</button>` : "as shipped"}</td>
     <td><small>${f.flag ? `<span class="chip warn">${f.flag}</span> ` : ""}${esc(f.flag && f.note.trim() === f.flag ? "" : f.note)}</small></td></tr>`).join("");
 }
@@ -1516,10 +1516,14 @@ async function stepSettings(main) {
     main.innerHTML = `<h2>Machine settings</h2><p class="lead">Loading…</p>`;
     try { S.settings = await call("/api/settings"); } catch (e) { toast(e.message, true); return; }
   }
-  const st = S.settings, tabs = [...st.machines.map(m => [m.id, m.title]), ...Object.keys(st.tools).map(l => [`tools:${l}`, `Cutters (tools/${l}.toml)`])];
+  const st = S.settings, tabs = [...st.machines.map(m => [m.id, m.title]), ...Object.keys(st.tools).map(l => [`tools:${l}`, `Cutters (tools/${l}.toml)`]),
+    ...(st.materials ? [["materials", "Materials (tools/materials.toml)"]] : [])];
   if (!tabs.some(([k]) => k === S.stab)) S.stab = (S.v && S.v.machine && S.v.machine.id) || tabs[0][0];
   let body = "";
-  if (S.stab.startsWith("tools:")) {
+  if (S.stab === "materials") {
+    body = st.materials.map(m => `<div class="card"><h3>${esc(m.id)} ${m.fields.some(f => f.local) ? `<span class="chip warn">changed locally</span>` : ""}</h3>
+      <div class="scroll"><table class="settings">${SET_HEAD}<tbody>${settingRows(m.fields, "material", m.id)}</tbody></table></div></div>`).join("");
+  } else if (S.stab.startsWith("tools:")) {
     const lib = S.stab.slice(6);
     body = st.tools[lib].map(t => `<div class="card"><h3>${esc(t.id)} ${t.fields.some(f => f.key === "owned" && f.value) ? `<span class="chip ok">owned</span>` : ""}
       ${t.fields.some(f => f.local) ? `<span class="chip warn">changed locally</span>` : ""}</h3>
@@ -1536,10 +1540,10 @@ async function stepSettings(main) {
       </tbody></table></div>` : "");
   }
   main.innerHTML = `<h2>Machine settings</h2>
-  <p class="lead">The machine profiles and the cutter library, as shipped in <code>gcodile/data/machines/</code> and <code>gcodile/data/tools/</code>, with your
+  <p class="lead">The machine profiles, the cutter library and the materials, as shipped in <code>gcodile/data/machines/</code> and <code>gcodile/data/tools/</code>, with your
   local changes on top. A change is kept in <code>${esc(st.folder)}</code> (gitignored, only the changed values) and every build,
   check and command uses it. <b>VERIFY</b> and <b>ESTIMATE</b> mark values nobody has measured yet. Feeds or speeds above the shipped
-  library are allowed, but every build that uses them warns.</p>
+  library are allowed, but every build that uses them warns. Inkscape's Extensions &gt; G-Codile &gt; Settings shows the same values.</p>
   <div class="tabs" style="margin-bottom:10px">${tabs.map(([k, t]) => `<button type="button" data-stab="${esc(k)}" class="${k === S.stab ? "on" : ""}">${esc(t)}</button>`).join("")}</div>
   ${body}`;
   main.querySelectorAll("[data-stab]").forEach(b => b.onclick = () => { S.stab = b.dataset.stab; render(); });

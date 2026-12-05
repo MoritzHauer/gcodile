@@ -157,9 +157,10 @@ Mode "Layered piece" stacks several plates back to front with moving parts (turn
 on the same stack as layered code projects: one setup per layer, the axles, pins and tracks worked out.
 See [docs/plates.md](docs/plates.md).
 
-The **Machine settings** tab shows and changes the machine profiles and the cutter library, with their VERIFY and
-ESTIMATE marks, and the LightBurn layer of each laser colour. Changes are a gitignored local overlay in
-`private/settings/`; the shipped files stay as they are, and a feed above the library warns on every build.
+The **Machine settings** tab shows and changes the machine profiles, the cutter library and the materials, with
+their VERIFY and ESTIMATE marks, and the LightBurn layer of each laser colour. Changes are a gitignored local overlay
+in `private/settings/` (or the folder `GCODILE_SETTINGS` names); the shipped files stay as they are, and a feed above
+the library warns on every build. Inkscape's **Extensions > G-Codile > Settings** shows and changes the same values.
 
 ## Inkscape extension (first version)
 

@@ -18,7 +18,7 @@ flowchart LR
     browser(["browser"])
   end
   ext --> conf
-  ext -- "subprocess: gcodile engine (handshake), package or inlay" --> eng
+  ext -- "subprocess: gcodile engine (handshake), package, inlay or settings" --> eng
   eng --> nat
   eng -- "config.ROOT, the folder above the package (D15)" --> data
   browser -- "127.0.0.1 only" --> eng
@@ -31,7 +31,7 @@ flowchart LR
 | Engine | A source checkout and `pip install -e ".[dev]"` into a venv; or a wheel (`pip wheel .`), tested in CI | [README](../../README.md) "Quick start" |
 | Machine and tool data | Package data under `gcodile/data/`, read with `importlib.resources` (`config.DATA`, `MACHINES_DIR`, `TOOLS_DIR`); none found exits 2 ([ADR 0004](adr/0004-data-ships-as-package-data.md)) | `gcodile/config.py`, `pyproject.toml` package-data |
 | Inkscape extension | `inkscape/install.sh` (POSIX shell) copies the extension files into Inkscape's user extension folder and writes `gcodile.conf` with the engine's path | `inkscape/install.sh`, [docs/inkscape.md](../inkscape.md) |
-| Engine lookup from the extension | `$GCODILE`, else the path in `gcodile.conf`, else `gcodile` on the `PATH`. The extension and the engine are updated separately: before it writes a `job.json` version 2, Make asks `gcodile engine` which versions it reads and asks the user to update gcodile when 2 is missing ([ADR 0006](adr/0006-job-json-v2-handshake-and-progress.md)) | `inkscape/gcodile_common.program()`, `engine()` |
+| Engine lookup from the extension | `$GCODILE`, else the path in `gcodile.conf`, else `gcodile` on the `PATH`. The extension and the engine are updated separately: before it writes a `job.json` version 2, Make asks `gcodile engine` which versions it reads and asks the user to update gcodile when 2 is missing ([ADR 0006](adr/0006-job-json-v2-handshake-and-progress.md)); the Settings window opens only for an engine whose handshake names `settings` ([ADR 0008](adr/0008-settings-command-for-the-inkscape-settings-window.md)) | `inkscape/gcodile_common.program()`, `engine()` |
 | Web app | Part of the engine: `gcodile app`, bound to 127.0.0.1 | `gcodile/app.py` |
 
 ## The wheel

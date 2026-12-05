@@ -507,6 +507,18 @@ def _parser() -> argparse.ArgumentParser:
                         "(the result on stdout stays the same)")
     sub.add_parser("engine", help="print the job.json versions this engine reads, whether package has --progress, "
                                   "and the V-bits it knows, as one JSON line (the Inkscape extension asks this)")
+    st = sub.add_parser("settings", help="the machine, cutter and material settings with your local changes, as one "
+                                         "JSON line (the Inkscape Settings window asks this); set or reset one value")
+    sts = st.add_subparsers(dest="action")
+    sts.add_parser("show", help="print the settings (the default)")
+    for action, what in (("set", "set one value in the local settings"),
+                         ("reset", "put one value back to the shipped value")):
+        sp = sts.add_parser(action, help=what + "; prints the settings after it, or why the value is refused")
+        sp.add_argument("scope", choices=["machine", "tool", "material"])
+        sp.add_argument("name", help="a machine id, <tool>@<library> (v-60deg-1f@mill) or a material id")
+        sp.add_argument("key", help="the field, e.g. flute_length, presets.wood.feed, thicknesses, mill.safe_z")
+        if action == "set":
+            sp.add_argument("value", help="the new value as text: 5.2, true, 3 4 8")
     i = sub.add_parser("inlay", help="make both boards of a V-carve inlay from a pair.json: pocket and mirrored plug, "
                                      "checked as a pair (docs/inlay.md)")
     i.add_argument("pair", type=Path)
@@ -559,6 +571,25 @@ def main(argv=None) -> int:
         return 2
 
 
+def _settings(a: argparse.Namespace) -> int:
+    """`gcodile settings`: one JSON line, {"ok": true, "settings": {...}}, or {"ok": false, "error": sentence} and
+    exit code 2 for a value that is refused (nothing is written then)."""
+    import json
+
+    from . import settings
+    try:
+        if a.action in ("set", "reset"):
+            data = settings.change(a.scope, a.name, a.key, getattr(a, "value", None), reset=a.action == "reset")
+        else:
+            data = settings.overview()
+    except InputError as e:   # SettingsError, an unknown machine or library: one plain sentence
+        print(json.dumps({"ok": False, "error": str(e), "scope": getattr(a, "scope", None),
+                          "name": getattr(a, "name", None), "key": getattr(a, "key", None)}))
+        return 2
+    print(json.dumps({"ok": True, "settings": data}))
+    return 0
+
+
 def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
     if a.cmd == "machines":
         for mid in machine_ids():
@@ -575,6 +606,8 @@ def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
         from .package import handshake
         print(json.dumps(handshake()))
         return 0
+    if a.cmd == "settings":
+        return _settings(a)
     if a.cmd == "inlay" and a.outline:
         from .inlay_outline import main as outline_main
         return outline_main(a.pair, a.json)

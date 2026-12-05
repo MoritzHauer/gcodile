@@ -26,6 +26,7 @@ are refused with a plain sentence naming the object; nothing is repaired silentl
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sys
@@ -37,6 +38,7 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from . import settings
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
 from .inlay_model import VProfile
 from .job import Built, Job, Progress, build_job
@@ -87,10 +89,13 @@ class Result:
         return d
 
 
+SETTINGS = 1   # the `gcodile settings` command this engine has (the Inkscape Settings window asks for it)
+
+
 def handshake() -> dict:
     """What this engine reads, for an extension to ask before it writes a newer job.json: the versions, whether
-    `package --progress` exists, and the V-bits of the mill machines' cutter libraries (in library order) with the
-    depth each cuts at most."""
+    `package --progress` exists, the `gcodile settings` command's version, and the V-bits of the mill machines'
+    cutter libraries (in library order) with the depth each cuts at most."""
     bits: dict[str, dict] = {}
     for mid in machine_ids():
         m = load_machine(mid)
@@ -98,8 +103,10 @@ def handshake() -> dict:
             continue
         for t in load_tools(m.mill.tools).values():
             if t.type == "vbit" and t.id not in bits:
-                bits[t.id] = _vbit(t)
-    return {"format": FORMAT, "reads": list(READS), "progress": True, "vbits": list(bits.values())}
+                with contextlib.suppress(InputError):   # a V-bit this version cannot carve with is not offered
+                    bits[t.id] = _vbit(t)
+    return {"format": FORMAT, "reads": list(READS), "progress": True, "settings": SETTINGS,
+            "vbits": list(bits.values())}
 
 
 def _vbit(t: Tool) -> dict:
@@ -354,6 +361,9 @@ def package(path: Path, out: Path, progress: Progress | None = None) -> Result:
             _labelled(f.text, carved))
     if v2 and (held := held_by_tabs(data, built)):
         res.warnings.append(Problem(held))
+    for f in settings.findings(job.machine.id, [o.tool.id for o in built.outputs]):
+        if f.level == "WARNING":   # a preset raised above the shipped library, in the local settings
+            res.warnings.append(Problem(f.text))
     res.ok = not res.errors
     pictures = [f"{name}_milled.png", f"{name}.png"]
     if v2:

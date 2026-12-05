@@ -63,9 +63,9 @@ def no_data(tmp_path, monkeypatch):
     (empty / "tools").mkdir()
     monkeypatch.setattr(config, "MACHINES_DIR", empty / "machines")
     monkeypatch.setattr(config, "TOOLS_DIR", empty / "tools")
-    config.load_materials.cache_clear()
+    config._materials.cache_clear()
     yield
-    config.load_materials.cache_clear()
+    config._materials.cache_clear()
 
 
 def test_no_machines_is_a_loud_failure(no_data, capsys):

@@ -9,10 +9,11 @@ A machine file has a general part (title, kind, controller, work area) and one
 section per kind: [mill] or [laser]. The toolchain code stays machine-agnostic;
 everything machine-specific lives in these files.
 
-Local settings: values changed in the app's Machine settings tab are kept apart from the profiles, in the
-gitignored `private/settings/` (like the private motifs and projects): `machines/<id>.toml` and
-`tools/<library>.toml` there hold only the changed keys and are laid over the profile when it is loaded, so
-builds, checks and the command line all see the same values. `GCODILE_SETTINGS` names another folder (tests).
+Local settings: values changed in the app's Machine settings tab or the Inkscape Settings window are kept apart
+from the profiles, in the gitignored `private/settings/` (like the private motifs and projects): `machines/<id>.toml`
+and `tools/<library>.toml` there (the material library too: `tools/materials.toml`) hold only the changed keys and
+are laid over the profile, the cutters and the materials when they are loaded, so builds, checks and the command
+line all see the same values. `GCODILE_SETTINGS` names another folder (tests).
 """
 from __future__ import annotations
 
@@ -262,13 +263,25 @@ def load_machine(name: str) -> Machine:
     return Machine(id=name, mill=mill, laser=laser, **data)
 
 
-@cache
 def load_materials(library: str = "materials") -> dict[str, Material]:
+    """The material library, with the local settings laid over its materials (changes only: no new materials)."""
     path = TOOLS_DIR.joinpath(f"{library}.toml")
     if not path.is_file():
         tool_libraries()  # no data at all is MissingData; only this one library missing gives no materials
         return {}
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    local = settings_dir() / "tools" / f"{library}.toml"
+    try:
+        st = local.stat()
+        stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        stamp = None
+    return _materials(str(TOOLS_DIR), library, str(local), stamp)
+
+
+@cache
+def _materials(folder: str, library: str, local: str, stamp: tuple[int, int] | None) -> dict[str, Material]:
+    """The materials as loaded for one state of the shipped folder and the local file (the arguments are the key)."""
+    data = tools_data(library)
     return {mid: Material(id=mid, title=m["title"], preset=m["preset"],
                           thicknesses=tuple(float(t) for t in m.get("thicknesses", ())),
                           sheet=(float(m["sheet"][0]), float(m["sheet"][1])), verify=m.get("verify", ""),

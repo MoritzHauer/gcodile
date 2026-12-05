@@ -15,7 +15,7 @@ same functions or the CLI.
   POST /api/image?project=...&name=photo.jpg   (body: the image file)       image project, step 1
   POST /api/run      {"project": "...", "op": "<operation>", "args": {...}}  one operation (OPS, CODE_OPS, PLATE_OPS)
   GET  /api/settings                                                        the machine settings (gcodile.settings)
-  POST /api/settings {"scope": "machine"|"tool", "name": ..., "key": ..., "value": ..., "reset": false}
+  POST /api/settings {"scope": "machine"|"tool"|"material", "name": ..., "key": ..., "value": ..., "reset": false}
                                                                             change one setting locally, or reset it
   GET  /api/object?project=...&name=<object>                                an object (code project) or a layer
                                                                             (image project: index or name) as SVG
