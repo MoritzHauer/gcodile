@@ -7,7 +7,7 @@ dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8", "pillow>=10.0",
                 "contourpy>=1.2"]   # milled.py, trace.py: height grids to contour lines
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.6", "mypy>=1.11", "types-shapely", "import-linter>=2.2"]
+dev = ["pytest>=8.0", "ruff>=0.6", "mypy>=1.11", "types-shapely", "import-linter>=2.2", "jsonschema>=4.18"]
 
 [project.scripts]
 gcodile = "gcodile.__main__:main"
@@ -22,7 +22,8 @@ packages = ["gcodile", "gcodile.laser", "gcodile.workflow"]
 [tool.setuptools.package-data]
 # the machine profiles and libraries ship inside the package (gcodile/config.py reads them with importlib.resources)
 gcodile = ["app.html", "data/machines/*.toml", "data/tools/*.toml", "data/tools/fonts/*", "data/tools/motifs/*",
-           "data/tools/icons/index.json", "data/tools/icons/*/*"]
+           "data/tools/icons/index.json", "data/tools/icons/*/*",
+           "data/job.schema.json"]   # the job.json contract (ADR 0006)
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "bench"]
@@ -88,7 +89,7 @@ files = ["gcodile", "tests", "bench"]
 # next step: check_untyped_defs = true (bodies of functions without annotations; 175 findings today)
 
 [[tool.mypy.overrides]]
-module = ["mpl_toolkits.*", "pyvoronoi"]
+module = ["mpl_toolkits.*", "pyvoronoi", "jsonschema"]
 ignore_missing_imports = true
 
 [tool.ruff]

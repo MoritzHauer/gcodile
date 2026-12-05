@@ -2,12 +2,14 @@
 """Extensions > G-Codile > 2 Make and check router file."""
 import json
 import os
-import subprocess
 import tempfile
 
 import gcodile_common as gc
+import gcodile_progress
 import gcodile_window
 import inkex
+
+CANCELLED = "Cancelled. Nothing was made."
 
 
 class MakeRouterFile(inkex.EffectExtension):
@@ -68,15 +70,28 @@ class MakeRouterFile(inkex.EffectExtension):
         if not prog:
             return self.not_made(["The gcodile program was not found. Run inkscape/install.sh again, or set the "
                                   "GCODILE environment variable to the gcodile program."], out)
+        # the handshake: which job.json versions the engine reads, and whether it tells its progress
+        info = gc.engine(prog)
+        if data["version"] > 1 and not gc.reads(info, data["version"]):
+            return self.not_made([gc.UPDATE], out)
         created = not os.path.isdir(out)
         os.makedirs(out, exist_ok=True)
         fd, job_file = tempfile.mkstemp(prefix="gcodile-job-", suffix=".json")   # the engine's input, not an output
+        progress = bool(info and info.get("progress"))
+        cmd = [prog, "package", job_file, "--out", out, *(["--progress"] if progress else [])]
+        names = {c: gc.cutter_name(c) for c in [data["cutter"], *(op.get("bit") for op in data["operations"])] if c}
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=1)
-            run = subprocess.run([prog, "package", job_file, "--out", out], capture_output=True, text=True)
+            run = gcodile_progress.run(cmd, names, progress, gc.engine_env())
         finally:
             os.remove(job_file)
+        if run.cancelled:   # nothing this run wrote may stay or look made
+            gc.clear(out, gc.safe_name(self.name()))
+            if created and os.path.isdir(out) and not os.listdir(out):
+                os.rmdir(out)
+            return self.report(CANCELLED, None, [("", ["You stopped gcodile before it was done. No router file was "
+                                                        "made, and what it had written so far was removed."])])
         result = gc.parse_result(run.stdout)
         if result is None:
             return self.not_made([f"gcodile did not answer. {run.stderr.strip()[-1500:]}"], out, created=created)

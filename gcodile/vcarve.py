@@ -520,7 +520,7 @@ class VCarve:
         for m in mills if clear else []:
             tp = self._mill(job, m, swept)
             if tp is None:
-                notes.append(f"{self.label}: {m.id} has no floor left it fits into, so it has no file.")
+                notes.append(f"{self.label}: {m.id} has no floor left it fits into, so it does not clear this one.")
                 continue
             toolpaths.append(tp)
             swept = swept.union(floor_swept(tp.moves, depth, m.radius))

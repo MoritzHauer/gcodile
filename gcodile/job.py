@@ -4,6 +4,7 @@ operations -> toolpaths -> G-code -> (re-parse) -> checks -> simulation -> mille
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -32,6 +33,8 @@ class Job:
     tools: dict[str, Tool] | None = None                      # default: the machine's library
     air_frame: bool = False                                   # every file traces its outer bound at Z3 first, then waits 3 s
     arcs: bool = False                                        # runs of short cuts on an arc as G2/G3 (post.fit_arcs)
+    tool_order: tuple[str, ...] = ()                          # files of these cutters first, in this order; the
+                                                              # others follow in the order the operations first use them
 
     def __post_init__(self):
         if isinstance(self.machine, str):
@@ -71,12 +74,18 @@ def build(job: Job, out_dir: Path) -> list[Output]:
     return build_job(job, out_dir).outputs
 
 
-def toolpaths_of(job: Job) -> tuple[list[Toolpath], list[str]]:
+Progress = Callable[[str, str | None], None]
+"""Told what a build does now: (the step in plain words, the cutter's id or None). Only for showing progress."""
+
+
+def toolpaths_of(job: Job, progress: Progress | None = None) -> tuple[list[Toolpath], list[str]]:
     """The toolpaths of a job's operations in order, and the notes they add. An operation with several cutters
     (a V-carving with clearing end mills) has a `plan(job)` that gives its toolpaths in cutting order and notes."""
     toolpaths: list[Toolpath] = []
     notes: list[str] = []
     for op in job.operations:
+        if progress:
+            progress(f"Planning the cutter's path: {getattr(op, 'label', type(op).__name__)}", getattr(op, "tool", None))
         plan = getattr(op, "plan", None)
         if plan is None:
             toolpaths.append(op.generate(job))
@@ -87,19 +96,22 @@ def toolpaths_of(job: Job) -> tuple[list[Toolpath], list[str]]:
     return toolpaths, notes
 
 
-def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
+def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress | None = None) -> Built:
+    """`progress`, when given, is told each step as it starts; it changes nothing the build makes."""
     if job.machine.kind != "mill":
         raise Unsupported(f"machine kind '{job.machine.kind}' has no pipeline yet")
+    tell: Progress = progress or (lambda _step, _cutter: None)
     out_dir.mkdir(parents=True, exist_ok=True)
     job = prepare_pockets(job)
-    toolpaths, notes = toolpaths_of(job)
+    toolpaths, notes = toolpaths_of(job, progress)
     if notes:
         job = replace(job, notes=[*job.notes, *notes])
 
     # one file per tool, in operation order (tool change = new file, new Z zero)
-    by_tool: dict[str, list] = {}
+    by_tool: dict[str, list] = {t: [] for t in job.tool_order}
     for tp in toolpaths:
         by_tool.setdefault(tp.tool_id, []).append(tp)
+    by_tool = {t: tps for t, tps in by_tool.items() if tps}   # a listed cutter with nothing to cut has no file
     # G-code of an earlier build with other tools must not stay next to the new files
     ours = re.compile(rf"{re.escape(job.name)}(_\d+_.+)?")
     for old in out_dir.glob(f"{job.name}*.nc"):
@@ -108,15 +120,19 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
             old.with_suffix(".png").unlink(missing_ok=True)
     files = []
     for n, (tool_id, tps) in enumerate(by_tool.items(), 1):
+        tell(f"Writing file {n} of {len(by_tool)}", tool_id)
         suffix = f"_{n}_{tool_id}" if len(by_tool) > 1 else ""
         nc = out_dir / f"{job.name}{suffix}.nc"
         nc.write_text(to_gcode(job, tps), encoding="ascii")
         files.append((nc, suffix, job.tool(tool_id), tps[0].rpm, gcode.parse(nc.read_text(encoding="ascii"))))
     # the files run one after the other on the same stock: each preview shows the stock after its file
+    if files:
+        tell("Simulating the board", None)
     steps, extent, res = (sim.simulate_files([(prog, tool) for *_, tool, _, prog in files], job.stock)
                           if files else ([], None, None))
     outputs = []
     for n, ((nc, suffix, tool, rpm, prog), heights) in enumerate(zip(files, steps)):
+        tell(f"Checking file {n + 1} of {len(files)}", tool.id)
         preset = tool.presets.get(job.stock.preset)
         before = [(p, t) for *_, t, _, p in files[:n]]
         # what the operations tell about their own toolpaths (a V-carving's uncut strokes), then the checks
@@ -131,6 +147,8 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True) -> Built:
                    result="Simulation: result" if len(files) == 1 else "Simulation: stock after this file")
         outputs.append(Output(nc, tool, rpm, findings, checks.estimate_minutes(prog, job.machine), preview))
 
+    if steps:
+        tell("Checking the milled board", None)
     milled = milled_mod.analyse(job, steps[-1], extent, res, out_dir, view3d) if steps else None
     if job.parts:
         write_svg(job.parts, job.stock, out_dir / f"{job.name}.svg")

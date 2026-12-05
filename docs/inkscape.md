@@ -33,9 +33,10 @@ Select one or more shapes and open **Extensions > G-Codile > 1 Set machining for
 | Cut hole | cuts along the inside of the shape, through the board | orange |
 | Pocket | clears the inside of the shape down to the depth | blue |
 | Engrave along the line | follows the line with the middle of the cutter, to the depth | green |
+| V-carve with a V-bit | carves the filled area with a V-bit, deeper where the shape is wider ([V-carve](#v-carve-letters-and-shapes-with-a-v-bit) below) | purple |
 | Not machined | nothing (removes the setting) | grey |
 
-The depth (mm) is used for Pocket and Engrave, from 0.1 to 100 mm. A pocket shape with a hole in it
+The depth (mm) is used for Pocket and Engrave, from 0.1 to 100 mm, and for V-carve as its deepest point. A pocket shape with a hole in it
 (Path > Combine, or Path > Difference) leaves the hole standing as an island. The colour is only a hint; the
 setting is stored in the shape itself, so you can recolour shapes without losing it.
 
@@ -54,6 +55,43 @@ setting is stored in the shape itself, so you can recolour shapes without losing
 - The **Help** tab of the window repeats the short version of this section.
 
 If nothing is selected or a shape is a text, the same G-Codile window as in step 3 says what to fix.
+
+### V-carve: letters and shapes with a V-bit
+
+**What it does.** A V-bit is pointed like a pencil. V-carve moves it along the middle of the shape and lets it go
+deeper where the shape is wider, so the carved walls follow the outline exactly and inside corners stay sharp. It
+is made for lettering, logos and ornaments. It carves the **filled area** of a **closed** shape, so a text
+converted to paths is just right.
+
+**Set it.** Select the shapes, open **1 Set machining for selection**, pick **V-carve with a V-bit**, then:
+
+- **V-bit**: pick one of the V-bits of the cutter library. A pointier bit (30 degrees) carves deeper and finer; a
+  wider one (60 degrees) is shallower and wider at the same depth. Each shape keeps its own V-bit, so different
+  shapes may use different bits.
+- **Depth**: the deepest the V-bit may go, in mm. Next to the field the window says how deep the chosen V-bit cuts
+  at most (for example "this V-bit: at most 2.5"); the field does not go deeper. Narrow parts of a shape stay
+  shallower on their own: the V-bit only goes as deep as the shape is wide.
+- **Clear the wide floor with the flat cutter of Make** (on by default): where a shape is wider than the V-bit
+  reaches at that depth, the flat cutter you choose in Make clears the floor first, and the V-bit then only cuts
+  the sloped walls. Switch it off only for shapes that are narrow everywhere; without it a wide shape keeps a
+  rough floor.
+
+V-carve cannot be chosen for an open path or a shape that is only a line (no fill): the window says why in one
+sentence. Use Engrave along the line for those, or close the path and give it a fill. The mixed rules above hold
+for the V-bit and the floor clearing too: with shapes that use different V-bits, no V-bit is marked, and Apply
+changes the V-bit only when you pick one.
+
+**Several files, cutter changes.** A drawing with V-carve needs two cutters, so Make writes **one router file per
+cutter**, numbered in the order to run them: first the flat cutter's file (engravings, pockets, the V-carve floor
+clearing, then the cut-outs), then one file for each V-bit, for example `sign_1_flat-4mm-2f.nc` and
+`sign_2_v-60deg-1f.nc`. Before each further file you change the cutter and **zero Z again on an untouched part of
+the board's original top**, never on a pocket or carved floor; X and Y stay. The setup sheet lists every file
+with its cutter change. When the drawing has a cut-out, it is cut in the flat cutter's file, before the V-bit:
+during the V-bit file the part is held only by its holding tabs. The result and the setup sheet say so; check
+that the part sits firm, and do not knock it while you change the cutter.
+
+V-carve needs a gcodile that knows it. With an older one, Make says "This gcodile is too old for V-carve: update
+gcodile ..." and makes nothing: update it (`git pull`, then `pip install -e .` in its folder).
 
 ## 3. Make the router file
 
@@ -84,6 +122,12 @@ On **Output**:
 
 "Make and check" does not change the drawing.
 
+**The progress window.** While gcodile works, a small G-Codile window shows what it does now (for example
+"Planning the cutter's path: Lettering" or "Checking file 2 of 2"), with which cutter, and how long it has been
+running. A V-carved word can take a minute or more. Inkscape waits until it is done. **Cancel** stops gcodile;
+then nothing is made, and what it had written so far is removed. Without a display (for example when Inkscape
+runs from a script) Make runs without the window.
+
 ## 4. Read the result
 
 The result opens in its own window. Inkscape stays usable while it is open: close it when you are done reading.
@@ -95,6 +139,10 @@ A new result, from any G-Codile action, closes the earlier window, so the window
   folder: the router file (`<drawing>.nc`, this one goes to the machine), the setup sheet (`SETUP.md`, read it at
   the machine), the simulated board (`<drawing>_milled.png`) and the cutter's path (`<drawing>.png`). Look at the
   picture before you go to the machine.
+- **Router files ready** (a drawing with V-carve): the same, with every router file in the order to run it, its
+  cutter and about how long it runs, the total time, the cutters in order, and the reminder to re-zero Z after
+  each cutter change. Each file has its own picture of the cutter's path (`<drawing>_<n>_<cutter>.png`).
+  V-carve warnings (for example a part of a shape too narrow for the V-bit's tip) name their shape.
 - **Not made. Fix these and try again:** each reason, with the name of the shape it concerns (the shape's label
   in Objects, or its id), and the picture of what went wrong when there is one. Nothing is made when a check finds
   an error, and the router file, pictures and setup sheet of an earlier run of this drawing are removed, so nothing
@@ -194,12 +242,14 @@ needed.
 ## 5. At the machine
 
 1. Clamp the board outside the cutter paths (see the picture).
-2. Put in the cutter named on the setup sheet.
+2. Put in the cutter named on the setup sheet (with several files: the cutter of file 1).
 3. Zero X and Y on the **front-left corner of the board** (the bottom-left corner of the Inkscape page) and Z on
    the **top of the board**.
-4. Run the file. Afterwards cut the holding tabs with a knife or saw and sand them flush.
+4. Run the file. With several files, run them in the order of their numbers: change the cutter before each and
+   zero Z again on an untouched part of the board's original top (X and Y stay).
+5. Afterwards cut the holding tabs with a knife or saw and sand them flush.
 
 ## What this version does not do yet
 
-- Standalone V-carving, several layers, moving parts, the laser, other materials than wood, nesting,
+- Measured V-bit values (the V-bits' sizes are library values marked VERIFY), several layers, moving parts, the laser, other materials than wood, nesting,
   Windows and macOS installers. For those, use the code projects, plates and the workflow app (README).

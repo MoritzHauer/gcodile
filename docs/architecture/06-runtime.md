@@ -82,9 +82,11 @@ sequenceDiagram
   participant R as result window
   I->>E: effect() on the SVG
   E->>E: job_data writes job.json, a temporary file
-  E->>G: subprocess.run([gcodile, package, job.json, --out, dir])
+  E->>G: gcodile engine: the versions it reads (ADR 0006)
+  E->>G: gcodile package job.json --out dir --progress
   Note over G: import of gcodile.__main__ 0.76 s
   G->>G: to_job, toolpaths, to_gcode, simulate, check, milled, render
+  G-->>E: progress lines on stderr, shown in the progress window
   G-->>E: exit code, result as JSON on stdout, files in dir (engine 1.7 s)
   E->>R: parse_result, then the window (skipped with GCODILE_PLAIN)
   Note over I,R: Inkscape is blocked for the whole 2.1 s of Make

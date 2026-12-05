@@ -59,6 +59,7 @@ SLOW = {
         "test_hangboard_three_depths_and_an_engraved_line", "test_extension_hangboard_and_heart_fixtures",
         "test_make_menu_end_to_end", "test_result_window_does_not_block_the_extension",
         "test_packaged_file_keeps_line_limit_and_stays_above_zero",
+        "test_make_v_carve_end_to_end_with_progress_and_cancel",
     ],
     "test_parallel.py": ["test_side_by_side_is_the_same_as_one_after_the_other"],
     "test_pieces.py": ["test_stack_mills_and_shows_its_pieces"],

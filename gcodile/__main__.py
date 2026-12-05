@@ -501,6 +501,11 @@ def _parser() -> argparse.ArgumentParser:
                                        "prints the result as JSON")
     k.add_argument("job", type=Path)
     k.add_argument("--out", type=Path, required=True, help="folder for the .nc, preview and SETUP.md")
+    k.add_argument("--progress", action="store_true",
+                   help="tell each step on stderr as it starts, one 'gcodile-progress {json}' line per step "
+                        "(the result on stdout stays the same)")
+    sub.add_parser("engine", help="print the job.json versions this engine reads, whether package has --progress, "
+                                  "and the V-bits it knows, as one JSON line (the Inkscape extension asks this)")
     i = sub.add_parser("inlay", help="make both boards of a V-carve inlay from a pair.json: pocket and mirrored plug, "
                                      "checked as a pair (docs/inlay.md)")
     i.add_argument("pair", type=Path)
@@ -560,7 +565,13 @@ def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
         return 0
     if a.cmd == "package":
         from .package import main as package_main
-        return package_main(a.job, a.out)
+        return package_main(a.job, a.out, a.progress)
+    if a.cmd == "engine":
+        import json
+
+        from .package import handshake
+        print(json.dumps(handshake()))
+        return 0
     if a.cmd == "inlay" and a.outline:
         from .inlay_outline import main as outline_main
         return outline_main(a.pair, a.json)

@@ -372,7 +372,7 @@ for depth in ("abc", "0", None):   # a depth kind without a usable depth
         el.set(gc.DEPTH, depth)
     seen["pocket " + str(depth)] = gc.machining_of(el)
 el = inkex.PathElement(d="M 0,0 L 1,1", style="stroke:#d40000")
-el.set(gc.KIND, "vcarve")   # a kind this version does not know: not set
+el.set(gc.KIND, "laser_etch")   # a kind this version does not know: not set
 seen["unknown"] = gc.machining_of(el)
 for kind, depth in (("engrave", 0.5), ("cut_hole", 2), ("none", 0)):   # what set_machining stores reads back
     gc.set_machining(el, kind, depth)
@@ -395,13 +395,15 @@ def test_mixed_selection_keeps_what_was_not_changed():
     current = [["pocket", 3.0], ["engrave", 1.0], ["cut_out", None], [None, None], ["none", None], ["pocket", None]]
     out = ext(f"""
 current = [tuple(c) for c in {current!r}]
+def two(ts):   # kind and depth; the V-carve fields have their own test
+    return [t[:2] if t else t for t in ts]
 print(json.dumps({{
-    "depth only": gc.targets(current, None, 2.5, 2.5),
-    "kind only": gc.targets(current, "pocket", None, 4.0),
-    "both": gc.targets(current, "engrave", 1.5, 1.5),
-    "to cut out": gc.targets(current, "cut_out", None, 3.0),
-    "to not machined": gc.targets(current, "none", None, 3.0),
-    "nothing": gc.targets(current, None, None, 3.0),
+    "depth only": two(gc.targets(current, None, 2.5, 2.5)),
+    "kind only": two(gc.targets(current, "pocket", None, 4.0)),
+    "both": two(gc.targets(current, "engrave", 1.5, 1.5)),
+    "to cut out": two(gc.targets(current, "cut_out", None, 3.0)),
+    "to not machined": two(gc.targets(current, "none", None, 3.0)),
+    "nothing": two(gc.targets(current, None, None, 3.0)),
 }}))
 """)
     keep = None
@@ -439,11 +441,12 @@ def test_machining_window_opens_on_the_selection():
     assert w.heading([shape(None), shape(None)], None) == "Selected: 2 shapes"
     assert w.heading([shape("pocket", 3.0), shape(None)], None) == "Selected: 2 shapes with different settings"
 
-    assert w.answer("pocket", 3.0, "pocket", 3.0) == {"kind": None, "depth": None, "fallback": 3.0}
+    same = {"bit": None, "clear": None}
+    assert w.answer("pocket", 3.0, "pocket", 3.0) == {"kind": None, "depth": None, "fallback": 3.0, **same}
     assert not w.changed(w.answer("pocket", 3.0, "pocket", 3.04))           # one decimal, as the old dialog
-    assert w.answer("pocket", 3.0, "cut_out", 3.0) == {"kind": "cut_out", "depth": None, "fallback": 3.0}
-    assert w.answer(None, 3.0, None, 2.5) == {"kind": None, "depth": 2.5, "fallback": 2.5}
-    assert w.answer(None, 3.0, "engrave", 3.0) == {"kind": "engrave", "depth": None, "fallback": 3.0}
+    assert w.answer("pocket", 3.0, "cut_out", 3.0) == {"kind": "cut_out", "depth": None, "fallback": 3.0, **same}
+    assert w.answer(None, 3.0, None, 2.5) == {"kind": None, "depth": 2.5, "fallback": 2.5, **same}
+    assert w.answer(None, 3.0, "engrave", 3.0) == {"kind": "engrave", "depth": None, "fallback": 3.0, **same}
 
 
 def test_set_menu_writes_only_what_the_window_changed(tmp_path):
@@ -473,7 +476,7 @@ def test_set_menu_writes_only_what_the_window_changed(tmp_path):
         ("Frame pocket", "pocket", 3.0, "Pocket, 3 mm deep"),
         ("Name line", "engrave", 1.0, "Engrave along the line, 1 mm deep"),
         ("Sign outline", "cut_out", None, "Cut out"), ("Not machined", "none", None, "Not machined")]
-    assert [c[0] for c in request["choices"]] == ["cut_out", "cut_hole", "pocket", "engrave", "none"]
+    assert [c[0] for c in request["choices"]] == ["cut_out", "cut_hole", "pocket", "engrave", "vcarve", "none"]
     assert "last choice" not in request["help"] and request["help"].startswith("Select one or more shapes")
     assert settings() == {"outline": ("cut_out", None), "frame": ("pocket", "2.5"), "name": ("engrave", "2.5"),
                           "loose": (None, None)}
@@ -682,3 +685,318 @@ def test_packaged_file_keeps_line_limit_and_stays_above_zero(tmp_path):
     assert max(len(line) for line in text.splitlines()) <= MAX_LINE
     pts = gcode.parse(text).points()
     assert pts[:, :2].min() >= -0.001
+
+
+# --- job.json version 2: V-carve, one router file per cutter, the handshake, progress (ADR 0006) -------------
+
+SCHEMA = ROOT / "gcodile" / "data" / "job.schema.json"
+
+
+def vcarve(rings, depth=2.0, bit="v-60deg-1f", clear=True, label="Bar", open_=False):
+    return {"kind": "vcarve", "id": label, "label": label, "depth": depth, "bit": bit, "clear": clear,
+            "open": open_, "rings": rings}
+
+
+def job2(ops, **kw):
+    return {**job(ops, **kw), "version": 2}
+
+
+CARVED = job2([op("cut_out", rect(10, 10, 110, 70), label="Outline"), op("pocket", rect(20, 50, 40, 65), depth=2,
+               label="Pocket"), vcarve([rect(30, 25, 90, 35)])], w=120, h=80)
+
+
+def validate(data):
+    import jsonschema
+    jsonschema.validate(data, json.loads(SCHEMA.read_text()))
+
+
+def test_schema_holds_both_versions_from_the_engine_side():
+    import jsonschema
+    jsonschema.Draft202012Validator.check_schema(json.loads(SCHEMA.read_text()))
+    for data in (SIGN, HANGBOARD, heart_data()[0], CARVED):
+        validate(data)
+    with pytest.raises(jsonschema.ValidationError):   # V-carve is version 2 only
+        validate({**CARVED, "version": 1})
+    with pytest.raises(jsonschema.ValidationError):
+        validate({**CARVED, "version": 3})
+    bad = json.loads(json.dumps(CARVED))
+    del bad["operations"][2]["bit"]
+    with pytest.raises(jsonschema.ValidationError):
+        validate(bad)
+
+
+def test_engine_handshake_names_versions_and_v_bits(tmp_path):
+    from gcodile.inlay_model import VProfile
+    from gcodile.package import handshake
+    run = subprocess.run([sys.executable, "-m", "gcodile", "engine"], capture_output=True, text=True, cwd=ROOT)
+    assert run.returncode == 0 and len(run.stdout.splitlines()) == 1
+    info = json.loads(run.stdout)
+    assert info == handshake() and info["format"] == "gcodile-job" and info["reads"] == [1, 2] and info["progress"]
+    vbits = [t for t in TOOLS.values() if t.type == "vbit"]
+    assert [b["id"] for b in info["vbits"]] == [t.id for t in vbits]
+    for b, t in zip(info["vbits"], vbits):
+        assert b["usable_depth"] == pytest.approx(VProfile.from_tool(t).usable_depth, abs=1e-3)
+
+
+def test_v_carve_makes_one_checked_file_per_cutter_flat_first(tmp_path):
+    res = run(tmp_path, CARVED)
+    assert res.ok, res.errors
+    out = tmp_path / "out"
+    assert [(Path(r["nc"]).name, r["cutter"]) for r in res.router] == [
+        ("test_1_flat-4mm-2f.nc", "flat-4mm-2f"), ("test_2_v-60deg-1f.nc", "v-60deg-1f")]
+    assert res.minutes == pytest.approx(sum(r["minutes"] for r in res.router), abs=0.15)
+    assert not (out / "test.nc").exists() and (out / "test_milled.png").exists()
+    flat = gcode.parse(Path(res.router[0]["nc"]).read_text())
+    v = gcode.parse(Path(res.router[1]["nc"]).read_text())
+    st = Stock(120, 80, 8)
+    h, ext_ = sim.simulate(flat, st, TOOLS["flat-4mm-2f"])
+    assert z_at(h, ext_, 30, 57) == pytest.approx(-2, abs=0.05)    # the pocket
+    assert z_at(h, ext_, 60, 30) == pytest.approx(-2, abs=0.05)    # the V-carve's floor, cleared by the flat cutter
+    assert (h < -8).sum() > 0                                       # the cut-out is in the flat file
+    assert v.points()[:, 2].min() == pytest.approx(-2, abs=0.01)   # the V-bit goes no deeper than set
+    # the warning: the part hangs on its tabs during the V-bit file, said in the result and on the sheet
+    assert any("held only by its holding tabs" in w.text for w in res.warnings)
+    sheet = Path(res.files["setup"]).read_text()
+    order = [sheet.index(s) for s in ("1. Put in **flat-4mm-2f**", "2. **Cutter change:** put in **v-60deg-1f**",
+                                      "`test_2_v-60deg-1f.nc`")]
+    assert order == sorted(order)
+    assert "Re-zero Z on an untouched part of this board's original top" in sheet
+    assert "## Holding during the V-bit" in sheet and "held only by its holding tabs" in sheet
+    assert "| Bar | V-carve | up to 2 mm with v-60deg-1f" in sheet
+
+
+def test_v1_job_writes_the_same_bytes_with_and_without_progress(tmp_path):
+    """Version 1 stays as it was: one file, no router list; the progress lines change nothing of it."""
+    import io
+
+    from gcodile.package import reporter
+    plain = run(tmp_path / "a", SIGN)
+    stream = io.StringIO()
+    f = tmp_path / "b" / "job.json"
+    f.parent.mkdir()
+    f.write_text(json.dumps(SIGN))
+    told = package(f, tmp_path / "b" / "out", progress=reporter(stream))
+    assert plain.ok and told.ok and plain.router is None and "router" not in plain.as_dict()
+    for key in ("nc", "setup"):
+        assert Path(plain.files[key]).read_bytes() == Path(told.files[key]).read_bytes()
+    steps = [json.loads(line.removeprefix("gcodile-progress ")) for line in stream.getvalue().splitlines()]
+    assert steps and all(line.startswith("gcodile-progress {") for line in stream.getvalue().splitlines())
+    assert {"step", "cutter", "seconds"} <= set(steps[0]) and any(s["cutter"] == "flat-4mm-2f" for s in steps)
+
+
+@pytest.mark.parametrize("change, needle", [
+    ({"depth": 2.6}, "deeper than v-60deg-1f cuts (2.58 mm at most)"),
+    ({"depth": 9}, "as deep as the material"),
+    ({"bit": "flat-4mm-2f"}, "'flat-4mm-2f' is none"),
+    ({"bit": "v-99deg-1f"}, "v-99deg-1f"),
+    ({"bit": ""}, "V-bit"),
+    ({"open": True}, "open"),
+])
+def test_v_carve_refusals_are_finding_lines(tmp_path, change, needle, capsys):
+    data = json.loads(json.dumps(CARVED))
+    data["operations"][2].update(change)
+    f = tmp_path / "job.json"
+    f.write_text(json.dumps(data))
+    assert main(f, tmp_path / "out") == 1
+    out = json.loads(capsys.readouterr().out)   # a result line, never a traceback
+    assert not out["ok"] and any(needle in e["text"] and e["label"] == "Bar" for e in out["errors"]), out["errors"]
+    assert not list((tmp_path / "out").glob("*.nc"))
+
+
+def test_version_1_does_not_know_v_carve():
+    _, problems = to_job({**CARVED, "version": 1})
+    assert any("Unknown machining" in p.text and p.label == "Bar" for p in problems), problems
+
+
+def test_extension_reads_and_writes_v_carve():
+    out = ext("""
+el = inkex.PathElement(d="M 0,0 h 20 v 10 h -20 z", style="fill:#000000")
+gc.set_machining(el, "vcarve", 2.5, "v-60deg-1f", False)
+seen = {"stored": [el.get(gc.KIND), el.get(gc.DEPTH), el.get(gc.BIT), el.get(gc.CLEAR), str(el.style.get("stroke"))],
+        "read": [gc.machining_of(el), gc.vcarve_of(el)], "said": gc.describe("vcarve", 2.5, "v-60deg-1f", False)}
+gc.set_machining(el, "vcarve", 2.5, "v-60deg-1f", True)
+seen["clear on"] = [el.get(gc.CLEAR), gc.vcarve_of(el)]
+gc.set_machining(el, "pocket", 2.5)
+seen["pocket"] = [el.get(gc.BIT), el.get(gc.CLEAR), gc.vcarve_of(el)]
+line = inkex.PathElement(d="M 0,0 L 10,0", style="fill:#000000")
+stroke = inkex.PathElement(d="M 0,0 h 5 v 5 z", style="fill:none;stroke:#000000")
+group = inkex.Group(style="fill:none")
+inner = group.add(inkex.PathElement(d="M 0,0 h 5 v 5 z"))
+seen["carvable"] = [gc.carvable(el), gc.carvable(line), gc.carvable(stroke), gc.carvable(inner)]
+print(json.dumps(seen))
+""")
+    assert out["stored"] == ["vcarve", "2.5", "v-60deg-1f", "false", "#8800aa"]
+    assert out["read"] == [["vcarve", 2.5], ["v-60deg-1f", False]]
+    assert "V-carve" in out["said"] and "V-bit 60 degrees" in out["said"]
+    assert out["clear on"] == [None, ["v-60deg-1f", True]]   # on is the default and not stored
+    assert out["pocket"] == [None, None, [None, None]]         # another kind drops the V-carve fields
+    ok, line, stroke, inner = out["carvable"]
+    assert ok == "" and "open path" in line and "only a stroke" in stroke and "only a stroke" in inner
+
+
+def test_mixed_selection_keeps_its_own_v_bits_and_clearing():
+    current = [["vcarve", 2.0, "v-60deg-1f", True], ["vcarve", 1.5, "v-30deg-1f", False], ["pocket", 3.0, None, None],
+               [None, None, None, None]]
+    out = ext(f"""
+current = [tuple(c) for c in {current!r}]
+print(json.dumps({{
+    "depth only": gc.targets(current, None, 1.0, 1.0),
+    "bit only": gc.targets(current, None, None, 3.0, "v-45deg-1f"),
+    "clear only": gc.targets(current, None, None, 3.0, None, False),
+    "to vcarve": gc.targets(current, "vcarve", None, 2.0, "v-45deg-1f"),
+    "to pocket": gc.targets(current, "pocket", None, 2.0),
+}}))
+""")
+    assert out["depth only"] == [["vcarve", 1.0, "v-60deg-1f", True], ["vcarve", 1.0, "v-30deg-1f", False],
+                                 ["pocket", 1.0, None, None], None]
+    assert out["bit only"] == [["vcarve", 2.0, "v-45deg-1f", True], ["vcarve", 1.5, "v-45deg-1f", False], None, None]
+    assert out["clear only"] == [["vcarve", 2.0, "v-60deg-1f", False], None, None, None]
+    assert out["to vcarve"] == [["vcarve", 2.0, "v-45deg-1f", True], ["vcarve", 1.5, "v-45deg-1f", False],
+                                ["vcarve", 3.0, "v-45deg-1f", True], ["vcarve", 2.0, "v-45deg-1f", True]]
+    assert out["to pocket"] == [["pocket", 2.0, None, None], ["pocket", 1.5, None, None], None,
+                                ["pocket", 2.0, None, None]]
+
+
+def test_machining_window_v_carve_fields():
+    w = _machining_window()
+
+    def shape(kind, bit=None, clear=None):
+        return {"label": "s", "kind": kind, "depth": 2.0, "said": "", "bit": bit, "clear": clear}
+
+    assert w.start_vcarve([shape("vcarve", "v-60deg-1f", True)]) == ("v-60deg-1f", True)
+    assert w.start_vcarve([shape(None)]) == (None, None)                       # not set: nothing preselected
+    assert w.start_vcarve([shape("vcarve", "v-60deg-1f", True), shape("pocket")]) == (None, None)   # mixed
+    assert w.start_vcarve([shape("vcarve", "v-60deg-1f", True), shape("vcarve", "v-30deg-1f", True)]) == (None, True)
+    same = w.answer("vcarve", 2.0, "vcarve", 2.0, "v-60deg-1f", "v-60deg-1f", True, True)
+    assert not w.changed(same)
+    assert w.answer("vcarve", 2.0, "vcarve", 2.0, None, "v-45deg-1f", None, None)["bit"] == "v-45deg-1f"
+    assert w.answer("vcarve", 2.0, "vcarve", 2.0, None, None, None, False)["clear"] is False
+    assert w.changed(w.answer("vcarve", 2.0, "vcarve", 2.0, None, None, True, False))
+    # V-carve on a shape without a V-bit needs one picked first
+    assert w.needs_bit([shape("pocket")], w.answer("pocket", 2.0, "vcarve", 2.0))
+    assert not w.needs_bit([shape("pocket")], w.answer("pocket", 2.0, "vcarve", 2.0, None, "v-60deg-1f"))
+    assert not w.needs_bit([shape("vcarve", "v-60deg-1f")], w.answer("vcarve", 2.0, None, 1.0))
+    assert [w.limit(d) for d in (5.551, 3.591, 2.576, 2.0)] == [5.5, 3.5, 2.5, 2.0]
+    # the field ends at the V-bit's depth; a stored deeper depth is kept but cannot be raised further
+    assert w.deepest(2.5, True, [3.0]) == 2.5 and w.deepest(2.5, False, [2.5]) == 2.5
+    assert w.deepest(2.5, False, [3.0, 1.0]) == 3.0 and w.deepest(2.5, False, []) == 2.5
+
+
+def test_extension_writes_version_2_only_with_a_v_carving():
+    out = ext(f"""
+svg = inkex.load_svg({str(FIX / "sign.svg")!r}).getroot()
+first = gc.job_data(svg, "sign", 8, "flat-4mm-2f", "shapeoko-3-xxl", True, False)
+gc.set_machining(svg.getElementById("frame"), "vcarve", 2.5, "v-60deg-1f", True)
+second = gc.job_data(svg, "sign", 8, "flat-4mm-2f", "shapeoko-3-xxl", True, False)
+print(json.dumps([first, second]))
+""")
+    first, second = out
+    assert first["version"] == 1 and second["version"] == 2
+    validate(first)
+    validate(second)
+    [carve] = [o for o in second["operations"] if o["kind"] == "vcarve"]
+    assert carve["bit"] == "v-60deg-1f" and carve["clear"] and carve["depth"] == 2.5 and len(carve["rings"]) == 2
+
+
+def test_extension_and_engine_agree_on_per_cutter_file_names():
+    from gcodile.package import PER_CUTTER
+    out = ext("print(json.dumps(gc.PER_CUTTER))")
+    assert out == PER_CUTTER
+
+
+def _make(tmp_path, env, fixture, *extra):
+    return subprocess.run([_python(), str(EXT / "gcodile_make.py"), "--thickness=8", "--cutter=flat-4mm-2f",
+                           f"--out_dir={tmp_path / 'out'}", f"--output={tmp_path / 'drawing.svg'}", *extra,
+                           str(fixture)], env=env, capture_output=True, text=True, timeout=300)
+
+
+def _carved_sign(tmp_path):
+    """The sign fixture with the frame pocket set to V-carve (a drawing made for the test)."""
+    drawing = tmp_path / "carved.svg"
+    ext(f"""
+doc = inkex.load_svg({str(FIX / "sign.svg")!r})
+gc.set_machining(doc.getroot().getElementById("frame"), "vcarve", 2.5, "v-60deg-1f", True)
+doc.write({str(drawing)!r})
+print("1")
+""")
+    return drawing
+
+
+def test_make_refuses_v_carve_for_an_engine_too_old(tmp_path):
+    """An engine without the handshake (older gcodile): one plain update sentence, no traceback, nothing made."""
+    old = tmp_path / "old-gcodile"
+    old.write_text("#!/bin/sh\necho 'usage: gcodile [-h] {build,check,package}' >&2\nexit 2\n")
+    old.chmod(0o755)
+    env = {**ENV, "GCODILE": str(old)}
+    run = _make(tmp_path, env, _carved_sign(tmp_path))
+    assert run.returncode != 0 and "update gcodile" in run.stderr and "Traceback" not in run.stderr
+    assert "unknown" not in run.stderr.lower() and not (tmp_path / "out").exists()
+    # a version 1 drawing still goes to the same old engine without asking it anything it cannot answer
+    old.write_text(f"#!/bin/sh\n[ \"$1\" = engine ] && exit 2\necho '{{\"ok\": true}}' > {tmp_path / 'called'}\n")
+    _make(tmp_path, env, FIX / "sign.svg")
+    assert (tmp_path / "called").exists()
+
+
+def test_make_v_carve_end_to_end_with_progress_and_cancel(tmp_path):
+    """Make with a stand-in for the progress window: it hears the engine's steps; Cancel leaves nothing."""
+    gcodile = Path(sys.executable).with_name("gcodile")
+    if not gcodile.exists():
+        pytest.skip("the gcodile program is not installed in this environment")
+    heard = tmp_path / "heard.txt"
+    stand_in = tmp_path / "progress.py"
+    env = {k: v for k, v in ENV.items() if k != "GCODILE_PLAIN"}
+    env.update(GCODILE=str(gcodile), GCODILE_PROGRESS=str(stand_in), GCODILE_WINDOW=str(tmp_path / "none.py"))
+    drawing = _carved_sign(tmp_path)
+
+    stand_in.write_text(f"""import sys
+print("ok", flush=True)
+with open({str(heard)!r}, "w") as f:
+    for line in sys.stdin:
+        f.write(line)
+""")
+    run = _make(tmp_path, env, drawing)
+    assert run.returncode == 0, run.stderr
+    text = run.stderr   # the result window stand-in never answers: the plain message
+    assert text.startswith("Router files ready") and "Cutters: Flat 4 mm, 2 flutes, then V-bit 60 degrees" in text
+    assert "1. carved_1_flat-4mm-2f.nc" in text and "2. carved_2_v-60deg-1f.nc" in text
+    assert "held only by its holding tabs" in text
+    steps = [json.loads(line) for line in heard.read_text().splitlines()]
+    assert steps[0]["step"] == "Reading the drawing" and {"flat-4mm-2f", "v-60deg-1f"} <= {s["cutter"] for s in steps}
+    out = tmp_path / "out"
+    assert (out / "carved_1_flat-4mm-2f.nc").exists() and (out / "carved_2_v-60deg-1f.nc").exists()
+
+    # Cancel at the first step: the engine stops, nothing of this run or the one before stays
+    stand_in.write_text("import sys\nprint('ok', flush=True)\nsys.stdin.readline()\nprint('cancel', flush=True)\n"
+                        "sys.stdin.read()\n")
+    (out / "mine.txt").write_text("not ours")
+    run = _make(tmp_path, env, drawing)
+    assert "Cancelled. Nothing was made." in run.stderr and "Traceback" not in run.stderr
+    assert sorted(p.name for p in out.iterdir()) == ["mine.txt"]
+    (out / "mine.txt").unlink()
+    out.rmdir()
+    run = _make(tmp_path, env, drawing)   # a folder this run made goes again
+    assert "Cancelled." in run.stderr and not out.exists()
+
+
+def test_installer_copies_every_extension_file(tmp_path):
+    """A new module of the extension (here the progress window) must be installed too, or Make fails to import."""
+    ext = ROOT / "inkscape"
+    env = {**os.environ, "INKSCAPE_EXTENSIONS": str(tmp_path)}
+    run = subprocess.run(["sh", str(ext / "install.sh"), str(Path(sys.executable).with_name("gcodile"))],
+                         env=env, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    wanted = {p.name for p in ext.iterdir() if p.suffix in (".py", ".inx", ".svg")}
+    assert wanted <= {p.name for p in (tmp_path / "gcodile").iterdir()}
+
+
+def test_engine_runs_without_inkscapes_python_path(tmp_path):
+    """Inkscape puts its extensions folder on PYTHONPATH, and the extension is installed there as `gcodile/`. An
+    engine that inherited that path saw the extension folder as its own package and found no machine data."""
+    (tmp_path / "gcodile").mkdir()   # the installed extension, as Inkscape's extensions folder holds it
+    prog = str(Path(sys.executable).with_name("gcodile"))
+    env = {**ENV, "PYTHONPATH": os.pathsep.join([str(tmp_path), ENV["PYTHONPATH"]])}
+    code = f"print(json.dumps([gc.engine({prog!r}) is not None, 'PYTHONPATH' in gc.engine_env()]))"
+    run = subprocess.run([_python(), "-c", "import json, inkex, gcodile_common as gc\n" + code],
+                         env=env, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == [True, False]

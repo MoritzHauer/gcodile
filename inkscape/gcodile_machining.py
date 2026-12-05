@@ -5,12 +5,14 @@ writes the answer into the drawing afterwards. The window opens on what the sele
 mixed selection shows as mixed, and the answer names only what the user changed.
 
 The window process is this file run as a program: `gcodile_machining.py <request.json>`. It reads the request
-(the shapes, the choices, the help text) and prints one line of JSON: {"kind", "depth", "fallback"} after Apply,
+(the shapes, the choices, the help text, the V-bits the engine knows and why V-carve cannot be chosen, if so)
+and prints one line of JSON: {"kind", "depth", "fallback", "bit", "clear"} after Apply,
 {"cancel": true} after Cancel or closing the window. It prints nothing when no window can open (no gi, no display).
 Its error output is dropped, so GTK warnings never reach Inkscape's error dialog.
 """
 import contextlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -26,14 +28,17 @@ class NoWindow(Exception):
     """The window could not open."""
 
 
-def ask(shapes, choices, help_text):
-    """Show the window for `shapes` ([{"label", "kind", "depth", "said"}]) and wait until it is closed.
+def ask(shapes, choices, help_text, vbits=(), vcarve_off=""):
+    """Show the window for `shapes` ([{"label", "kind", "depth", "said", "bit", "clear"}]) and wait until it is
+    closed. `vbits` ([{"id", "name", "usable_depth"}]) are the V-bits to pick from; `vcarve_off`, when not empty,
+    is the sentence why V-carve cannot be chosen.
 
-    Returns the answer of Apply ({"kind", "depth", "fallback"}) or None for Cancel; raises NoWindow when no window
-    opened."""
+    Returns the answer of Apply ({"kind", "depth", "fallback", "bit", "clear"}) or None for Cancel; raises NoWindow
+    when no window opened."""
     fd, request = tempfile.mkstemp(prefix="gcodile-machining-", suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump({"shapes": shapes, "choices": choices, "help": help_text}, f)
+        json.dump({"shapes": shapes, "choices": choices, "help": help_text, "vbits": list(vbits),
+                   "vcarve_off": vcarve_off}, f)
     try:
         run = subprocess.run([sys.executable, _program(), request], stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
@@ -71,15 +76,49 @@ def start(shapes):
     return kind, depths[0] if depths else DEFAULT_DEPTH, depths
 
 
-def answer(start_kind, start_depth, chosen_kind, value):
-    """What Apply hands back: only what differs from what the window opened on, None for unchanged."""
+def start_vcarve(shapes):
+    """(bit, clear) the V-carve fields open on: the selection's common V-bit and floor clearing, None for either
+    when the shapes are not all set alike (a shape that is not V-carve has neither, so it makes them mixed)."""
+    bits = {s.get("bit") for s in shapes}
+    clears = {s.get("clear") for s in shapes}
+    return (next(iter(bits)) if len(bits) == 1 else None), (next(iter(clears)) if len(clears) == 1 else None)
+
+
+def answer(start_kind, start_depth, chosen_kind, value, start_bit=None, bit=None, start_clear=None, clear=None):
+    """What Apply hands back: only what differs from what the window opened on, None for unchanged. `bit` is the
+    chosen V-bit (None: none chosen), `clear` the floor-clearing box (None: still mixed)."""
     value = round(value, 1)
     return {"kind": chosen_kind if chosen_kind and chosen_kind != start_kind else None,
-            "depth": value if value != start_depth else None, "fallback": value}
+            "depth": value if value != start_depth else None, "fallback": value,
+            "bit": bit if bit and bit != start_bit else None,
+            "clear": clear if clear is not None and clear != start_clear else None}
 
 
 def changed(ans) -> bool:
-    return ans["kind"] is not None or ans["depth"] is not None
+    return any(ans.get(k) is not None for k in ("kind", "depth", "bit", "clear"))
+
+
+def needs_bit(shapes, ans) -> bool:
+    """Whether Apply would make a shape V-carve that has no V-bit of its own while none is chosen."""
+    if ans.get("bit"):
+        return False
+    return any((ans.get("kind") or s["kind"]) == "vcarve" and not s.get("bit") for s in shapes)
+
+
+def limit(usable: float) -> float:
+    """The largest depth the field allows for a V-bit that cuts `usable` mm deep: rounded down to 0.1 mm."""
+    return math.floor(usable * 10 + 1e-9) / 10
+
+
+def deepest(most: float, picked: bool, depths) -> float:
+    """The depth field's upper end for a V-bit that allows `most` mm. `picked`: the user chose V-carve or this V-bit
+    in the window, so a deeper number is clamped to `most`. Otherwise the shapes' stored `depths` are never changed
+    here (a deeper one is the engine's finding), but nothing deeper than the V-bit, or than they are, can be entered."""
+    return most if picked else max([most, *depths])
+
+
+def bit_wording(b) -> str:
+    return f"{b['name']} ({b['id']})"
 
 
 def heading(shapes, kind) -> str:
@@ -103,7 +142,9 @@ def window(request, done) -> bool:
         return False
     esc = GLib.markup_escape_text
     shapes, choices = request["shapes"], request["choices"]
+    vbits, vcarve_off = request.get("vbits") or [], request.get("vcarve_off") or ""
     kind0, depth0, depths = start(shapes)
+    bit0, clear0 = start_vcarve(shapes)
     needs_depth = {c[0]: c[3] for c in choices}
 
     win = Gtk.Window(title="G-Codile: Machining")
@@ -153,6 +194,11 @@ def window(request, done) -> bool:
         radio.set_active(value == kind0)
         radios[value] = radio
         box.pack_start(radio, False, False, 0)
+        if value == "vcarve" and vcarve_off:
+            radio.set_sensitive(kind0 == "vcarve")
+            off = Gtk.Label(xalign=0, wrap=True, max_width_chars=70, margin_start=26)
+            off.set_markup(f"<small>{esc(vcarve_off)}</small>")
+            box.pack_start(off, False, False, 0)
     if kind0 is None:
         hidden.set_active(True)
     if kind0 is None and len(shapes) > 1 and any(s["kind"] is not None for s in shapes):
@@ -162,12 +208,41 @@ def window(request, done) -> bool:
         box.pack_start(mixed, False, False, 0)
 
     depth_row = Gtk.Box(spacing=8)
-    depth_row.pack_start(Gtk.Label(label="Depth in mm (Pocket and Engrave):", xalign=0), False, False, 0)
+    depth_row.pack_start(Gtk.Label(label="Depth in mm (Pocket, Engrave; V-carve: the deepest):", xalign=0),
+                         False, False, 0)
     spin = Gtk.SpinButton.new_with_range(0.1, 100, 0.1)
     spin.set_digits(1)
     spin.set_value(depth0)
+    usable = Gtk.Label(xalign=1)
     depth_row.pack_end(spin, False, False, 0)
+    depth_row.pack_end(usable, False, False, 0)
     box.pack_start(depth_row, False, False, 0)
+
+    # V-carve: the V-bit and the floor clearing, used only for V-carve shapes
+    bit_row = Gtk.Box(spacing=8)
+    bit_row.pack_start(Gtk.Label(label="V-bit (V-carve):", xalign=0), False, False, 0)
+    combo = Gtk.ComboBoxText()
+    for b in vbits:
+        combo.append(b["id"], bit_wording(b))
+    known = {b["id"]: b for b in vbits}
+    if bit0 in known:
+        combo.set_active_id(bit0)    # else no entry is active: not set, or mixed
+    bit_row.pack_end(combo, False, False, 0)
+    box.pack_start(bit_row, False, False, 0)
+    bit_note = Gtk.Label(xalign=0, wrap=True, max_width_chars=70)
+    box.pack_start(bit_note, False, False, 0)
+    floor = Gtk.CheckButton(label="Clear the wide floor with the flat cutter of Make (recommended)")
+    floor.set_active(clear0 is not False)
+    floor.set_inconsistent(clear0 is None and any(s.get("clear") is not None for s in shapes))
+    box.pack_start(floor, False, False, 0)
+    # the box opens on the shapes' own clearing; on for shapes that are not V-carve yet (what they would get)
+    clear_start = clear0 if clear0 is not None else (None if floor.get_inconsistent() else True)
+    floor_state = {"value": clear_start}
+
+    def toggled_floor(_b):
+        floor.set_inconsistent(False)
+        floor_state["value"] = floor.get_active()
+        update()
     if len(depths) > 1:
         note = Gtk.Label(xalign=0, wrap=True, max_width_chars=70)
         listed = ", ".join(f"{d:g}" for d in depths)
@@ -195,16 +270,39 @@ def window(request, done) -> bool:
         return next((k for k, r in radios.items() if r.get_active()), None)
 
     def current():
-        return answer(kind0, depth0, chosen(), spin.get_value())
+        return answer(kind0, depth0, chosen(), spin.get_value(), bit0, combo.get_active_id(), clear_start,
+                      floor_state["value"])
 
     def update(*_a):
         kind = chosen()
-        apply.set_sensitive(changed(current()))
+        carving = kind == "vcarve" or (kind is None and any(s["kind"] == "vcarve" for s in shapes))
+        bit = known.get(combo.get_active_id() or "")
+        for w in (combo, floor):
+            w.set_sensitive(carving)
+        if carving and bit:
+            most = limit(bit["usable_depth"])
+            usable.set_markup(f"<small>this V-bit: at most {most:g}</small>")
+            spin.set_range(0.1, deepest(most, kind == "vcarve" and (kind != kind0 or bit["id"] != bit0), depths))
+        else:
+            usable.set_markup("")
+            spin.set_range(0.1, 100)
+        ans = current()
+        if not vbits and carving:
+            bit_note.set_markup(f"<small>{esc(vcarve_off or 'No V-bit is known.')}</small>")
+        elif needs_bit(shapes, ans):
+            bit_note.set_markup("<small>Pick a V-bit for the shapes that have none.</small>")
+        elif carving and combo.get_active_id() is None and len({s.get('bit') for s in shapes}) > 1:
+            bit_note.set_markup("<small>Different V-bits now. Each shape keeps its own unless you pick one.</small>")
+        else:
+            bit_note.set_markup("")
+        apply.set_sensitive(changed(ans) and not needs_bit(shapes, ans))
         spin.set_sensitive(needs_depth[kind] if kind else any(needs_depth.get(s["kind"], False) for s in shapes))
 
     for radio in radios.values():
         radio.connect("toggled", update)
     spin.connect("value-changed", update)
+    combo.connect("changed", update)
+    floor.connect("toggled", toggled_floor)
     apply.connect("clicked", lambda _b: finish(current()))
     cancel.connect("clicked", lambda _b: finish(None))
     win.connect("key-press-event", lambda _w, ev: ev.keyval == 0xff1b and finish(None) is None)   # Escape

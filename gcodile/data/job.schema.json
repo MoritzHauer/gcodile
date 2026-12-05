@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/job.schema.json",
+  "title": "gcodile job.json, versions 1 and 2",
+  "description": "The contract between the Inkscape extension (writes it) and the engine, `gcodile package` (reads it). ADR 0006. Only the structure: whether a value makes sense (a depth deeper than the board, a V-bit that does not exist) the engine answers with a plain sentence. Version 2 is version 1 plus the vcarve operation; the extension writes 2 only for a job that holds one. Units are mm; X0 Y0 is the front-left stock corner, Y points to the back.",
+  "type": "object",
+  "required": ["format", "version", "units", "name", "stock", "cutter", "machine", "options", "operations"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "gcodile-job"},
+    "version": {"enum": [1, 2]},
+    "units": {"const": "mm"},
+    "name": {"type": "string"},
+    "stock": {
+      "type": "object",
+      "required": ["width", "height", "thickness"],
+      "additionalProperties": false,
+      "properties": {
+        "width": {"type": "number"},
+        "height": {"type": "number"},
+        "thickness": {"type": "number"}
+      }
+    },
+    "cutter": {"type": "string", "description": "The flat cutter's tool id: every cut but the V-carving itself."},
+    "machine": {"type": "string"},
+    "options": {
+      "type": "object",
+      "required": ["tabs", "air_frame"],
+      "additionalProperties": false,
+      "properties": {
+        "tabs": {"type": "boolean"},
+        "air_frame": {"type": "boolean"}
+      }
+    },
+    "operations": {"type": "array", "items": {"$ref": "#/$defs/operation"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"version": {"const": 1}}},
+      "then": {"properties": {"operations": {"items": {"properties": {"kind": {"not": {"const": "vcarve"}}}}}}}
+    }
+  ],
+  "$defs": {
+    "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "points": {"type": "array", "items": {"$ref": "#/$defs/point"}},
+    "id": {"type": ["string", "null"]},
+    "operation": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {"kind": {"enum": ["cut_out", "cut_hole", "pocket", "engrave", "vcarve"]}},
+      "oneOf": [
+        {"$ref": "#/$defs/cut"},
+        {"$ref": "#/$defs/pocket"},
+        {"$ref": "#/$defs/engrave"},
+        {"$ref": "#/$defs/vcarve"}
+      ]
+    },
+    "cut": {
+      "type": "object",
+      "required": ["kind", "id", "label", "open", "outer", "holes"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["cut_out", "cut_hole"]},
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string"},
+        "open": {"type": "boolean"},
+        "outer": {"$ref": "#/$defs/points"},
+        "holes": {"type": "array", "items": {"$ref": "#/$defs/points"}}
+      }
+    },
+    "pocket": {
+      "type": "object",
+      "required": ["kind", "id", "label", "depth", "open", "outer", "holes"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "pocket"},
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string"},
+        "depth": {"type": "number"},
+        "open": {"type": "boolean"},
+        "outer": {"$ref": "#/$defs/points"},
+        "holes": {"type": "array", "items": {"$ref": "#/$defs/points"}}
+      }
+    },
+    "engrave": {
+      "type": "object",
+      "required": ["kind", "id", "label", "depth", "lines"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "engrave"},
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string"},
+        "depth": {"type": "number"},
+        "lines": {"type": "array", "items": {"$ref": "#/$defs/points"}}
+      }
+    },
+    "vcarve": {
+      "type": "object",
+      "description": "Version 2 only. A V-bit carves the filled area of the rings (even-odd: a ring inside another is a hole), deeper where the area is wider, at most `depth`. With `clear`, the job's flat cutter clears the floor where the area is wider than the V-bit reaches.",
+      "required": ["kind", "id", "label", "depth", "bit", "clear", "open", "rings"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "vcarve"},
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string"},
+        "depth": {"type": "number", "description": "The deepest the V-bit goes, in mm."},
+        "bit": {"type": "string", "description": "The V-bit's tool id; empty when the shape has none (refused by the engine)."},
+        "clear": {"type": "boolean"},
+        "open": {"type": "boolean"},
+        "rings": {"type": "array", "items": {"$ref": "#/$defs/points"}}
+      }
+    }
+  }
+}

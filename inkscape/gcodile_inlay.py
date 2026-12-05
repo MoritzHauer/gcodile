@@ -54,7 +54,7 @@ class MakeInlay(inkex.EffectExtension):
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=1)
             try:
-                run = subprocess.run([prog, "inlay", pair, *args], capture_output=True, text=True)
+                run = subprocess.run([prog, "inlay", pair, *args], capture_output=True, text=True, env=gc.engine_env())
             except OSError as e:
                 raise gc.Refused(f"The gcodile program could not be run: {e}") from e
         finally:
