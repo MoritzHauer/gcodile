@@ -10,7 +10,6 @@
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
 | Machine and tool data | Package data, read by `gcodile/config.py` with `importlib.resources` | `gcodile/data/machines/`, `gcodile/data/tools/` |
 | Benchmark | Its own processes, one per case | `bench/` |
-| Standalone laser scripts (legacy) | Their own environment, excluded from lint and CI | `laser/` (D7) |
 
 ## Engine modules by layer
 
@@ -39,7 +38,8 @@ flowchart TB
 | Output | `post`, `job`, `report`, `viewer` | G-code writer, the build of one job, setup sheets, `viewer.html`. |
 
 Other modules: `mpl` (selects matplotlib's Agg backend once, used by every renderer), and the laser
-modules `laser/{burn,labels,layers,svg}`, which sit beside `laser/build` and `laser/check`.
+modules `laser/{burn,labels,layers,svg,stack}`, which sit beside `laser/build` and `laser/check`, and `laser/cli`,
+the `gcodile laser check | burn | stack` commands called by `__main__` ([ADR 0007](adr/0007-laser-scripts-retired.md)).
 
 ## Layer rules
 

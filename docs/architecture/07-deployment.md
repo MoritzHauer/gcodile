@@ -33,7 +33,6 @@ flowchart LR
 | Inkscape extension | `inkscape/install.sh` (POSIX shell) copies the extension files into Inkscape's user extension folder and writes `gcodile.conf` with the engine's path | `inkscape/install.sh`, [docs/inkscape.md](../inkscape.md) |
 | Engine lookup from the extension | `$GCODILE`, else the path in `gcodile.conf`, else `gcodile` on the `PATH`. The extension and the engine are updated separately: before it writes a `job.json` version 2, Make asks `gcodile engine` which versions it reads and asks the user to update gcodile when 2 is missing ([ADR 0006](adr/0006-job-json-v2-handshake-and-progress.md)) | `inkscape/gcodile_common.program()`, `engine()` |
 | Web app | Part of the engine: `gcodile app`, bound to 127.0.0.1 | `gcodile/app.py` |
-| Legacy laser scripts | Their own venv with svgelements and scipy, not declared anywhere | `laser/` (D7, D8) |
 
 ## The wheel
 

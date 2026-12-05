@@ -24,11 +24,11 @@ from ..check import Finding
 from ..config import Machine, Material, load_machine, load_materials
 from ..nest import Part, Sheet, check_spacing, nest
 from ..plan import DEFAULT_SHEET, machine_blank
+from ..problems import InputError
 from ..raster import polygons, rasterize
 from .burn import CHAR, BurnSettings, burn_image, burn_line, similarity, to_wood
 from .check import Limits, check_svg
 from .svg import SvgFile, read_svg, write_svg
-from ..problems import InputError
 
 BED = (58, 63, 68)   # the honeycomb under the sheet, where material is cut away
 
@@ -102,7 +102,7 @@ def build_layer(layer, machine: Machine, out_dir: Path, material: str, margin: f
     move = lambda g: affinity.translate(g, (size[0] - (maxx - minx)) / 2 - minx, (size[1] - (maxy - miny)) / 2 - miny)
     sheet = move(layer.shape)
     engrave = move(layer.engrave).intersection(sheet) if layer.engrave is not None else None
-    notes = list(notes or []) + [
+    notes = [*(notes or []),
         "Holes that must fit (axles): the cut runs on the line, so the kerf widens them. Cut a test hole in scrap "
         "first and set an offset in the laser software if it is too loose.",
         "Large engraved areas: mask the face with paper tape against smoke stains, keep the air assist on."]
@@ -138,7 +138,7 @@ def render_burn(f: SvgFile, s: BurnSettings, path: Path, crop: float = 12.0,
                 engrave: BaseGeometry | None = None) -> tuple[float | None, float | None]:
     """The sheet after the job: wood, engraving burnt in, cut parts outlined, cut-away areas show the bed.
     The whole sheet is drawn at a preview resolution; the numbers come from a `crop` mm square on the edge of
-    the largest engraving at the model's own resolution (s.res), as laser_sim.py computes them.
+    the largest engraving at the model's own resolution (s.res), as `gcodile laser burn` computes them.
     `engrave`: what burns, if not the file's filled areas (lines traced at beam width, say).
     Returns (similarity, black) of the engraving, or (None, None) without engraving."""
     w, h = f.width, f.height
@@ -196,7 +196,7 @@ def setup_sheet(b: LaserBuilt, s: BurnSettings) -> str:
     if b.burn:
         lines.append(f"- Burn preview (simulated): `{b.burn.name}`, mode {s.mode}, beam {s.beam:g} mm, "
                      f"{s.dpi:g} dpi, {s.max_power:.0%} relative power, burn factor {s.burn:g} (calibrate it with "
-                     "the test strip, laser/README.md)")
+                     "a real test burn and `gcodile laser burn --burn 1,2,3,4,6`)")
     lines += ["", "Checks:", "", *[f"- {f}" for f in b.findings], ""]
     if job.notes:
         lines += ["## Notes", *[f"- {t}" for t in job.notes], ""]
@@ -270,8 +270,8 @@ def plan_laser(name: str, machine: Machine, parts: list[Part], engrave: dict[str
             for problem in check_spacing(s, margin, web):
                 found.append(Finding("ERROR", f"nesting: {problem}"))
         if info is None:
-            found.append(Finding("WARNING", f"material '{mat}' ({t:g} mm) is not in gcodile/data/tools/materials.toml: stock not "
-                                            f"checked, {size[0]:g} x {size[1]:g} mm boards assumed"))
+            found.append(Finding("WARNING", f"material '{mat}' ({t:g} mm) is not in gcodile/data/tools/materials.toml: "
+                                            f"stock not checked, {size[0]:g} x {size[1]:g} mm boards assumed"))
         elif not info.in_stock(t):
             have = ", ".join(f"{v:g}" for v in info.thicknesses) or "none"
             found.append(Finding("WARNING", f"needs {g.label}: not in stock (in stock: {have} mm)"))
@@ -279,7 +279,7 @@ def plan_laser(name: str, machine: Machine, parts: list[Part], engrave: dict[str
         if sawn and sheets:
             found.append(Finding("INFO", f"{g.label}: a {size[0]:g} x {size[1]:g} mm board does not fit the laser; "
                                          f"saw it to {blank[0]:g} x {blank[1]:g} mm first"))
-        for k, s in enumerate(sheets, 1):
+        for s in sheets:
             n = len(loads) + 1
             cut = unary_union([pl.shape for pl in s.placements])
             eng = unary_union([pl.place(engrave[pl.part.name]) for pl in s.placements

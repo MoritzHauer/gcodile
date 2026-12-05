@@ -1,4 +1,23 @@
-# Laser workshop
+# Laser workshop (archived)
+
+> **Archived, not run.** This folder is not run, linted, type-checked, tested or packaged: ruff excludes it, mypy,
+> pytest and the package build never look at it, and nothing outside `archive/` imports from it. It keeps the
+> standalone scripts as they were when `gcodile laser` replaced them (ADR 0007,
+> `docs/architecture/adr/0007-laser-scripts-retired.md`), as reading examples. They need svgelements, scipy and
+> contourpy, which gcodile does not depend on. Use the commands instead, from the repo root:
+>
+> | Script | Now |
+> |---|---|
+> | `laser_check.py` | `gcodile laser check FILE.svg [--machine ID] [--bed WxH]`, `gcodile laser check FILE.png --width-mm W` |
+> | `laser_sim.py` | `gcodile laser burn FILE [--area ...] [--mode ...] [--beam ...] [--dpi ...]` |
+> | `stack_check.py` | `gcodile laser stack FOLDER` |
+> | `connect.py` | `gcodile laser stack FOLDER --connect [--width 3]` |
+> | `test_laser_check.py`, `test_laser_sim.py` | `tests/test_laser_cli.py`, `tests/test_laser.py` |
+> | `laser_ui.py` | not ported: replaced by the commands above and the app (`gcodile app`, which shows its own layered projects in 3D). A folder of loose SVGs has no 3D preview any more. The *Calibrate* button becomes `gcodile laser burn --burn 1,2,3,4,6` beside a real test burn |
+> | `ruler.py`, `farewell.py`, `layered.py` | not ported: one-off project generators for the owner's own pieces (they need the hand-drawn art from the Workshop folder) |
+> | `burn_test.py` | not ported: a one-off generator for the calibration strip |
+>
+> Everything below describes the scripts as they were, run from `laser/` (now `archive/laser/`).
 
 Generators, checks and a burn simulator for a CNC laser (LightBurn-style: **red hairline = cut**, black = engrave, all units mm).
 

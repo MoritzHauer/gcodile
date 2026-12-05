@@ -74,6 +74,8 @@ class SvgFile:
     notes: list[str] = field(default_factory=list)
     white: int = 0                                       # white fills (hide things only in image mode)
     knockouts: list[tuple[int, list[SubPath]]] = field(default_factory=list)  # white fills: len(fills) then, subpaths
+    texts: list[tuple[float, float, float]] = field(default_factory=list)  # <text>: font size mm, x, y mm (Y up)
+    cut_color: str = CUT
 
     def engrave(self) -> BaseGeometry:
         """Filled engrave areas as polygons (even-odd within each element)."""
@@ -100,9 +102,24 @@ def read_svg(source: Path | str, cut_color: str = CUT) -> SvgFile:
     try:
         root = ET.fromstring(text)
     except ET.ParseError as e:
-        f = SvgFile(0.0, 0.0)
+        f = SvgFile(0.0, 0.0, cut_color=cut_color.lower())
         f.problems.append(f"invalid SVG/XML: {e}")
         return f
+    width, height, m, wu = document(root)
+    f = SvgFile(width, height, cut_color=cut_color.lower())
+    if not root.get("width") or wu in ("", "px", "pt", "%"):
+        f.warnings.append(f"document size in {wu or 'no units'}: the scale depends on the importer's DPI (72 vs 96). "
+                          "Use mm.")
+    _walk(root, m, {"fill": "#000000", "stroke": "none", "stroke-width": "1", "display": "inline",
+                    "visibility": "visible", "font-size": "16"}, f, cut_color.lower())
+    clip = "clipPath/mask used: vectors are NOT clipped by laser software, hidden parts get burned"
+    if clip not in f.warnings and any(el.tag.rsplit("}", 1)[-1] in ("clipPath", "mask") for el in root.iter()):
+        f.warnings.append(clip)  # also one inside <defs>, which the walk skips
+    return f
+
+
+def document(root) -> tuple[float, float, np.ndarray, str]:
+    """Width and height in mm, the matrix from user units to mm with Y up, and the unit of the width."""
     w, wu = _length(root.get("width"))
     h, hu = _length(root.get("height"))
     vb = [float(v) for v in re.split(r"[\s,]+", root.get("viewBox", "").strip()) if v] or None
@@ -114,14 +131,8 @@ def read_svg(source: Path | str, cut_color: str = CUT) -> SvgFile:
     else:
         width, height = (w or 0) * UNITS.get(wu, 25.4 / 96), (h or 0) * UNITS.get(hu, 25.4 / 96)
         base = np.diag([25.4 / 96, 25.4 / 96, 1.0])
-    f = SvgFile(width, height)
-    if not root.get("width") or wu in ("", "px", "pt", "%"):
-        f.warnings.append(f"document size in {wu or 'no units'}: the scale depends on the importer's DPI (72 vs 96). "
-                          "Use mm.")
     flip = np.array([[1, 0, 0], [0, -1, height], [0, 0, 1]])  # document Y down -> Y up
-    _walk(root, flip @ base, {"fill": "#000000", "stroke": "none", "stroke-width": "1", "display": "inline",
-                               "visibility": "visible"}, f, cut_color.lower())
-    return f
+    return width, height, flip @ base, wu
 
 
 def _walk(el, m, style, f: SvgFile, cut_color: str) -> None:
@@ -142,6 +153,11 @@ def _walk(el, m, style, f: SvgFile, cut_color: str) -> None:
             _walk(child, mm, st, f, cut_color)
         elif tag == "text":
             f.warnings.append("<text> element: convert text to paths (fonts differ between machines)")
+            x, y = (mm @ np.array([_number(child.get("x")), _number(child.get("y")), 1.0]))[:2]
+            scale_y = float(np.hypot(mm[0, 1], mm[1, 1]))  # the font size runs along the text's y axis
+            size = _number(st.get("font-size")) * scale_y
+            if size > 0:  # a keyword size (medium, larger) is not judged
+                f.texts.append((size, float(x), float(y)))
         elif tag == "image":
             f.notes.append("embedded raster image: engraved as an image; check it on its own")
         elif tag == "use":
@@ -175,7 +191,7 @@ def _walk(el, m, style, f: SvgFile, cut_color: str) -> None:
 
 
 def _style(el) -> dict[str, str]:
-    out = {k: el.get(k) for k in ("fill", "stroke", "stroke-width", "display", "visibility", "fill-rule")
+    out = {k: el.get(k) for k in ("fill", "stroke", "stroke-width", "display", "visibility", "fill-rule", "font-size")
            if el.get(k) is not None}
     for decl in (el.get("style") or "").split(";"):
         if ":" in decl:
@@ -226,10 +242,12 @@ def _transform(text: str, f: SvgFile) -> np.ndarray:
             c, s = math.cos(math.radians(a[0])), math.sin(math.radians(a[0]))
             t = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
             if len(a) == 3:
-                t = np.array([[1, 0, a[1]], [0, 1, a[2]], [0, 0, 1]]) @ t @ np.array([[1, 0, -a[1]], [0, 1, -a[2]], [0, 0, 1]])
+                t = (np.array([[1, 0, a[1]], [0, 1, a[2]], [0, 0, 1]]) @ t
+                     @ np.array([[1, 0, -a[1]], [0, 1, -a[2]], [0, 0, 1]]))
         elif name in ("skewX", "skewY"):
             k = math.tan(math.radians(a[0]))
-            t = np.array([[1, k, 0], [0, 1, 0], [0, 0, 1]]) if name == "skewX" else np.array([[1, 0, 0], [k, 1, 0], [0, 0, 1]])
+            t = (np.array([[1, k, 0], [0, 1, 0], [0, 0, 1]]) if name == "skewX"
+                 else np.array([[1, 0, 0], [k, 1, 0], [0, 0, 1]]))
         else:
             f.problems.append(f"transform {name}({args}) not understood")
             continue

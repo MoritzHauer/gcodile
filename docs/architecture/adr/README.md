@@ -10,6 +10,7 @@ One decision per record, numbered `NNNN-short-title.md`, from [template.md](temp
 | [0004](0004-data-ships-as-package-data.md) | Machine, tool and library data ship as package data, read with importlib.resources | Accepted |
 | [0005](0005-optional-arc-output.md) | Optional G2/G3 arc output, refused without `arcs = true` in the profile; the checker parses arcs to a 0.005 mm chord tolerance | Accepted |
 | [0006](0006-job-json-v2-handshake-and-progress.md) | job.json version 2 for V-carve, written only when needed; one schema for both sides; an engine handshake; progress lines on stderr | Proposed |
+| [0007](0007-laser-scripts-retired.md) | The `laser/` scripts are retired in favour of `gcodile.laser`: `gcodile laser check \| burn \| stack`, the scripts archived unchanged | Proposed |
 
 ## Rules
 

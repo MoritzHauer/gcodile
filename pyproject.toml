@@ -95,7 +95,7 @@ ignore_missing_imports = true
 [tool.ruff]
 line-length = 125
 target-version = "py311"
-extend-exclude = ["laser"]   # the standalone tools imported from the Workshop folder, kept as they came
+extend-exclude = ["archive/laser"]   # archive/laser/: the retired standalone laser scripts, kept as they came (ADR 0007)
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

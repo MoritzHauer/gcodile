@@ -1,7 +1,8 @@
 """Laser: hand-off SVG (LightBurn colours), its reader and checker, the burn simulation, laser jobs and nesting.
 
-The standalone scripts in laser/ (checker, burn simulator, web UI, shadow-box generators) stay as they are;
-the parts the workflow needs live here, with tests.
+It replaces the standalone scripts that were in laser/ (archived in archive/laser/, ADR 0007): the checker, the
+burn simulator and the stack tools are here, with tests, and run from the shell as `gcodile laser check | burn |
+stack` (cli.py).
 """
 from .build import LaserBuilt, LaserJob, LaserPlan, build_laser, plan_laser
 from .burn import BurnSettings

@@ -52,14 +52,15 @@ def write_depth_labels(layer, stock, matrix: list[float], path: Path) -> Path:
            f'  <g id="milled-reference" data-operation="reference" fill="none" stroke="{REFERENCE}" stroke-width="0.1">',
            f'    <path id="outline" d="{d(move(layer.shape))}"/>']
     for p in pockets:
-        out.append(f'    <path id={quoteattr("milled-" + p.label)} data-depth-mm="{p.depth:g}" d="{d(move(p.shape.intersection(layer.shape)))}"/>')
+        out.append(f'    <path id={quoteattr("milled-" + p.label)} data-depth-mm="{p.depth:g}" '
+                   f'd="{d(move(p.shape.intersection(layer.shape)))}"/>')
     out += ["  </g>", f'  <g id="depth-labels" data-operation="engrave" fill="{ENGRAVE}" stroke="none">']
     for p in pockets:
         c = Point(p.label_at) if p.label_at else p.shape.intersection(layer.shape).representative_point()
         at = move(c)
         glyphs = affinity.translate(label_glyphs(layer, p), at.x - c.x, at.y - c.y)
-        out.append(f'    <path id={quoteattr("depth-" + p.label)} data-depth-mm="{p.depth:g}" data-text={quoteattr(depth_text(p.depth))} '
-                   f'fill-rule="evenodd" d="{d(glyphs)}"/>')
+        out.append(f'    <path id={quoteattr("depth-" + p.label)} data-depth-mm="{p.depth:g}" '
+                   f'data-text={quoteattr(depth_text(p.depth))} fill-rule="evenodd" d="{d(glyphs)}"/>')
     out += ["  </g>", "</svg>", ""]
     path.write_text("\n".join(out), encoding="utf-8")
     return path

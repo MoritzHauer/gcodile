@@ -8,6 +8,7 @@
   gcodile workflow <step> <project> ...                           # the image workflow's steps from the shell
   gcodile code <step> <project> ...                               # a code project's settings and redrawn objects
   gcodile plate <step> <project> ...                              # a plate: objects, colours = operations, files
+  gcodile laser check|burn|stack FILE ...                         # laser files: check, burn simulation, stacks
 """
 from __future__ import annotations
 
@@ -536,6 +537,8 @@ def _parser() -> argparse.ArgumentParser:
     _workflow_parser(sub)
     _code_parser(sub)
     _plate_parser(sub)
+    from .laser.cli import add_parser as laser_parser
+    laser_parser(sub)
     return ap
 
 
@@ -580,6 +583,9 @@ def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
             ap.error("inlay: --out is required (unless --outline)")
         from .inlay_package import main as inlay_main
         return inlay_main(a.pair, a.out, a.allow_long_job, a.json)
+    if a.cmd == "laser":
+        from .laser.cli import run as laser_main
+        return laser_main(a)
     if a.cmd in ("workflow", "code", "plate"):
         return {"workflow": _workflow, "code": _code, "plate": _plate}[a.cmd](a)
     if a.cmd == "app":

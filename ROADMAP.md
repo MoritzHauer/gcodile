@@ -97,7 +97,8 @@ workflow/:   image -> shapes -> layers -> material -> process -> simulate -> fil
 ### Phase 3 – Laser (vector)
 - Starting material: the standalone tools in `laser/`, imported from the Workshop folder (SVG checker, burn simulator,
   web UI, layered shadow-box generators). The checker's cut and engrave rules and the burn model are ported into
-  `gcodile/laser/` (with tests, laser/ unchanged) ✅; the shadow-box generators are not.
+  `gcodile/laser/` (with tests) ✅, and so are the stack check and hidden struts, as `gcodile laser check | burn | stack`;
+  the scripts are archived in `archive/laser/` (ADR 0007) ✅. The shadow-box generators and the web UI are not ported.
 - Laser operations: cut and fill engrave, SVG with colour-coded layers for LightBurn, read back and checked, burn
   preview, nesting onto sheets ✅ (from the workflow). Score lines and `.lbrn2` files are open.
 - A laser layer in a mill stack (`Layer(machine=<laser>, engrave=...)`): built with the same writer, checker

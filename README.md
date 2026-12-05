@@ -167,6 +167,25 @@ Draw in Inkscape, mark each shape as cut out, hole, pocket or engraved line (Ext
 checked router file with a preview and a setup sheet. The page is the board. Install with `inkscape/install.sh`;
 the extension calls `gcodile package <job.json> --out <dir>`. See [docs/inkscape.md](docs/inkscape.md).
 
+## Laser files from the shell
+
+Any SVG or engrave image, from gcodile or from other software (LightBurn convention: red hairline = cut,
+everything else = engrave, mm). Locations are in mm from the top-left corner, as Inkscape shows them; exit 1 on an
+`ERROR`.
+
+```bash
+gcodile laser check design.svg --machine omtech-max1060     # or --bed 400x300: open/duplicate cuts, gaps, tiny parts, text
+gcodile laser check photo.png --width-mm 80                  # resolution, contrast, background, detail vs. the beam
+gcodile laser burn design.svg --area 6,14,96,42 --mode jarvis,gray,line --beam 0.08,0.15 --max-power 0.5
+gcodile laser stack private/laser/layers/<name>              # layered sheets (00 = back): is every sheet one piece?
+gcodile laser stack private/laser/layers/<name> --connect    # hidden struts for floating pieces, SVGs rewritten
+```
+
+`check` also takes `--cut-color`, `--spot`, `--min-gap`, `--min-feature`, `--min-text` and `--cut-speed`;
+`burn` takes comma lists for `--mode`, `--beam`, `--dpi`, `--max-power` and `--burn`, plus `--min-power`, `--fire`
+and `--out` (default `private/laser/preview/sim.png`). These replace the scripts that were in `laser/`
+([archive/laser/README.md](archive/laser/README.md)). Keep your own laser files in the gitignored `private/laser/`.
+
 ## V-carving
 
 `VCarve(region, "v-60deg-1f", max_depth, clearing=("flat-6mm-2f", "flat-2mm-2f"))` in a job.py carves a region
@@ -206,7 +225,7 @@ tip included. A shape wider than the bit carves at its depth limit is refused an
 | `gcodile/data/tools/` | `mill.toml`: cutters (feeds, speeds, which ones the owner has); `materials.toml`: sheet materials and thicknesses in stock, board size; `motifs/`: the shared motif library; `icons/` and `fonts/`: bundled icon sets and fonts with their licences (fetched by `scripts/fetch_bundled.py`) |
 | `projects/<name>/` | One project = `job.py` (with `params.json` and `overrides/` once something is adjusted), or `project.json` for a workflow project; `out/` is generated locally and gitignored (only the heart example is committed) |
 | `private/<name>/` | Personal projects (gifts, names, dates), built the same way; the whole folder is gitignored |
-| `laser/` | Standalone laser tools imported from the Workshop folder: checker, burn simulator, web UI, generators; their output goes to the gitignored `laser/out/` ([laser/README.md](laser/README.md)) |
+| `archive/laser/` | The retired standalone laser scripts, kept as reading examples; not run, linted, tested or packaged ([archive/laser/README.md](archive/laser/README.md), ADR 0007) |
 | `.claude/skills/` | Claude skills `image-workflow` (image to laser and mill files), `mill-project-create` (idea to checked G-code), `laser-svg-create` and `laser-svg-review` |
 | `bench/` | Benchmark: fixed jobs B1-B7 with speed budgets and accuracy guards (`pytest -m bench bench`), and the opt-in comparison with other CAM engines ([bench/README.md](bench/README.md)) |
 | `docs/architecture/` | Architecture docs: quality goals, building blocks and layer rules, runtime with measured times, packaging matrix, risks and debt, decision records ([docs/architecture/README.md](docs/architecture/README.md)) |
@@ -218,7 +237,7 @@ tip included. A shape wider than the bit carves at its depth limit is refused an
 | Kind | Status | Output |
 |---|---|---|
 | Mill (Grbl) | ✅ profile cuts with tabs, pockets with islands (front or back face), text, layered stacks with moving layers, loose magnet pieces, checks, simulation of the milled result, nesting, project plan, viewer | G-code |
-| Laser (LightBurn / galvo) | 🛠 workflow layers and laser layers of a stack: cut and fill engrave, checks, burn simulation, nesting (`gcodile/laser/`); no laser material library yet; standalone tools in `laser/` | SVG with colour layers for LightBurn |
+| Laser (LightBurn / galvo) | 🛠 workflow layers and laser layers of a stack: cut and fill engrave, checks, burn simulation, nesting (`gcodile/laser/`); no laser material library yet; any SVG or image from the shell with `gcodile laser check/burn/stack` | SVG with colour layers for LightBurn |
 
 Current profiles: `gcodile machines`.
 

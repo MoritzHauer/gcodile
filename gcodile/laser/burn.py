@@ -1,14 +1,14 @@
-"""What a laser burns into wood: the burn model of laser/laser_sim.py, inside the package.
+"""What a laser burns into wood: the burn model of the retired laser_sim.py script (archive/laser/), in the package.
 
 Model: design (darkness 0..1) -> resampled to the line interval (dpi) -> quantised by the mode -> mapped to
 power (white = off, greys min..max power, nothing below the firing threshold) -> each scan line deposits
 energy as a Gaussian beam (beam = 1/e² diameter) -> wood darkens 1 - exp(-burn * dose).
 Modes: threshold / floyd / jarvis / stucki (on/off dots), gray (power follows darkness), and line (vector
 engrave: every path traced once at beam width). Ceiling: no heat spread, no grain or glue lines, no speed or
-acceleration effects; calibrate `burn` against one real test burn (laser/README.md).
+acceleration effects; calibrate `burn` against one real test burn (`gcodile laser burn --burn 1,2,3,4,6`).
 
 The functions keep laser_sim.py's names and arguments; `a` carries res (px/mm), min_power, fire, line_dose
-and view, like its command line. The standalone script stays as it is for files from other software.
+and view, like the command line of `gcodile laser burn` (cli.py).
 """
 from __future__ import annotations
 
@@ -91,7 +91,8 @@ def burn_image(d, mode, beam, dpi, max_p, a):
     # each laser row is a scan line: continuous along x, a thin line in y
     rows = np.asarray(Image.fromarray(q).resize((w, lh), Image.NEAREST), dtype=np.float32)
     dose = np.zeros_like(d)
-    ys = np.clip(np.floor((np.arange(lh) + 0.5) * pitch * a.res + 1e-6).astype(int), 0, h - 1)  # 1e-6: 3.9999 must not floor to 3
+    # 1e-6: 3.9999 must not floor to 3
+    ys = np.clip(np.floor((np.arange(lh) + 0.5) * pitch * a.res + 1e-6).astype(int), 0, h - 1)
     # normalised: solid fill -> dose 1. add.at sums scan lines that share a pixel row, so a coarse preview
     # (res below 1 / pitch) keeps the dose; at laser_sim's resolutions every line has its own row
     np.add.at(dose, ys, rows * (pitch * a.res))

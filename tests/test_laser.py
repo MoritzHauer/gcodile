@@ -1,7 +1,7 @@
 """Laser package: hand-off SVG and its reader, the checker, the burn model. Synthetic files only.
 
-The checker and burn cases are the ones of laser/test_laser_check.py and laser/test_laser_sim.py, run against
-the package's port (shapely instead of scipy and svgelements)."""
+The checker and burn cases are the ones of the retired archive/laser/test_laser_check.py and test_laser_sim.py,
+run against the package's port (shapely instead of scipy and svgelements); the commands are in test_laser_cli.py."""
 import argparse
 
 import numpy as np
