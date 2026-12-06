@@ -1,0 +1,245 @@
+# The goal: one reusable core, thin host adapters, a staged path to Rust
+
+This folder describes where gcodile's architecture is going, not what it is. The current state is in the numbered
+sections one folder up ([../README.md](../README.md)). Nothing here is built yet. The frame is
+[ADR 0009](../adr/0009-reusable-core-with-thin-host-adapters.md) (Proposed).
+
+| File | Content |
+|---|---|
+| README.md (this file) | The goal and why, the principles, the four layers, context and crate graph, what stays Python, the open decisions |
+| [protocol-v3.md](protocol-v3.md) | The host protocol: messages, versions, capabilities, progress and cancel, results, errors, transports |
+| [adapters.md](adapters.md) | The plugin and extension model, the adapter contract and checklist, Inkscape, FreeCAD, SolidCraft, the next hosts |
+| [geometry-and-tolerances.md](geometry-and-tolerances.md) | Measured backend numbers, the backend policy, the tolerance gates, the test oracles |
+| [roadmap.md](roadmap.md) | Phases 0-6 with gates and **ESTIMATE**s, the planned ADRs, risks K1-K13, the hard-to-change entries the goal adds |
+
+## What the goal is
+
+One core holds gcodile's CNC and G-code features: the plain data model, geometry, operations, posts and the
+independent verifier. Every host reuses it. Inkscape, FreeCAD, SolidCraft and later applications reach it through
+thin adapters that speak one versioned protocol. The core grows from today's Python package into a Rust workspace,
+kernel by kernel, with the Python version as the oracle for each step.
+
+## Why: reach, not speed
+
+Speed alone does not justify Rust. The measurements say so:
+
+| Measurement | Number | Source |
+|---|---|---|
+| B2-clear (V-carved "GCODE" with floor clearing), before the algorithm fixes | 57 s | the architecture review of 2026-11-22 |
+| B2-clear after them, no native code added | 13.6 s (wall, workers 1) | `bench/baseline.json` at `14f4e6a`, `python -m bench.run --repeat 3` |
+| Pocket offset loop on the B2 text, GEOS against pure Rust (geo / i_overlay) | 0.006 s against 0.076 s: Rust 13x **slower** | Rust spike, see [geometry-and-tolerances.md](geometry-and-tolerances.md) |
+| Buffers plus union (the V-carve reach step) | 1.015 s against 0.307 s: Rust 3.3x faster, about 1 s of a 13.6 s build | the same spike |
+| Medial walk (`_refine`, `_parabola` in `gcodile/medial.py:62-108`) | 3.86 s was an unsimplified worst case; 1.14 s in B2-clear | the same spike; `bench/baseline.json` at `f7f32a3` |
+| The largest Python stages in the bench | the engagement check (`sweep.engagement`) 4.6-6.6 s in B2 and B7; the inlay pair check (`inlay_fit.verify_pair`) 19.0 s of B3's 34.5 s; `vcarve.simplify` 0.95-2.86 s | `bench/baseline.json` at `f7f32a3` |
+
+The algorithm fixes gave about 4x. A Rust port gives a few kernels a real gain (first the engagement check and the
+pair check, then `vcarve.simplify` and the medial walk; [roadmap.md](roadmap.md) ranks them) and loses on others.
+
+Reach does justify a Rust core:
+- A SolidCraft plugin can only be a WebAssembly component. A browser page or a CNCjs widget can only run
+  WebAssembly or JavaScript.
+- Today's core cannot build for WebAssembly: its geometry is GEOS (shapely), Boost (pyvoronoi) and numpy.
+- A pure-Rust core can. A 683 KB test module (geo offset and union, boostvoronoi, JSON) had zero imports, ran in
+  Node, and matched shapely to 0.004 % in area.
+
+So the goal is a framework that every host can embed, drawn first in Python and in one protocol, with Rust behind
+that boundary. Each stage pays off even if the next one never comes ([roadmap.md](roadmap.md)).
+
+## Principles
+
+| # | Principle | Where it comes from |
+|---|---|---|
+| P1 | **One core, many hosts.** The core does not know which host calls it. | CLAUDE.md "keep the core machine-agnostic", extended to hosts |
+| P2 | **Plain data at every boundary.** What crosses a boundary is serializable data with a schema, not a class with behaviour. | job.json v1/v2 already works this way (`gcodile/data/job.schema.json`) |
+| P3 | **The verifier is independent of the generators**, in both languages, and tested against them. | [ADR 0001](../adr/0001-checker-independent-of-generators.md); the import-linter contract `independence` (`pyproject.toml:43-53`) |
+| P4 | **Machines and posts are data.** A new machine or controller dialect is a TOML file, not code. | CLAUDE.md; [ADR 0004](../adr/0004-data-ships-as-package-data.md) |
+| P5 | **Core crates are WebAssembly-clean.** No C dependencies, no files, threads, clock or processes in the core. The engine layer does I/O and hands the core data. | SolidCraft plugins run without WASI; browsers have no files |
+| P6 | **Python stays the front end and the oracle.** `job.py`, the workflow, the app and the CLI stay Python. The Python implementation is the reference until a Rust kernel passes its gate. | [hard-to-change.md](../hard-to-change.md) entry 2 |
+| P7 | **Adapters stay thin.** No CAM logic, no copied rules, no hard-coded library in an adapter. | today's extension copies the output names (`inkscape/gcodile_common.py:399-410`) and hard-codes cutter ids (`inkscape/gcodile_make.inx:8-16`) |
+| P8 | **Versions are integers and additive.** Readers say which versions they read. A change that is not additive is a new version, and old versions stay readable. | [ADR 0006](../adr/0006-job-json-v2-handshake-and-progress.md) |
+
+## The four layers
+
+| Layer | Holds | Today | In the goal |
+|---|---|---|---|
+| 1 Core | plain data model, geometry, operations, posts as data, the verifier | the `gcodile` package | a Rust cargo workspace whose core crates do no I/O and build for `wasm32` |
+| 2 Engine | **gcodile protocol v3** and its transports | `gcodile package`, `gcodile engine`, `gcodile settings` | one JSON protocol over stdio (one-shot and session), a WebAssembly component, WebAssembly with a JS API, and a PyO3 binding |
+| 3 Python front ends | `job.py` with `param()`/`named()`, the workflow, the app, the CLI, picture tracing | the same | the same; they call the core through the Python API, later through PyO3 |
+| 4 Adapters | one per host: collect geometry and intent, call the engine, show findings, place files | `inkscape/` | Inkscape, FreeCAD, SolidCraft, later hosts; no CAM logic in any of them |
+
+Imports only go downwards: adapters to the engine, the engine to the build services, the services to the core. The
+build services (build a job, package its files, write the setup sheet) sit in layer 2 under the protocol: in Python
+they are `build_job` and the packaging code; in Rust they are `gcodile-plan` (pure data) plus the file writing in
+`gcodile-engine`. Inside the core, the verifier imports only the model and the dialect's parser and allow-lists, never
+the post, the generators or the geometry that makes toolpaths.
+
+## Target context
+
+```mermaid
+flowchart LR
+  owner([Maker])
+  subgraph hosts[Host applications]
+    ink[Inkscape]
+    fc[FreeCAD]
+    sc[SolidCraft]
+    web[Browser / CNCjs]
+    py[job.py, workflow app, CLI]
+    later[Blender, Rayforge, MeerK40t, file pipelines]
+  end
+  core[[gcodile core<br/>model, geometry, ops, posts, verifier]]
+  data[(Profiles and libraries)]
+  mach[(CNC router / laser<br/>via a G-code sender)]
+  owner --> hosts
+  ink -- protocol v3, stdio --> core
+  fc -- protocol v3, stdio --> core
+  sc -- external: stdio<br/>in-app: WASM component --> core
+  web -- WASM + JS --> core
+  py -- Python API, later PyO3 --> core
+  later -- PyO3, stdio or files --> core
+  data --> core
+  core -- .nc, previews, SETUP.md, findings --> hosts
+  hosts -- .nc --> mach
+```
+
+## Crate graph
+
+The goal's Rust workspace. Arrows are dependencies. Pink crates are the only ones that may do I/O, threads or host
+calls; everything below them builds for `wasm32-unknown-unknown`.
+
+```mermaid
+flowchart BT
+  model[gcodile-model<br/>plain data + JSON Schema]
+  geom[gcodile-geom<br/>offset, boolean, medial graph]
+  dialect[gcodile-dialect<br/>dialect data, parser, allow-lists]
+  post[gcodile-post<br/>toolpath to G-code text]
+  verify[gcodile-verify<br/>checker, sweep, heightmap,<br/>milled review, inlay_fit]
+  formats[gcodile-formats<br/>SVG and DXF to model data]
+  render[gcodile-render<br/>previews with tiny-skia]
+  ops[gcodile-ops<br/>profile, pocket, drill, engrave, tabs]
+  vcarve[gcodile-vcarve<br/>medial walk, levels]
+  inlay[gcodile-inlay<br/>phase 6]
+  plan[gcodile-plan<br/>order, minutes, setup and preview data]
+  proto[gcodile-protocol<br/>v3 messages, dispatch, cancel token]
+  eng[gcodile-engine<br/>binary: stdio, files, threads]
+  comp[gcodile-component<br/>SolidCraft plugin]
+  wasm[gcodile-wasm<br/>JS API]
+  pyb[gcodile-py<br/>PyO3 wheel]
+  geom --> model
+  dialect --> model
+  post --> model
+  post --> dialect
+  verify --> model
+  verify --> dialect
+  formats --> model
+  render --> model
+  ops --> geom
+  ops --> model
+  vcarve --> geom
+  vcarve --> ops
+  inlay --> vcarve
+  plan --> ops
+  plan --> vcarve
+  plan -- "phase 6 feature" --> inlay
+  plan --> post
+  proto --> plan
+  proto --> verify
+  proto --> formats
+  proto --> render
+  eng --> proto
+  comp --> proto
+  wasm -- "full build, phase 5" --> proto
+  wasm -- "checker-only build, phase 4 R2" --> verify
+  pyb -- "phase 4: kernel functions" --> verify
+  pyb -- "phase 4: kernel functions" --> vcarve
+  pyb -- "phase 4" --> dialect
+  pyb -- "phase 5: call(method, json)" --> proto
+  classDef io fill:#fde,stroke:#a36;
+  class eng,comp,wasm,pyb io;
+```
+
+Rules for the graph, enforced in CI from the first Rust commit:
+- **`gcodile-verify` depends only on `gcodile-model` and `gcodile-dialect`.** A check on `cargo metadata` fails the
+  build if any path leads from `verify` to `post` or to a generator (`geom`, `ops`, `vcarve`, `inlay`, `plan`). It is
+  the Rust twin of the `independence` contract. The pair check (`inlay_fit`) is a verifier and lives here, not in
+  `gcodile-inlay`.
+- Every core crate builds for `wasm32-unknown-unknown`.
+- `rayon` only behind a `parallel` feature, which the engine binary and the PyO3 crate turn on.
+- No third-party type in a core crate's public API. `geo::Polygon` stays inside `gcodile-geom`; the model has its
+  own `Region`. A geometry library can then be swapped without touching the rest.
+- `gcodile-formats` turns SVG and DXF bytes into model data and does no I/O itself. `gcodile-render` draws previews
+  from preview data with tiny-skia, for hosts without Python; the Python engine keeps matplotlib.
+- The PyO3 crate has two surfaces. From phase 4 it offers direct kernel functions (the checker kernels, the medial
+  walk) that the Python package, and so `job.py`, calls in place of its Python versions. From phase 5 it adds
+  `call(method, json)`, protocol v3 in-process for external Python hosts such as Rayforge or Blender.
+
+The graph grows from the bottom: `model`, `dialect`, `post`, `verify` and `py` first, with the checker-only `wasm`
+build on `verify` from phase 4's R2; then the medial walk in `vcarve` (R3); then `geom`, `ops`, `plan`, `formats`,
+`render`, `protocol`, `engine`, `component` and the full `wasm` in phase 5; `inlay` in phase 6
+([roadmap.md](roadmap.md)).
+
+## What stays Python
+
+| Part | Why | In the goal |
+|---|---|---|
+| `job.py` SDK: `Job`, `param()`, `named()`, shapes, text, motifs | It is the project format ([hard-to-change.md](../hard-to-change.md) entry 2), and its users write Python | The same API. It builds model data and calls the core through PyO3, or the Python implementation as fallback |
+| Workflow (`gcodile/workflow/`), app, CLI | Glue and UI, no hot loops | Unchanged; they call services |
+| Picture tracing (`trace`, `raster`, contourpy) | numpy-heavy; only the workflow uses it | Python |
+| **The Python checker** | The independent oracle (ADR 0001); it judges files from any software | Kept, and run in CI over every golden fixture, even after a Rust checker exists |
+| The Python generators | The reference every Rust kernel is measured against | Kept until a Rust kernel passes its gate; removed per kernel only by an ADR, never in bulk |
+| Previews with matplotlib | Pixels are not a contract | Python renders from preview *data*; Rust renders (`gcodile-render`, tiny-skia) only for hosts without Python |
+| Text to outlines (matplotlib `TextPath`) | Hosts send outlines already; only `job.py` turns text into outlines | Python; no font shaping in the Rust core |
+| Laser (`gcodile/laser/`) | Small; no WebAssembly host asks for it | Python through phase 5 and phase 6, and the Python engine serves the protocol's laser methods. A Rust port may come later, only when a host asks for it |
+
+## Open decisions
+
+These belong to the owner. None is decided. The plan proceeds on the default named in each row until the owner
+answers; every part of these docs that depends on one points here by its id.
+
+| Id | Question | Status | What depends on it |
+|---|---|---|---|
+| OD1 | Are the SolidCraft in-app plugin and browser hosts in scope? | **Open decision, planned on: yes, as phase 5**, started only when its entry gate holds | Phases 5 and 6, the pure-Rust geometry backend, the weight of the WebAssembly CI job. Phases 1-4 are the same either way, except that under "yes" the phase 4 crates are kept WebAssembly-clean from the start. Under "no" the Rust work ends with phase 4. |
+| OD2 | Does `job.py` stay a first-class project format? | **Open decision, planned on: yes.** The PyO3 binding keeps the Python API and its tests | The PyO3 crate, phase 4's design, the 744 tests as oracle. "No" would leave the core behind the JSON protocol only and break every existing project. |
+| OD3 | Is the dictated "SolidCraft" the open-source Rust CAD `tangency-labs/solidcraft`? | **Open decision, planned on: yes** (the evidence is strong but not certain: the name matches, it is open source, written in Rust, has a WebAssembly plugin model and no CAM) | The SolidCraft adapter in phase 3 and the component in phase 5. Nothing else changes if the answer is no. |
+| OD4 | Does gcodile stay the engine, or does FreeCAD CAM become it? | **Open decision, planned on: gcodile stays the engine.** FreeCAD is a host whose CAM files gcodile checks | The FreeCAD slices in [adapters.md](adapters.md) |
+| OD5 | With one developer the work runs one track at a time. Do Rust R1-R3 come right after phase 1, before protocol v3 and the adapters, or after the adapters? | **Open decision, planned on: the adapters first**, as the chart in [roadmap.md](roadmap.md) draws it | The order chart: Rust first puts Rust in the repo about 40 pd earlier (ESTIMATE), and the adapters reach users that much later. Parallel tracks only with agent-assisted implementation, still bounded by one maintainer's review |
+| OD6 | Under which licence is gcodile published? | **Open decision.** No licence is chosen, no LICENSE file exists, nothing is published until the owner answers. The facts are below. | Publishing in phase 3 and later (releases, phase 4's wheel); SolidCraft in-tree contribution; reuse of MIT code; porting GPL code. Phases 1 and 2 do not depend on it |
+| OD7 | How does a beginner get the engine? | **Open decision, planned on: a separate engine install** (a binary archive, or pipx), as the plan assumes | Whether quality goal Q2 holds (no-terminal install and the sample built in under 10 minutes, [01-introduction-and-goals.md](../01-introduction-and-goals.md)). The alternative is a pinned, checksummed download on first use by the FreeCAD and Inkscape add-ons, which is an outward network call. Either way it covers macOS notarization and Windows code signing. Due before phase 3 publishes anything |
+
+Also open and not covered by this plan: the first release's scope, the public name and home, who maintains it, and
+which systems are supported. Phases 1 and 2 do not depend on them; publishing in phase 3 does. The plan assumes
+Windows, macOS and Linux and one maintainer (risk K11).
+
+### The licence facts (OD6)
+
+What each candidate allows, for the routes in this plan. These are facts for the owner's decision; the docs recommend
+no licence.
+
+| Licence | Inkscape extension | FreeCAD addon | SolidCraft plugin, distributed separately | Bundled by SolidCraft | SolidCraft in-tree | Static Rust and WebAssembly linking | Embedded in-process or as static WebAssembly inside a permissive host (a CNCjs widget, a Rayforge add-on, a browser app) | Reuse MIT code (for example raygeo) | Port GPL code (F-Engrave's clean-up) |
+|---|---|---|---|---|---|---|---|---|---|
+| GPL-3.0-or-later | yes | yes | yes | not offered | no | yes; the combined host becomes GPL-3 | only if the host accepts that the combined program becomes GPL-3 | yes | yes |
+| LGPL-2.1/3 | yes | yes | yes | not offered | no | awkward (the relinking clause does not fit static Rust or one `.wasm`) | awkward, for the same reason | yes | no |
+| MPL-2.0 | yes (GPL-compatible only without Exhibit B) | yes | yes | not offered | no | yes (file-level copyleft) | yes; the host keeps its licence, changed gcodile files stay MPL-2.0 | yes | no |
+| MIT OR Apache-2.0 | yes | yes | yes | not offered | yes | yes | yes | yes | no |
+
+Notes:
+- "SolidCraft plugin, distributed separately" holds for every licence but GPL-2.0-only.
+- "Bundled by SolidCraft" is not offered under any licence: SolidCraft keeps every plugin outside its own repo.
+- SolidCraft is MIT OR Apache-2.0. Taking code into its tree needs the same terms. Its maintainer closed the in-tree
+  CAM pull requests and wrote that CAM lives in its own app.
+- Only GPL-3 allows porting F-Engrave's GPL clean-up code.
+- An Inkscape extension imports `inkex` (GPL-2.0-or-later), so it should carry a GPL-compatible licence. FreeCAD is
+  LGPL-2.1, so its addon may carry any licence. Blender's `bpy` is GPL-3.0-or-later, so a Blender add-on that imports
+  it is distributed under GPL-3-compatible terms. bCNC is GPL-2.0-only, so its code cannot be combined with GPL-3
+  code.
+
+## How this folder relates to the current-state docs
+
+- The current-state sections, [hard-to-change.md](../hard-to-change.md) and [contracts.md](../contracts.md), plus
+  ADRs 0001-0008, describe `main` today. They stay the authority for what the code does.
+- This folder describes the goal. When a phase lands, its changes move into the current-state sections in the same
+  PR, together with its ADR, and the matching entry here is marked as done.
+- The goal's hard-to-change entries are listed in [roadmap.md](roadmap.md). They join
+  [hard-to-change.md](../hard-to-change.md) only when their phase lands.
+- Debt and risk ids (`D…`, `R…`) are those of [11-risks-and-debt.md](../11-risks-and-debt.md). The goal's own risks
+  are `K1`-`K13` in [roadmap.md](roadmap.md).
+- Estimates are marked **ESTIMATE** and are person-days (pd) for one developer who knows the code.

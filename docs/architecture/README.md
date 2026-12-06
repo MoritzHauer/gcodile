@@ -24,6 +24,8 @@ Folded or omitted:
   the measured budgets that check some of them are in [bench/](../../bench/README.md).
 - There is no section 9 file: the decisions are the ADRs.
 
+The goal (one reusable core, thin host adapters, a staged path to Rust) is in [target/](target/README.md), apart from these current-state sections.
+
 ## Rules for these docs
 
 - Describe what `main` does today and cite the file. Work that is planned or in flight appears only as a risk or

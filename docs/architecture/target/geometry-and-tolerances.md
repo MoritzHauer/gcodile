@@ -1,0 +1,123 @@
+# Geometry backend and tolerance policy
+
+Which geometry library each engine uses, how close a Rust kernel must stay to the Python one before it may replace
+it, and the tests that decide. Today's stack is [hard-to-change.md](../hard-to-change.md) entry 5: GEOS through
+shapely, and pyvoronoi's integer Voronoi in `gcodile/medial.py` (`SCALE`, `INT_LIMIT`, lines 22-23). This policy gets
+its own ADR in phase 4 (planned ADR 0016).
+
+## The measured numbers
+
+A throwaway Rust spike (outside the repo) timed the candidate libraries on the real B2 geometry exported from
+gcodile at `f7f32a3` (2026-12-06), on one thread, best of several runs (shapely best of 7). Agreement was measured
+as symmetric difference and Hausdorff distance against shapely's output.
+
+**Time:**
+
+| Step | shapely 2.2 / GEOS 3.14 | geo 0.34 / i_overlay | clipper2-rust 1.3 | Notes |
+|---|---:|---:|---:|---|
+| pocket offset loop, B2 text (4,933 vertices) | **0.006 s** | 0.076 s (13x slower) | 0.607 s | GEOS simplifies buffer input first; the Rust libraries offset every 0.1 mm text segment |
+| the same, scaled x4 | **0.021 s** | 0.189 s (9x slower) | 1.456 s | |
+| V-carve reach: buffers plus union (11 radius groups) | 1.015 s | **0.307 s** (3.3x faster) | 0.490 s | about 1 s of a 13.6 s build |
+| Voronoi of the B2 outline (4,926 segments) | 0.326 s (pyvoronoi) | - | - | boostvoronoi (Rust): 0.226 s, the same counts of 56,810 edges, 9,852 cells, 18,554 vertices. Only these topology counts were compared so far, not the coordinates |
+| medial walk (`_refine`, `_parabola`), Python | about 3.5 s of 3.86 s for `medial_paths` on the unsimplified outline, a worst case | | | in the bench's B2-clear build the outline is simplified first, and `medial_paths` takes 1.14 s of 13.6 s ([roadmap.md](roadmap.md), the kernel ranking) |
+
+**Agreement with shapely (Hausdorff):**
+
+| Case | geo / i_overlay | clipper2-rust | raygeo 2.5 |
+|---|---:|---:|---:|
+| reach | 0.00017 mm | 0.0033 mm | - |
+| pocket, 2 levels | 0.0020 mm | 0.0020 mm | 0.0072 mm |
+| pocket, 10 levels, scaled x4 | 0.021 mm | 0.021 mm | **0.130 mm** |
+
+**WebAssembly:** a test module with geo offset and union, boostvoronoi and JSON built to a 683 KB `.wasm` with zero
+imports. It ran in Node and matched shapely to 0.004 % in area (797.757 mm² against 797.727 mm² for a -2 mm offset
+of a notched 40 x 30 mm rectangle).
+
+What this means:
+- **The ratios look bad, but the absolute times fit the budgets.** A 9-13x slower pocket offset is 0.08-0.19 s, far
+  inside quality goal Q3 ([01-introduction-and-goals.md](../01-introduction-and-goals.md): at most 5 s for profiles
+  and pockets, 30 s for a V-carved line). The pure-Rust backend is acceptable for WebAssembly hosts. Whole-job times
+  on it are **not measured yet**; phase 5's gate measures them.
+- **The largest case drifts most.** geo and clipper2-rust both reached 0.021 mm against GEOS on the scaled pocket
+  with 10 levels. Both Rust libraries agree with each other better than with shapely there, which points at GEOS's own
+  simplification of the buffer input. That error grows with the offset distance, so the distance to GEOS is a
+  reported diagnostic with a bound that grows with the offset, not a hard gate ([Tolerance gates](#tolerance-gates)).
+  raygeo, at 0.13 mm with its default settings, drifts furthest.
+- **GEOS stays the native reference.** The Python engine keeps shapely through phase 4. No phase removes it.
+
+## Backend policy
+
+| Engine | Geometry | When |
+|---|---|---|
+| Python engine (CLI, app, Inkscape, FreeCAD) | shapely/GEOS and pyvoronoi, with optional Rust kernels for the checker (the engagement check first) and the medial walk | phases 1-4, and after them while it passes its benches |
+| Rust engine and WebAssembly builds | geo / i_overlay and boostvoronoi behind `gcodile-geom` | phase 5 |
+| Not used | the C++ Clipper2 wrapper (not WebAssembly), raygeo as a backend (see below), OpenCASCADE (no B-rep need), GEOS through FFI in Rust (a C dependency, not WebAssembly) | - |
+
+**raygeo.** geo / i_overlay stays the default. raygeo is not a backend today: as a dependency it pulls in tokio,
+serialport, fontdb, lopdf, qrcodegen and rayon unconditionally, and getrandom with the `wasm_js` feature on
+`wasm32`, which no WebAssembly-clean core crate may carry. Its 0.13 mm drift came from default settings: its
+`offset_exact` takes a tolerance. Before phase 5 a spike of raygeo's Rust API (ESTIMATE 1-2 pd) measures
+`plan_clearing`, `plan_profile` and a configurable arc tolerance against geo / i_overlay
+([roadmap.md](roadmap.md), phase 5's entry gate). Only a clear result on both drift and dependencies reopens the
+choice, by ADR.
+
+A host never picks the backend. The engine names it in `engine.hello` (`capabilities.geometry`), and the setup sheet
+names it. The pure-Rust backend exists for WebAssembly hosts, so it depends on open decision OD1
+([README.md](README.md#open-decisions)).
+
+## Tolerance gates
+
+A Rust kernel may replace the Python one **for a given operation kind** only when the hard gates hold on every golden
+fixture and bench case that uses it:
+
+| Gate | Kind | Limit | Measured by |
+|---|---|---|---|
+| removed material | hard | the accuracy against the engine-free ideal surface no worse than the Python engine's: `wall_rms`, `max_gouge`, `max_left`, `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2`, `parts_lost` (`bench/metrics.py:148-160`), within the bench's existing tolerance | `pytest -m bench` |
+| checker verdict | hard | the same findings, with the same codes and severities, from the Python checker on the Rust output | golden fixtures, bench cases |
+| G-code text | hard | the dialect writer byte-identical for the same toolpath | golden `.nc` compared after parsing |
+| time | hard | no worse than the Python kernel on B1-B7, or within the Q3 budget for WebAssembly-only builds | bench |
+| toolpath shape | diagnostic | Hausdorff distance per cutter against the GEOS toolpath, reported, and flagged above **max(0.02 mm, 0.002 x the offset distance)** | golden fixtures, differential test |
+
+**Why the shape is a diagnostic with a growing bound:**
+- GEOS simplifies its buffer input and approximates round joins with chords, so its own error grows with the offset
+  distance. On the spike's scaled pocket both geo and clipper2-rust were 0.021 mm from GEOS while agreeing with each
+  other more closely. A fixed limit against GEOS would measure GEOS, not the cut.
+- What decides is the cut: the removed-material metrics compare each engine with the ideal surface, and the checker
+  must reach the same verdict.
+- 0.02 mm, the bound's floor, is four times the checker's chord tolerance (`CHORD_TOL` = 0.005 mm,
+  `gcodile/gcode.py:151`) and ten times the arc-fit tolerance (`ARC_TOL` = 0.002 mm, `gcodile/post.py:83`), and well
+  under what a hobby router holds (about 0.1 mm).
+
+A looser hard gate or a looser diagnostic bound is a new ADR, never a test edit. A kernel that fails its gates after
+one fix round stays Python, and the decision is written down ([roadmap.md](roadmap.md), phase 4's kill criterion).
+
+## Test oracles
+
+| Oracle | What it guards | Phase |
+|---|---|---|
+| **The 744 tests** (at `f7f32a3`: 554 in the default run, 143 slow, 47 bench; `pytest --collect-only`) | behaviour through the Python API. Through PyO3 they run against the Rust kernels unchanged; that is why keeping `job.py` first-class (OD2) is also the cheapest test strategy | all |
+| **Bench B1-B7, G1, `bench/baseline.json`** | speed, and the accuracy metric against an engine-free ideal surface | all; a Rust kernel adds its own rows, and the baseline is re-measured after each phase |
+| **Golden fixtures** (new in phase 1) | `tests/golden/<case>/`: job.json v1/v2/v3, pair.json, a `.nc` from other software; the expected result JSON, findings and codes, toolpath polylines, preview data, and the `.nc` | recorded from the Python engine at the end of phase 1; frozen; changed only in a PR that says why |
+| **The Python checker** | every generator's output, Python or Rust | all |
+| **Differential tests** | the Python kernel against the Rust kernel on the same inputs, plus a property test on random polygons | phase 4 on |
+| **WebAssembly smoke** | the same golden cases run in Node from the `gcodile-wasm` build | phase 4 (checker), phase 5 (generators) |
+| **gcarve** | a black-box comparison only, never read as source (its licence forbids redistribution; risk K5) | bench comparison, as today |
+
+## Verifier independence across two languages
+
+[ADR 0001](../adr/0001-checker-independent-of-generators.md) keeps the checker independent of the generators. The goal
+keeps it and makes it stronger (planned ADR 0015):
+
+1. **Structure.** `gcodile-verify` depends only on `gcodile-model` and `gcodile-dialect`, with no path to `post` or to
+   any generator (`geom`, `ops`, `vcarve`, `inlay`, `plan`); a `cargo metadata` check enforces it. In Python the
+   `independence` contract loses its two ignores (debt D3) once `milled` gets the design as data.
+2. **Two implementations, one oracle.** The Python checker stays the reference. The Rust checker must give the same
+   findings, with the same codes and severities, on the whole golden corpus and the test suite. A parity test fails
+   when a code exists in only one of them.
+3. **Cross-checking in production.** The Python engine runs Rust generators and then the Python checker on their
+   output: generator and checker in different languages. In WebAssembly-only hosts the Rust checker checks Rust
+   output. They are separate crates with no shared toolpath code, guarded by differential CI against the Python
+   checker. That is weaker, and it is a named risk (K9).
+4. **Every new safety rule lands in both checkers in the same PR**, with the same code, once the Rust checker exists.
+   CLAUDE.md's rule "a new safety rule goes into `check.py` with a case in `test_checker_catches`" then gains "and
+   into `gcodile-verify`".

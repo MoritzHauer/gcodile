@@ -1,0 +1,320 @@
+# gcodile protocol v3: the host protocol
+
+The one contract between the engine and every host. It generalizes today's `job.json` v2, the `gcodile engine`
+handshake, the progress lines and `gcodile settings` ([ADR 0002](../adr/0002-inkscape-runs-the-engine-as-a-process.md),
+[ADR 0006](../adr/0006-job-json-v2-handshake-and-progress.md), [ADR 0008](../adr/0008-settings-command-for-the-inkscape-settings-window.md)).
+It is built in phase 2 on the Python engine ([roadmap.md](roadmap.md)) and gets its own ADR then (planned ADR 0011).
+Nothing here exists yet.
+
+## Shape
+
+- **JSON-RPC 2.0 messages.** Over stdio they are framed as **one JSON object per line** (NDJSON). Compact JSON has
+  no raw newlines, so this is enough. Content-Length headers would add work for every adapter author and solve
+  nothing here.
+- **Two modes of the same messages:**
+  - **one-shot**: `gcodile engine call <method> [--params file] [--out dir]` reads the params from the file or else
+    from stdin, writes the answer as one JSON object to stdout and progress lines to stderr, and exits. `--out` sets
+    `out_dir` for the methods that write files. Inkscape and file pipelines use this.
+  - **session**: `gcodile engine serve` keeps one process for many requests, notifications and cancels. FreeCAD's
+    live preview, the SolidCraft bridge and other long-lived hosts use this.
+- **In-process transports** (WebAssembly component, WebAssembly with JS, PyO3) carry the same JSON. Their framing is
+  the function call `call(method, json) -> json`.
+
+## Message families
+
+| Family | Methods and notifications | Purpose | Today |
+|---|---|---|---|
+| engine | `engine.hello`, `engine.shutdown` | versions, capabilities, engine version | `gcodile engine` handshake (`gcodile/package.py:95`) |
+| library | `library.list`, `library.get` | machines, cutters, V-bits, materials, dialects, with their provenance (VERIFY, ESTIMATE, owned) | the `.inx` option lists; the handshake's `vbits` |
+| settings | `settings.get`, `settings.set`, `settings.reset` | the user's local settings | `gcodile settings` get, set and reset (ADR 0008; `gcodile/__main__.py:515`) |
+| job | `job.validate`, `job.plan`, `job.package`, `job.clear` | check a job without building; plan it (order, cutters, minutes); build and write the files into `out_dir`; remove that job's files from `out_dir` | `gcodile package` (ADR 0006) |
+| gcode | `gcode.check`, `gcode.simulate` | the independent checker on any file; heightmap and minutes | `gcodile check` |
+| pair | `pair.validate`, `pair.package`, `pair.outline`, `pair.clear` | the V-inlay: its own two-board document (pocket and plug, checked as a pair), not an operation inside a job. `pair.package` writes both boards into `out_dir`; `pair.outline` writes no files and answers with the outline the V-bit can make of the drawing and what it loses | `gcodile inlay` on `pair.json`, and `gcodile inlay --outline` (`gcodile/__main__.py:527, 611-613`; no schema or handshake today, D10) |
+| control | `$/progress` (engine to host), `$/cancel` (host to engine) | progress and cancel | `gcodile-progress` lines on stderr; ending the process |
+
+The laser operation kinds (`laser_cut`, `laser_engrave`) are served by the Python engine. The laser stays Python
+through phase 5, and a Rust engine does not list them in `capabilities.ops` ([README.md](README.md#what-stays-python)).
+
+v3 carries only 2D input. 3D input (an STL for heightmap work) would arrive later as a file reference in a new
+document version, never inline.
+
+## Versions and capability negotiation
+
+- **The protocol has one integer version: 3.** Versions 1 and 2 are today's `job.json` versions. The numbering
+  continues them, so "v3" means the same thing for the protocol and the job document.
+- **Each document has its own versions**: `job` 1, 2, 3; `pair` 1; `settings` 1. An engine lists what it reads.
+- **A host writes the lowest version that holds its content**, as the extension does today
+  (`inkscape/gcodile_common.py:343-344`: version 2 only for a job with a V-carving). Older engines then keep working
+  for jobs that need nothing new.
+- **Additive within a version.** A new optional field or capability is not a new version; a changed meaning is.
+  Readers validate with `additionalProperties` allowed and ignore unknown fields. The strict schemas, with
+  `additionalProperties: false`, run only in the producers' conformance tests. An unknown operation kind is refused
+  with a finding, never skipped. Today's readers are strict: `gcodile/data/job.schema.json` sets
+  `additionalProperties: false` on every object (lines 8, 17, 29, 61, 74, 88, 101), and `inlay_model.read_inlay`
+  refuses unknown keys (`gcodile/inlay_model.py:230, 233, 285, 334`). Phase 2 relaxes both for v3 readers.
+
+### `engine.hello`
+
+`engine.hello` answers with today's handshake object plus new keys. The old keys keep their old meaning:
+
+```json
+{"protocol": "gcodile", "protocols": [3], "engine": "0.9.0",
+ "format": "gcodile-job", "reads": [1, 2, 3], "progress": true, "settings": 1, "vbits": [ ... ],
+ "documents": {"job": [1, 2, 3], "pair": [1], "settings": [1]},
+ "capabilities": {"ops": {"cut_out": {"params": { ... }}, "vcarve": { ... }},
+                  "dialects": ["grbl-1.1"], "previews": ["drawing", "toolpath", "removal"],
+                  "geometry": "geos", "session": true, "cancel": true, "transports": ["stdio"]}}
+```
+
+**Why `reads` stays a list and the per-document map is the new key `documents`.** The installed extension checks
+`version in (info.get("reads") or [])` (`inkscape/gcodile_common.py:391-393`). If `reads` became a map
+`{"job": [...], "pair": [...]}`, that test would look at the map's keys, and every installed extension would refuse
+every v2 job against a new engine. So `reads` keeps meaning "the job versions this engine reads", and the map of all
+documents is a new key that old extensions ignore.
+
+- `gcodile engine` with no arguments keeps printing this object as one line, so today's extension keeps working.
+- A v3 host sends `engine.hello` with `{"client": {"name": "inkscape-gcodile", "version": "…"}, "protocols": [3]}`.
+  The engine answers with the highest common protocol, or a bad-request error that names the versions it has.
+- `capabilities.ops` lists every operation kind this engine can run, each with its parameters: type, unit, limits,
+  default. Adapters build their forms from it instead of hard-coding them. An engine lists only what it runs: a
+  WebAssembly build without the inlay does not list `pair` in `documents`, and one without the laser lists no laser
+  kinds.
+- `capabilities.geometry` names the geometry backend ([geometry-and-tolerances.md](geometry-and-tolerances.md)). The
+  setup sheet names it too. A host never picks it.
+
+## How v3 generalizes job.json v2 and the handshake
+
+| v2 today | v3 | Why |
+|---|---|---|
+| keys `format`, `version`, `units`, `name`, `stock`, `cutter`, `machine`, `options`, `operations` | the same keys, `version: 3`, and an optional `dialect` | old fields keep their meaning |
+| operation `id`, `label` | `id` becomes the **`shape_id`** that findings and previews refer to | findings land on the host's objects |
+| `outer`/`holes` polylines in mm; `rings` with even-odd (v2 V-carve) | also `segments`: lines, arcs as endpoint-anchored `{"to": [x, y], "bulge": b}`, and cubics, with a flattening `tolerance` and a closing distance. Their defaults are today's extension values: curves flattened to within 0.05 mm, ends within 0.01 mm count as closed (`FLAT`, `CLOSE`, `inkscape/gcodile_common.py:31-32`) | hosts send exact curves and the core flattens them; region grouping moves from the extension into the core, so its rule holds for every host |
+| kinds `cut_out`, `cut_hole`, `pocket`, `engrave`, `vcarve` | also `drill`, `laser_cut`, `laser_engrave`, each listed in `capabilities.ops`. The inlay is the `pair` family, not a kind | one intent vocabulary for every host |
+| one `cutter` per job, plus `bit` per V-carve | a `cutter` per operation is allowed | several cutters without a second job |
+| result `ok, errors[{text,label}], warnings[...], zero_point, minutes, files{}, router[]` (`gcodile/package.py`, `Result.as_dict`) | `ok, findings[], artefacts[], previews, minutes, zero_point, input_digest, engine`. `errors`, `warnings`, `files` and `router` stay as derived fields while any host reads v2 | adapters stop computing output names themselves |
+| progress line `gcodile-progress {"step","cutter","seconds"}` on stderr | the same line in one-shot mode; `$/progress {"token","step","cutter","seconds","fraction"?}` in session mode | one payload, two framings |
+| the handshake object | the `engine.hello` result, a superset | the old extension keeps working |
+
+ADR 0002's rule becomes the general one: **an adapter that can start a process uses the engine over stdio.** The
+in-process transports are for hosts that cannot start one (SolidCraft plugins, browsers) or that are Python already
+(PyO3).
+
+## Progress and cancel
+
+| Transport | Progress | Cancel | Output |
+|---|---|---|---|
+| stdio one-shot | stderr lines `gcodile-progress {...}` | the host closes the engine's stdin (params then come with `--params`), and the engine cancels cooperatively; a host that must force it ends the process group (POSIX) or the Windows Job Object | staged, see below |
+| stdio session | `$/progress` notifications | `$/cancel {"id"}`; the engine answers that request with error `-32800`. EOF on stdin ends the session | staged |
+| WebAssembly component | `control.progress(fraction, message)` | the core polls `control.cancelled()` through the cancel token | files only into a folder the user granted, one `files.write-file` call each; publishing several files is not atomic. The result is one undo step |
+| WebAssembly + JS | a JS callback | an `AbortSignal` mapped onto the cancel token | no files: artefacts come back as bytes |
+| PyO3 | a Python callable (today's `Progress` type, `gcodile/job.py:77`) | a cancel flag object; Ctrl-C sets it | Python writes the files |
+
+- **The cancel token is core data.** Every long loop (offset levels, the medial walk, the sweep) checks it between
+  steps. WebAssembly has no signals, so cooperative cancel is the only kind that works everywhere.
+- **EOF on stdin is the watchdog.** An engine whose host died stops by itself, on every system, without signals.
+
+### Output on refusal, cancel and crash
+
+The safety rule of today stays: **after a refusal, a cancel or a crash, no router file and no setup sheet of that job
+name remains**, so nothing that failed or was never finished can be run by mistake. Today `package()` clears the
+job's own files before it builds and again after a refusal (`gcodile/package.py:341, 350`), and the Make extension
+clears them after a refusal and after a cancel (`inkscape/gcodile_make.py`, `not_made` and the `run.cancelled`
+branch, lines 51 and 89-90). The V-inlay pair already builds in a staging folder (`gcodile/inlay_package.py:162`).
+
+In v3, for the file transports:
+- The engine clears that job's files when it starts, then builds into a hidden staging folder inside the output
+  folder (`out_dir/.gcodile-stage-*`), so a crash never leaves half-written files beside the user's.
+- On success it moves the new files in, removes the job's files the run no longer makes (what `clear()` matches),
+  and writes the result and the setup sheet last.
+- On a refusal it leaves only its result and the failure previews. On a cancel it leaves nothing of that job.
+- After a forced end or a crash, the host kit calls `job.clear` (for a pair, `pair.clear`) with the same `out_dir`,
+  so the engine, not the adapter, decides which files are that job's. The next run removes stale staging folders.
+
+Keeping the old output on a cancel would be a change to this safety rule. It needs its own ADR and is not planned.
+
+## Results and findings
+
+```json
+{"ok": false,
+ "findings": [{"severity": "error", "code": "job.region.open", "text": "The outline is not closed.",
+               "shape_id": "path12", "op": 0, "label": "Outline"}],
+ "artefacts": [{"role": "router", "name": "sign_1_flat-4mm-2f.nc", "cutter": "flat-4mm-2f", "order": 1, "minutes": 3.2}],
+ "previews": {"toolpath": { ... }}, "minutes": 3.2, "zero_point": "X0 Y0 on the front-left corner …",
+ "input_digest": "sha256:…", "engine": "0.9.0"}
+```
+
+- `severity` is `error` (do not run), `warning` (look at it) or `info`: the checker's levels.
+- **`code` is stable and namespaced**: `job.*` for input problems, `check.*` for the checker, `build.*` for the
+  generators, `pair.*` for the V-inlay pair. Text may change between releases; codes may not. A test lists every code
+  and fails on an unknown or removed one.
+- **Three error types become one finding.** Today there are three: `problems.Finding` with a level and an optional
+  code (`gcodile/problems.py:23-27`), `inlay_model.InlayProblem` with a code from its message table
+  (`gcodile/inlay_model.py:105`), and `package.Problem`, text and label with no code (`gcodile/package.py:65-70`).
+- **No host UI text in engine findings.** Today's engine messages name Inkscape's menus and page
+  (`gcodile/package.py:56, 136, 154, 191, 196, 265, 295, 402, 410, 504, 512`; `gcodile/inlay_model.py:63`;
+  `gcodile/drawing.py:159`). In v3 a finding says what is wrong and where; the adapter adds its host's remediation
+  hint by code, such as Inkscape's "Path > Join".
+- `shape_id` and `label` let an adapter point at the object: the path's id in Inkscape, the sketch feature in
+  FreeCAD, the feature id in SolidCraft.
+
+**Aliases from today's codes.** v3 answers carry the v3 code; the v2-shaped fields keep today's text. Today's codes
+and uppercase levels map like this:
+
+| Today | Where | v3 |
+|---|---|---|
+| level `ERROR`, `WARNING`, `INFO` | `gcodile/problems.py:24` | severity `error`, `warning`, `info` |
+| `UNCHECKED_CODE` | `gcodile/check.py:113` | `check.gcode.unchecked` |
+| `CUT_TOO_DEEP` | `gcodile/check.py:214, 222` | `check.cut.too_deep` |
+| `VCARVE_OPEN_PATH` | `gcodile/vcarve.py:439` | `build.vcarve.open_path` |
+| `VCARVE_EMPTY` | `gcodile/vcarve.py:540` | `build.vcarve.empty` |
+| `INPUT` (the default code of `InputError`) | `gcodile/problems.py:37` | `job.input` |
+| `THICKNESS_REQUIRED` | `gcodile/inlay_model.py:47, 300` | `pair.thickness.required` |
+| `TEXT_NOT_PATH` | `gcodile/inlay_model.py:63` | `pair.shape.text` |
+| `INLAY_LONG_JOB` | `gcodile/inlay_model.py:86`, `gcodile/inlay_package.py:227` | `pair.long_job` |
+| `OUTLINE_LOSS` | `gcodile/inlay_outline.py:41, 102` | `pair.outline.loss` |
+| every other key of the inlay message table (`gcodile/inlay_model.py`, `MESSAGES`) | | `pair.` plus the key in lower case |
+
+The finding-code registry (phase 1) holds this table; the v3 names above are proposals until it is written.
+- `artefacts` name every file with its role (`router`, `preview`, `setup`, …), cutter, order and minutes. Adapters
+  read names from here and never compute them.
+- `input_digest` lets a host tell whether its files are stale.
+
+### Previews as data
+
+| Preview | Data | Used by |
+|---|---|---|
+| drawing | the regions and paths as the engine read them, with `shape_id` | every host, to show what was read |
+| toolpath | polylines per cutter and pass, marked rapid, cut or plunge | every host, as an overlay where the host has one |
+| removal | a heightmap: cell size, nx, ny, z as little-endian float32 in base64, or a grayscale PNG | the "milled" picture, the inlay fit |
+
+Previews are opt-in: a request names the previews it wants (`"previews": ["toolpath"]`), and the answer carries no
+other. The heavy ones (removal heightmaps, pictures) travel as files or blobs named in `artefacts`, not inline. That
+keeps each answer inside the limits of the in-process hosts: SolidCraft caps params, each host result and the final
+result at 1 MiB each. Hosts that only show a picture ask for a PNG. Golden tests compare preview data, never pixels.
+
+## Error model
+
+| Class | Meaning | `engine call` exit code | stdout of `engine call` (one JSON object) | JSON-RPC in a session | Host shows |
+|---|---|---:|---|---|---|
+| ok | files made; findings may hold warnings | 0 | the result: `{"ok": true, "findings": [...], "artefacts": [...], ...}` | result, `ok: true` | warnings beside the files |
+| refused | the design cannot be made safely; the findings say why | 1 | the result: `{"ok": false, "findings": [...], "artefacts": [...], ...}` | result, `ok: false` | the findings on the objects |
+| bad request | not a valid v3 message: schema, version, units | 2 | `{"error": {"code": -32602, "message": "...", "data": {"findings": [...]}}}` | error `-32602`, with `data.findings` | "update gcodile or the extension" |
+| engine fault | a bug: an uncaught exception or a panic | 3 | `{"error": {"code": -32603, "message": "...", "data": {"trace_id": "..."}}}` | error `-32603`, with `data.trace_id` | "this is a gcodile bug", with the log path |
+| cancelled | the host cancelled, and the engine stopped cooperatively | 4 | `{"error": {"code": -32800, "message": "cancelled"}}` | error `-32800` | nothing |
+| ended | the host or the system ended the process | by signal, or the code the host set | nothing, or an incomplete line the host ignores | - | nothing; the host kit calls `job.clear` |
+
+Refusals are results, not errors: a normal answer with a reason per object. Exit codes 2, 3 and 4 are new and belong
+to `engine call` only, so adapters can tell "fix your drawing" from "report a bug". The legacy `gcodile package`
+keeps today's codes, 0 when the result is ok and 1 otherwise (`gcodile/package.py:628-634`), for the extensions
+already installed. In Rust a panic never crosses a transport: every entry point catches it and answers as an engine
+fault.
+
+## Transports
+
+| Transport | Crate or command | Hosts | Why this one |
+|---|---|---|---|
+| stdio one-shot | `gcodile engine call` | Inkscape, FreeCAD (first slices), CLI scripts, file pipelines | any language can start a process; a crash cannot take the host down (ADR 0002) |
+| stdio session | `gcodile engine serve` | FreeCAD live preview, the SolidCraft external bridge, Blender without a wheel | no start-up cost per request; progress and cancel as messages |
+| WebAssembly component | `gcodile-component` (SolidCraft's WIT world `craft:plugin@0.2.0`) | SolidCraft in-app | the only way into a SolidCraft plugin |
+| WebAssembly + JS | `gcodile-wasm` | a browser app, a CNCjs widget, a check-in-the-browser page | no install; the checker alone is small |
+| PyO3 | `gcodile-py` (abi3 wheel) | phase 4: direct kernel functions for `job.py`, workflow, app and CLI; phase 5: `call(method, json)` for Blender, Rayforge and MeerK40t add-ons | Python hosts call in-process |
+
+There is no C ABI. No host has asked for one, and it would be a fifth surface to keep stable.
+
+## One sequence per transport
+
+**stdio one-shot (Inkscape Make):**
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant X as Inkscape extension
+  participant E as gcodile engine (process)
+  U->>X: Extensions > gcodile > Make
+  X->>E: gcodile engine (no args)
+  E-->>X: hello: reads [1,2,3], capabilities
+  X->>X: paths, ids, intent -> job (lowest version that fits)
+  X->>E: gcodile engine call job.package --params job.json --out dir
+  loop each step
+    E-->>X: stderr: gcodile-progress {"step","cutter","seconds"}
+  end
+  E->>E: clear the job's files, build into out_dir/.gcodile-stage-*, move in on success
+  E-->>X: stdout: result {ok, findings[shape_id], artefacts}
+  X-->>U: report window, findings with label and SVG id
+```
+
+**stdio session (FreeCAD live preview):**
+
+```mermaid
+sequenceDiagram
+  participant F as FreeCAD addon (QProcess)
+  participant E as gcodile engine serve
+  F->>E: {"id":1,"method":"engine.hello","params":{...}}
+  E-->>F: {"id":1,"result":{protocols:[3], capabilities}}
+  F->>E: {"id":2,"method":"library.list"}
+  E-->>F: machines, cutters with provenance
+  F->>E: {"id":3,"method":"job.plan","params":{job v3}}
+  E-->>F: {"method":"$/progress","params":{"token":3,...}}
+  F->>E: {"method":"$/cancel","params":{"id":3}} (the user edits the sketch)
+  E-->>F: {"id":3,"error":{"code":-32800}}
+  F->>E: {"id":4,"method":"job.plan","params":{new job}}
+  E-->>F: {"id":4,"result":{previews, findings}}
+```
+
+**WebAssembly component (SolidCraft in-app, phase 5):**
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant S as SolidCraft (wasmtime host)
+  participant C as gcodile component
+  U->>S: run "gcodile: V-carve" on a sketch, a face or a flat pattern
+  S->>C: entry.execute("vcarve", params json)
+  C->>S: commands.run("document.inspect" or "model.faces" or "sheet.flat_pattern", ...)
+  S-->>C: the 2D profile of a sketch, a planar face or a flat pattern (mm)
+  C->>C: job v3 -> plan -> toolpaths -> verify (Rust checker)
+  loop
+    C->>S: control.progress(fraction, message)
+    C->>S: control.cancelled()?
+  end
+  C->>S: files.write-file(grant, "sign.nc", data)
+  C-->>S: result json {ok, findings, artefacts}
+  S-->>U: one undo step, findings in the log
+```
+
+**WebAssembly + JS (browser check page, phase 4):**
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant P as Web page
+  participant W as gcodile-wasm (checker build)
+  U->>P: drop a .nc file, pick machine and cutter
+  P->>W: call("gcode.check", {text, machine, stock, tool})
+  W-->>P: findings, minutes, removal heightmap
+  P-->>U: verdict, findings with line numbers, picture
+```
+
+**PyO3 (`job.py` from phase 4; external Python hosts from phase 5):**
+
+```mermaid
+sequenceDiagram
+  participant J as job.py / workflow / app
+  participant P as gcodile (Python package)
+  participant R as native module (PyO3, optional)
+  J->>P: build(job)
+  P->>P: Job -> model data
+  alt native wheel present and kernel enabled
+    P->>R: medial_walk(graph) / check(program, ...)
+    R-->>P: plain data
+  else
+    P->>P: Python implementation (reference)
+  end
+  P-->>J: files, findings, previews
+```
+
+An external Python host (a Rayforge or Blender add-on) uses the second PyO3 surface from phase 5: it calls
+`call("job.package", json)` on the native module and gets the same answer as from `engine call`, without a process.
+
+The PyO3 path depends on open decision OD2 ([README.md](README.md#open-decisions)). The component depends on OD1 and
+OD3, and the browser hosts with the full engine on OD1; the checker-only browser page of phase 4 does not.

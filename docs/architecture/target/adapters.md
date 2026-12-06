@@ -1,0 +1,235 @@
+# Plugins, extensions and host adapters
+
+How third parties extend gcodile, and how each host application reaches the core. Every adapter speaks
+[protocol v3](protocol-v3.md). Nothing here exists yet except the Inkscape extension.
+
+## The plugin and extension model
+
+Kept simple on purpose. No open CAM project looked at for this plan uses dynamic or WebAssembly plugins for its
+operations.
+
+| A third party wants to add | How | Touches the core? | Works on |
+|---|---|---|---|
+| A machine | `machines/<id>.toml` in the user's data folder, or a PR | no | every engine |
+| A cutter, V-bit or material | the tool and material libraries, with provenance fields | no | every engine |
+| A controller dialect (post) | `posts/<id>.toml`: header and footer templates, number format, arcs, spindle, allowed G and M words | no | every engine; the checker reads the same file |
+| A project template | a `job.py` or a `project.json` | no | Python |
+| A host | an adapter in any language that speaks protocol v3 | no | depends on the transport |
+| An operation, as an experiment | a Python class registered through the `gcodile.ops` entry point, with its parameter schema | no | the Python engine only; `capabilities.ops` lists it only where it runs |
+| An operation, for every host | a PR to `gcodile-ops` (Rust) plus its Python twin or a reference test | yes, reviewed | every engine |
+| A checker rule | a PR to both checkers, with one finding code | yes, reviewed | every engine |
+
+What there is not:
+- no dynamic libraries;
+- no WebAssembly plugins of gcodile's own;
+- no scripting language in posts: templates are field substitution only (`{safe_z}`, `{rpm}`, `{tool}`). A dialect
+  that needs logic is a new ADR, not a template feature.
+
+Each of these would be a stable ABI to keep, and none has a user who needs it. gcodile is *itself* a plugin in
+SolidCraft, which is the one WebAssembly boundary that matters.
+
+An operation is a strategy: `plan(job, op, library) -> Plan`, model data in and model data out, where a plan holds
+the toolpaths in cutting order (one per cutter), the notes and the findings. Today there are two contracts:
+`generate(job) -> Toolpath` for a single-cutter operation (`Profile` in `gcodile/ops.py`, docstring at lines 1-6),
+and `plan(job)` for one with several cutters, such as a V-carving with clearing end mills, whose `generate` refuses
+(`gcodile/vcarve.py:489`). The build already prefers `plan` where it exists (`job.toolpaths_of`,
+`gcodile/job.py:81-96`). In the target a single-cutter operation returns a plan with one toolpath, and the contract
+moves from classes to a registry keyed by operation kind. The registry describes itself, and that description is
+`capabilities.ops` in `engine.hello`. In Rust an operation is a module in `gcodile-ops` behind a trait, compiled in.
+
+The plugin model gets its own ADR in phase 2 (planned ADR 0017), posts as data in phases 1-4 (planned ADR 0013).
+
+## The shared adapter contract
+
+Every adapter does exactly these steps. Anything else belongs in the core.
+
+1. Ask the engine for `engine.hello` and `library.list`. Hide what the engine cannot do.
+2. Collect 2D geometry in mm, in gcodile's frame (X0 Y0 front-left, Y up, Z0 stock top), with the host's object ids.
+3. Collect the intent per object (cut out, pocket, V-carve, …) using the engine's parameter schema.
+4. Write the lowest job version that holds it. Call `job.package` or `job.plan`.
+5. Show progress and offer cancel.
+6. Show the findings on the host's objects. Open or place the files the result names.
+
+A small **host kit** helps adapter authors: one stdlib-only Python file (`gcodile_host.py`: find the engine, hello,
+call, progress, cancel, findings to object ids) and one JS module for the WebAssembly builds. Engine discovery stays
+as ADR 0002 has it: `$GCODILE`, then `gcodile.conf`, then `PATH`. The kit is vendored into each adapter, because
+Inkscape and FreeCAD cannot install a private wheel into their Python.
+
+The kit is where cross-platform process handling lives, once, instead of in each adapter. Today's Inkscape code is
+POSIX-only: the progress window reads the engine's pipes with `select` and ends it with `os.killpg` in a new session
+(`inkscape/gcodile_progress.py`), and the Settings window finds its open instance through `SIGUSR1`, `pass_fds` and
+`select` on a pipe (`inkscape/gcodile_settings.py`). On Windows `select` works on sockets only, and ending the engine
+alone leaves its worker processes running. The kit therefore:
+- reads the engine's output on reader threads (or through `QProcess` in Qt hosts), never `select` on pipes;
+- starts the engine in a Windows Job Object that ends its children with it, and relies on the engine's stdin-EOF
+  watchdog everywhere ([protocol-v3.md](protocol-v3.md#progress-and-cancel));
+- cancels cooperatively first (`$/cancel`, or closing stdin in one-shot mode) and ends the process only after a
+  grace period;
+- keeps one window per kind with a cross-platform single-instance lock (a lock file and a local socket), not a
+  signal.
+
+Phase 2's exit gate runs the kit's tests on Linux, Windows and macOS.
+
+### Review checklist for an adapter
+
+An adapter PR passes review only when every answer is "yes":
+
+| # | Check |
+|---|---|
+| 1 | It holds no CAM logic: no offsets, depths, feeds, tab placement or ordering of its own. |
+| 2 | It copies no engine rule: no output file names, no finding texts, no unit or zero-point conversion beyond the host's own units to mm. |
+| 3 | It hard-codes no library: machines, cutters, V-bits and materials come from `library.list`. A static fallback entry is allowed where the host needs one at start-up, and is named as such. |
+| 4 | It asks `engine.hello` first and hides what the engine does not list. |
+| 5 | It writes the lowest job version that holds its content. |
+| 6 | It reports findings on the host's objects by `shape_id`, and reads file names from `artefacts`. |
+| 7 | It offers cancel. After a cancel or a forced end it calls `job.clear` and reports that nothing was made ([protocol-v3.md](protocol-v3.md#output-on-refusal-cancel-and-crash)). |
+| 8 | It has a headless round-trip test: host geometry in, engine call, files and findings out. |
+| 9 | It does not import gcodile (it is a separate process or an in-process binding, never a copy). |
+
+## Inkscape (exists; migrated in phase 3)
+
+**Today:** the extension in `inkscape/` (10 modules, about 2,550 lines) writes `job.json` v1 or v2, runs the engine
+one-shot over stdio, asks the handshake, shows progress lines in a window with Cancel, and has the Settings window
+(ADR 0008). Its debts against the contract above:
+- it repeats the engine's output names (`inkscape/gcodile_common.py:399-410` repeats `package.outputs` and
+  `PER_CUTTER`);
+- it hard-codes the machine and cutter ids in the `.inx` files (`inkscape/gcodile_make.inx:8-16`,
+  `inkscape/gcodile_inlay.inx:15-39`);
+- it groups regions itself.
+
+**Target:**
+- Write job v3 only when the job needs it. Read `artefacts` instead of computing file names, and delete the copied
+  `outputs` and `PER_CUTTER`.
+- Send curves as segments with ids. Region grouping moves into the core, so its rule holds for every host.
+- Show findings in the report window with each object's label and SVG id. An extension cannot change Inkscape's
+  live selection: it returns a changed document, not a selection.
+- The `.inx` option lists cannot be dynamic: Inkscape reads them at start-up. The machine, cutter and material choices
+  move out of the `.inx` files into the GTK windows, which are already separate processes
+  (`inkscape/gcodile_machining.py`) and offer the library from `library.list`. The `.inx` files keep only what does
+  not depend on the library.
+- The GTK windows are the fragile part. They use GTK 3 through `gi` (`inkscape/gcodile_set.py:18-19` says so in its
+  message), which Inkscape ships on Linux; its Windows and macOS bundles have had `gi` loading problems, and
+  Inkscape's move to GTK 4 will break `gi.require_version("Gtk", "3.0")` in all four windows
+  (`gcodile_progress.py`, `gcodile_machining.py`, `gcodile_window.py`, `gcodile_settings_window.py`). Phase 3
+  tests the windows on the Windows and macOS builds and keeps the window code behind one small module, so a GTK 4
+  port touches one place.
+
+**Transport:** stdio one-shot. **Compatibility:** the unchanged current extension must keep working against the v3
+engine (phase 2's exit gate). **ESTIMATE** 5-8 pd.
+
+## FreeCAD (new; phase 3, in three slices)
+
+FreeCAD has a full CAM workbench. gcodile should not compete with it on general CAM. gcodile adds the independent
+checker, V-carve and inlay, verified hobby-machine profiles and setup sheets. This rests on open decision OD4
+([README.md](README.md#open-decisions)): gcodile stays the engine and FreeCAD is a host.
+
+| Slice | What | Transport | ESTIMATE |
+|---|---|---|---:|
+| F1 | **Check a CAM-posted file.** A toolbar command takes the selected CAM job's posted `.nc`, its stock and its tool, calls `gcode.check`, and shows the findings, the minutes and a removal picture. No geometry export. | one-shot, through `QProcess` so the GUI stays responsive | 5-8 pd |
+| F2 | **gcodile operations on sketches and faces.** A planar sketch or a face outline goes into job v3, with the feature as `shape_id`. V-carve and inlay are the reason; cut out and pocket come with them. | one-shot | 8-12 pd |
+| F3 | **Live preview.** Session mode: `job.plan` on every sketch change, cancel on the next change; the toolpath preview drawn as an overlay in the 3D view. | session | 5-8 pd |
+
+- **FreeCAD today:** FreeCAD 26.3 (released 2026-12-03) is the first release on a calendar version scheme and
+  follows 1.1. Its CAM workbench gained 3+2 indexed machining, a machine library and editor with machine-based post
+  processing, Planar and Rotary Surface operations, a feeds and speeds helper and the simulator as a window. Addons
+  can use the toponaming API, which F2's `shape_id` for faces needs.
+- **Packaging:** an addon in FreeCAD's Addon Manager, pure Python, with the host kit vendored. An addon may only ask
+  for Python packages on FreeCAD's allow-list, and gcodile is not on it. How the engine reaches the user (a separate
+  install, or a verified first-run download by the addon) is open decision OD7
+  ([README.md](README.md#open-decisions)).
+- **Why F1 first:** what FreeCAD has that gcodile lacks is adaptive clearing, helix, drilling, dogbones, and lead-in
+  and lead-out. Only adaptive clearing is expensive to build. With F1 a FreeCAD user gets FreeCAD's adaptive
+  clearing *and* gcodile's independent check, and neither project depends on the other.
+- **Licence:** FreeCAD is LGPL-2.1, so the addon may carry any licence (OD6).
+- **Exit gate:** F1 checks a file posted by FreeCAD CAM on the Shapeoko profile.
+
+## SolidCraft (new; external in phase 3, in-app in phase 5)
+
+This rests on open decision OD3: "SolidCraft" is read as `tangency-labs/solidcraft`, a parametric 3D CAD in pure
+Rust under MIT OR Apache-2.0 (desktop, browser, headless CLI and an MCP server; v0.56.0 when this was
+written). It ships no CAM, its
+maintainer closed the in-tree CAM pull requests, and a draft RFC proposes CAM as a separate plugin workbench. gcodile
+should offer what that workbench will not have first: V-carve and inlay, the independent checker and setup sheets.
+It should not offer general 2.5D CAM.
+
+**External route (phase 3, ESTIMATE 5-10 pd).** A small `gcodile-solidcraft` tool in Python:
+1. It starts SolidCraft's CLI as an MCP server through SolidCraft's Python client (`pip install solidcraft`). The
+   client carries no binary: without a `solidcraft-cli` of its version, it downloads one from SolidCraft's GitHub
+   release on first use (about 100 MB, about 200 MB on macOS), checked against the release's checksums.
+   `SOLIDCRAFT_CLI` points it at an installed one, and `SOLIDCRAFT_NO_DOWNLOAD=1` turns the download off. That
+   outward download is the user's to allow; the tool says so before it runs, under the same answer as OD7.
+2. It reads a 2D profile of the design: a sketch, a planar face or a sheet's flat pattern (see the commands below).
+3. It turns the profile into job v3, with SolidCraft feature ids as `shape_id`.
+4. It calls the engine in session mode and writes the files next to the design.
+
+This route depends on nothing unstable: SolidCraft's plugin ABI is 0.x, and a minor version may break the one before
+it. Phase 3 starts by reading the exact output schemas of these commands, which were not read for this plan.
+
+**In-app route (phase 5).** The Rust core compiled as a component of SolidCraft's `command-plugin` world
+(`craft:plugin`):
+- SolidCraft calls `entry.execute(entry, params)` with the menu entry's name and its parameters as JSON;
+- `commands.run` reads geometry. The source is a sketch, a planar face or a sheet-metal flat pattern:
+  - `document.inspect` gives the sketches with their curves and profiles (within the 1 MiB result cap);
+  - `model.edges` and `model.faces` give a body's faces and edges, from which a planar face's outline comes;
+  - `sheet.flat_pattern` (`summary: true`) gives a flat pattern's outline as lines, arcs and circles;
+  - `sketch.export_dxf` and `sketch.export_svg` write a sketch to a file, which needs a write-folder grant;
+- `files.write-file(grant, path, data)` writes the `.nc` into a folder the user grants. Writing several files is
+  not atomic in SolidCraft, so the component writes the setup sheet last and names every file in its result;
+- `control.progress` and `control.cancelled` for progress and cancel;
+- the run's changes to the design as one undo step;
+- settings in `user-storage` (per user, outside designs: at most 128 keys and 64 KiB), and per-design data such as
+  the chosen cutters in the design's plugin `storage` (`storage@0.1`);
+- one `.wasm` file for every system, and later the browser.
+
+It runs inside SolidCraft's plugin limits. The defaults, and the ceilings a user can raise them to:
+
+| Limit | Default | User ceiling |
+|---|---|---|
+| fuel (metered WebAssembly operations) | 10,000,000 | 100,000,000,000 |
+| memory | 64 MiB | 128 MiB |
+| compute time per call | 5 s | 30 s for commands |
+| host calls | 256 | set by the user |
+| params, one host result, the final result | 1 MiB each | - |
+| component input | 16 MiB | - |
+
+The defaults do not fit a V-carve. B2-clear's whole build takes 13.6 s in the Python engine (`bench/baseline.json`),
+nearly three times the 5 s deadline; whole-job times in Rust are not measured yet. The default fuel is the tighter
+limit: 10,000,000 metered operations, where SolidCraft's runtime documentation notes that a substantial compiled CAD
+routine can use billions. So the component's manifest asks for raised limits, and V-carve's fuel, peak memory and time must be measured on the
+bench cases built for WebAssembly before release. Results stay under 1 MiB because previews travel as files
+([protocol-v3.md](protocol-v3.md#previews-as-data)).
+
+**Entry gate for the in-app route:**
+- the owner confirms in-app scope (OD1);
+- `craft:plugin` reaches 1.0, or the owner accepts following its 0.x breaks;
+- phase 5's V-carve passes its tolerance gate ([geometry-and-tolerances.md](geometry-and-tolerances.md)).
+
+It gets its own ADR then (planned ADR 0019).
+
+**Licence:** SolidCraft is MIT OR Apache-2.0, at the user's option. A separately distributed component talks to
+SolidCraft across the WIT boundary and does not link its code, so it may carry gcodile's own licence, whatever OD6
+decides. Code taken into SolidCraft's own tree would need MIT OR Apache-2.0. Whether SolidCraft would bundle a
+separately licensed component is not known (OD6).
+
+## The next hosts, ranked
+
+| Rank | Host | Route | Reason | Phase |
+|---:|---|---|---|---|
+| 1 | **Browser check page, CNCjs widget** | WebAssembly + JS, checker build only | Every job ends at a G-code sender. The independent checker is gcodile's most reusable part, it is small, and it is the first part phase 4 makes WebAssembly-clean. | 4 |
+| 2 | **Rayforge** (MIT, a Python laser and CNC app over a Rust geometry library) | PyO3 or stdio | Laser plus CNC, Python like gcodile; the owner runs a laser. Its geometry library is a possible collaboration, not a dependency: its dependencies and its offset drift keep it out today ([geometry-and-tolerances.md](geometry-and-tolerances.md#backend-policy)). | after 3 |
+| 3 | **Blender** with CAD Sketcher or Fabex | PyO3 wheel in a Blender extension | Maker art and a 3D pipeline. Blender's extension platform takes native code only as Python wheels, one per platform and Python version, not as a separate program, and lists extensions under GPL-3.0-or-later | after 4 |
+| 4 | **File pipelines**: SolveSpace, OpenSCAD, LibreCAD, QCAD | no adapter: `gcodile package` on DXF or SVG through a formats reader, and a how-to page | Common sources of parts; no code per host once a DXF reader exists | any time after 2 |
+| 5 | **MeerK40t** | its plugin entry point, PyO3 or stdio | An open laser app with a real plugin API | later |
+| 6 | **KiCad** | IPC plugin, separate process | Only once a PCB operation exists; FlatCAM and pcb2gcode own isolation routing | not planned |
+
+**Considered, later.** Not ranked yet, each with the reason:
+- **gSender** (Sienci Labs' G-code sender for GRBL and grblHAL, v1.6.6 released 2026-12-02): the closest sender to
+  the owner's Shapeoko. The checker widget of rank 1 is the way in; a gSender plugin waits until the browser check
+  page exists.
+- **Kiri:Moto** (MIT, browser CAM in JavaScript): a peer more than a host, with its own CAM engine. Worth comparing
+  against when phase 5's browser build exists.
+- **LinuxCNC and FluidNC**: controllers with their own interfaces. gcodile reaches them through a post (a dialect
+  file) and the browser checker, not an adapter.
+
+Every new host follows the contract and checklist above. A host that needs something the protocol lacks gets an
+additive capability, not a private side channel.

@@ -12,6 +12,7 @@ One decision per record, numbered `NNNN-short-title.md`, from [template.md](temp
 | [0006](0006-job-json-v2-handshake-and-progress.md) | job.json version 2 for V-carve, written only when needed; one schema for both sides; an engine handshake; progress lines on stderr | Accepted |
 | [0007](0007-laser-scripts-retired.md) | The `laser/` scripts are retired in favour of `gcodile.laser`: `gcodile laser check \| burn \| stack`, the scripts archived unchanged | Accepted |
 | [0008](0008-settings-command-for-the-inkscape-settings-window.md) | `gcodile settings` (show, set, reset; one JSON line) and the handshake key "settings" for the Inkscape Settings window; Make warns about raised presets | Accepted |
+| [0009](0009-reusable-core-with-thin-host-adapters.md) | One reusable core behind one versioned host protocol, adapters with no CAM logic, Rust growing behind that boundary kernel by kernel against the Python version, `job.py` kept as a front end ([target/](../target/README.md)) | Proposed |
 
 ## Rules
 
