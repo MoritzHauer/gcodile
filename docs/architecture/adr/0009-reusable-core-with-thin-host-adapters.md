@@ -1,6 +1,6 @@
 # 0009. One reusable core behind one versioned host protocol, thin host adapters, Rust growing behind that boundary
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 
 ## Context
@@ -46,9 +46,12 @@ when it passes the gates in [target/geometry-and-tolerances.md](../target/geomet
 Python version as the oracle. The Python checker stays the independent reference
 ([ADR 0001](0001-checker-independent-of-generators.md)). A Python kernel is removed only by its own ADR.
 
-**`job.py` stays a front end, as planned on under open decision OD2.** `job.py`, the workflow, the app and the CLI
-stay Python and call the core through the Python API, later through a PyO3 binding with a Python fallback. If the
-owner answers OD2 with no, this paragraph is replaced by a new ADR.
+**`job.py` is not a priority front end (OD2); the PyO3 binding is kept for now as the Python engine bridge and test
+oracle (OD8).** The build makes no promise that the `job.py` Python API stays stable. Today's Python engine (and so
+the Inkscape extension), the workflow, the app and the CLI stay Python and call the Rust kernels through an optional
+PyO3 binding with a Python fallback, so the Rust kernels reach the Python engine from phase 4 and the existing Python
+tests can check them directly. The owner may revisit dropping the PyO3 binding for a JSON-protocol-only core later
+(OD8, [target/README.md](../target/README.md#open-decisions)).
 
 This ADR sets the frame only. The model package, the protocol, posts as data, the Rust workspace, the geometry and
 tolerance policy, the plugin model, the licence and the SolidCraft component each get their own ADR in their phase
@@ -60,7 +63,7 @@ tolerance policy, the plugin model, the licence and the SolidCraft component eac
 - **Stay as today: Python core, one adapter per host built like the Inkscape one.** Each new host copies output names
   and library ids, and WebAssembly hosts stay out of reach.
 - **A big-bang Rust rewrite.** ESTIMATE 130-200 pd for one developer, with no deliverable until the end. It loses
-  `job.py` as the project format and the Python tests as oracle, and the speed it promises is mostly already won by
+  the Python engine bridge and the Python tests as direct oracle, and the speed it promises is mostly already won by
   algorithm fixes.
 - **Make FreeCAD CAM (or another CAM) the core.** It ties every host to one CAD application and cannot run in a
   browser or a SolidCraft plugin. FreeCAD stays a host whose files gcodile checks; whether gcodile stays the engine

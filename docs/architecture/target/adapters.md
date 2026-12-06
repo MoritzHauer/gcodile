@@ -13,7 +13,7 @@ operations.
 | A machine | `machines/<id>.toml` in the user's data folder, or a PR | no | every engine |
 | A cutter, V-bit or material | the tool and material libraries, with provenance fields | no | every engine |
 | A controller dialect (post) | `posts/<id>.toml`: header and footer templates, number format, arcs, spindle, allowed G and M words | no | every engine; the checker reads the same file |
-| A project template | a `job.py` or a `project.json` | no | Python |
+| A project template | a `project.json` (or a `job.py`, though `job.py` is not a priority front end under OD2) | no | Python |
 | A host | an adapter in any language that speaks protocol v3 | no | depends on the transport |
 | An operation, as an experiment | a Python class registered through the `gcodile.ops` entry point, with its parameter schema | no | the Python engine only; `capabilities.ops` lists it only where it runs |
 | An operation, for every host | a PR to `gcodile-ops` (Rust) plus its Python twin or a reference test | yes, reviewed | every engine |
@@ -145,8 +145,8 @@ checker, V-carve and inlay, verified hobby-machine profiles and setup sheets. Th
 
 ## SolidCraft (new; external in phase 3, in-app in phase 5b)
 
-This rests on open decision OD3: "SolidCraft" is read as `tangency-labs/solidcraft`, a parametric 3D CAD in pure
-Rust under MIT OR Apache-2.0 (desktop, browser, headless CLI and an MCP server; v0.56.0 when this was
+Confirmed under OD3 ([README.md](README.md#open-decisions)): SolidCraft is `tangency-labs/solidcraft`, a parametric
+3D CAD in pure Rust under MIT OR Apache-2.0 (desktop, browser, headless CLI and an MCP server; v0.56.0 when this was
 written). It ships no CAM, its
 maintainer closed the in-tree CAM pull requests, and a draft RFC proposes CAM as a separate plugin workbench. gcodile
 should offer what that workbench will not have first: V-carve and inlay, the independent checker and setup sheets.
@@ -218,10 +218,10 @@ separately licensed component is not known (OD6).
 | Rank | Host | Route | Reason | Phase |
 |---:|---|---|---|---|
 | 1 | **Browser check page, CNCjs widget** | WebAssembly + JS, checker build only | Every job ends at a G-code sender. The independent checker is gcodile's most reusable part, it is small, and phase 4 makes it WebAssembly-clean (verified by a headless smoke harness); the browser UI itself remains open under OD1 ([README.md](README.md#open-decisions)). | open (OD1; after 4) |
-| 2 | **Rayforge** (MIT, a Python laser and CNC app over a Rust geometry library) | PyO3 or stdio | Laser plus CNC, Python like gcodile; the owner runs a laser. Its geometry library is a possible collaboration, not a dependency: its dependencies and its offset drift keep it out today ([geometry-and-tolerances.md](geometry-and-tolerances.md#backend-policy)). | after 3 |
-| 3 | **Blender** with CAD Sketcher or Fabex | PyO3 wheel in a Blender extension | Maker art and a 3D pipeline. Blender's extension platform takes native code only as Python wheels, one per platform and Python version, not as a separate program, and lists extensions under GPL-3.0-or-later | after 4 |
+| 2 | **Rayforge** (MIT, a Python laser and CNC app over a Rust geometry library) | PyO3 (kept for now, OD8) or stdio | Laser plus CNC, Python like gcodile; the owner runs a laser. Its geometry library is a possible collaboration, not a dependency: its dependencies and its offset drift keep it out today ([geometry-and-tolerances.md](geometry-and-tolerances.md#backend-policy)). | after 3 |
+| 3 | **Blender** with CAD Sketcher or Fabex | PyO3 wheel (kept for now, OD8) in a Blender extension | Maker art and a 3D pipeline. Blender's extension platform takes native code only as Python wheels, one per platform and Python version, not as a separate program, and lists extensions under GPL-3.0-or-later | after 4 |
 | 4 | **File pipelines**: SolveSpace, OpenSCAD, LibreCAD, QCAD | no adapter: `gcodile package` on DXF or SVG through a formats reader, and a how-to page | Common sources of parts; no code per host once a DXF reader exists | any time after 2 |
-| 5 | **MeerK40t** | its plugin entry point, PyO3 or stdio | An open laser app with a real plugin API | later |
+| 5 | **MeerK40t** | its plugin entry point, PyO3 (kept for now, OD8) or stdio | An open laser app with a real plugin API | later |
 | 6 | **KiCad** | IPC plugin, separate process | Only once a PCB operation exists; FlatCAM and pcb2gcode own isolation routing | not planned |
 
 **Considered, later.** Not ranked yet, each with the reason:

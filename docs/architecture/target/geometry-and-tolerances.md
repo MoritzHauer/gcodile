@@ -49,7 +49,7 @@ What this means:
 
 | Engine | Geometry | When |
 |---|---|---|
-| Python engine (CLI, app, Inkscape, FreeCAD) | shapely/GEOS and pyvoronoi, with optional Rust kernels for the checker (the engagement check first) and the medial walk | phases 1-4, and after them while it passes its benches |
+| Python engine (CLI, app, Inkscape, FreeCAD) | shapely/GEOS and pyvoronoi, with optional Rust kernels through PyO3 (kept for now under OD8) for the checker (the engagement check first) and the medial walk | phases 1-4, and after them while it passes its benches |
 | Rust engine and WebAssembly builds | geo / i_overlay and boostvoronoi behind `gcodile-geom` | phase 5a (core), phase 5b (transports) |
 | Not used | the C++ Clipper2 wrapper (not WebAssembly), raygeo as a backend (see below), OpenCASCADE (no B-rep need), GEOS through FFI in Rust (a C dependency, not WebAssembly) | - |
 
@@ -95,7 +95,7 @@ one fix round stays Python, and the decision is written down ([roadmap.md](roadm
 
 | Oracle | What it guards | Phase |
 |---|---|---|
-| **The 744 tests** (at `f7f32a3`: 554 in the default run, 143 slow, 47 bench; `pytest --collect-only`) | behaviour through the Python API. Through PyO3 they run against the Rust kernels unchanged; that is why keeping `job.py` first-class (OD2) is also the cheapest test strategy | all |
+| **The 744 tests** (at `f7f32a3`: 554 in the default run, 143 slow, 47 bench; `pytest --collect-only`) | behaviour through the Python engine and API. Even though `job.py` is not a priority front end (OD2), keeping the PyO3 binding for now (OD8; may be revisited later) lets these tests run directly against the Rust kernels unchanged as the cheapest test oracle | all |
 | **Bench B1-B7, G1, `bench/baseline.json`** | speed, and the accuracy metric against an engine-free ideal surface | all; a Rust kernel adds its own rows, and the baseline is re-measured after each phase |
 | **Golden fixtures** (new in phase 1a) | `tests/golden/<case>/`: job.json v1/v2/v3, pair.json, a `.nc` from other software; the expected result JSON, findings and codes, toolpath polylines, preview data, and the `.nc` | recorded from the Python engine in phase 1a before phase 4 starts (with settings isolated from personal overlays); frozen; changed only in a PR that says why |
 | **The Python checker** | every generator's output, Python or Rust | all |

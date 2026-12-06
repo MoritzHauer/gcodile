@@ -98,7 +98,7 @@ documents is a new key that old extensions ignore.
 
 ADR 0002's rule becomes the general one: **an adapter that can start a process uses the engine over stdio.** The
 in-process transports are for hosts that cannot start one (SolidCraft plugins, browsers) or that are Python already
-(PyO3).
+(PyO3, kept for now under OD8).
 
 ## Progress and cancel
 
@@ -108,7 +108,7 @@ in-process transports are for hosts that cannot start one (SolidCraft plugins, b
 | stdio session | `$/progress` notifications | `$/cancel {"id"}`; the engine answers that request with error `-32800`. EOF on stdin ends the session | staged |
 | WebAssembly component | `control.progress(fraction, message)` | the core polls `control.cancelled()` through the cancel token | files only into a folder the user granted, one `files.write-file` call each; publishing several files is not atomic. The result is one undo step |
 | WebAssembly + JS | a JS callback | an `AbortSignal` mapped onto the cancel token | no files: artefacts come back as bytes |
-| PyO3 | a Python callable (today's `Progress` type, `gcodile/job.py:77`) | a cancel flag object; Ctrl-C sets it | Python writes the files |
+| PyO3 (OD8) | a Python callable (today's `Progress` type, `gcodile/job.py:77`) | a cancel flag object; Ctrl-C sets it | Python writes the files |
 
 - **The cancel token is core data.** Every long loop (offset levels, the medial walk, the sweep) checks it between
   steps. WebAssembly has no signals, so cooperative cancel is the only kind that works everywhere.
@@ -218,7 +218,7 @@ fault.
 | stdio session | `gcodile engine serve` | FreeCAD live preview, the SolidCraft external bridge, Blender without a wheel | no start-up cost per request; progress and cancel as messages |
 | WebAssembly component | `gcodile-component` (SolidCraft's WIT world `craft:plugin@0.2.0`) | SolidCraft in-app | the only way into a SolidCraft plugin |
 | WebAssembly + JS | `gcodile-wasm` | phase 4: headless CI smoke harness; browser UI hosts (check page, CNCjs widget, browser app) remain open under OD1 | no install; the checker alone is small |
-| PyO3 | `gcodile-py` (abi3 wheel) | phase 4: direct kernel functions for `job.py`, workflow, app and CLI; phase 5b: `call(method, json)` for Blender, Rayforge and MeerK40t add-ons | Python hosts call in-process |
+| PyO3 (OD8) | `gcodile-py` (abi3 wheel) | phase 4: direct kernel functions bridging today's Python engine (workflow, app, CLI, Inkscape) and the Python test suite; phase 5b: `call(method, json)` for Blender, Rayforge and MeerK40t add-ons | Python engine bridge and direct test oracle from phase 4; in-process Python hosts from phase 5b |
 
 There is no C ABI. No host has asked for one, and it would be a fifth surface to keep stable.
 
@@ -296,11 +296,11 @@ sequenceDiagram
   P-->>U: verdict, findings with line numbers, picture
 ```
 
-**PyO3 (`job.py` from phase 4; external Python hosts from phase 5b):**
+**PyO3 (Python engine bridge and test oracle from phase 4; external Python hosts from phase 5b; kept for now under OD8):**
 
 ```mermaid
 sequenceDiagram
-  participant J as job.py / workflow / app
+  participant J as Inkscape / CLI / app / tests
   participant P as gcodile (Python package)
   participant R as native module (PyO3, optional)
   J->>P: build(job)
@@ -317,7 +317,8 @@ sequenceDiagram
 An external Python host (a Rayforge or Blender add-on) uses the second PyO3 surface from phase 5b: it calls
 `call("job.package", json)` on the native module and gets the same answer as from `engine call`, without a process.
 
-The PyO3 path depends on open decision OD2 ([README.md](README.md#open-decisions)). SolidCraft in-app scope is
-confirmed under OD1, while `gcodile-component` still depends on OD3 and on `craft:plugin` reaching 1.0 (or acceptance
-of 0.x breaks) in phase 5b. All browser UI hosts (both the checker-only page and a full browser app) remain open under
-OD1.
+The PyO3 path is kept for now under OD8 ([README.md](README.md#open-decisions)) as the Python engine bridge and direct
+test oracle (the owner may revisit dropping it for a JSON-protocol-only core later), now that OD2 marked `job.py` as
+not a priority front end. SolidCraft (`tangency-labs/solidcraft`, confirmed under OD3) in-app scope is confirmed under
+OD1, while `gcodile-component` still depends on `craft:plugin` reaching 1.0 (or acceptance of 0.x breaks) in phase 5b.
+All browser UI hosts (both the checker-only page and a full browser app) remain open under OD1.

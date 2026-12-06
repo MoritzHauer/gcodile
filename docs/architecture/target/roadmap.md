@@ -15,18 +15,18 @@ Listed in the Rust-first execution order chosen under OD5 ([README.md](README.md
 |---|---|---:|---|
 | 0 | Write down today and the goal | 2-4 pd | current-state docs that match the code; these goal docs; ADR 0009 |
 | 1a | Minimal Python prerequisites for Rust | 8-13 pd | a plain-data model package, finding-code registry, profile provenance, a light checker with heightmap and medial seams, frozen golden fixtures |
-| 4 | Rust strangler behind the Python API (headless WASM and early component smoke) | 24-36 pd | the first Rust in the repo: G-code dialect and post, verifier kernels, medial walk and `vcarve.simplify`, optional PyO3 wheel with Python fallback, headless WebAssembly smoke and early SolidCraft memory/fuel check (browser UI deferred under OD1) |
+| 4 | Rust strangler behind the Python engine (headless WASM and early component smoke) | 24-36 pd | the first Rust in the repo: G-code dialect and post, verifier kernels, medial walk and `vcarve.simplify`, optional PyO3 wheel (kept for now under OD8) with Python fallback, headless WebAssembly smoke and early SolidCraft memory/fuel check (browser UI deferred under OD1) |
 | 5a | WebAssembly-clean Rust milling core | 26-34 pd | host-agnostic pure-Rust geometry, milling operations (profile, pocket, trace, V-carve, V-engrave), pure-data planner, and verified SolidCraft memory/fuel envelope (built before `craft:plugin` 1.0) |
 | 1b | Remaining Python seams and contract freezing | 10-17 pd | remaining seams (stack, laser, plate, milled, inlay, viewer), remaining schemas, full `import-linter` contracts with zero ignores |
 | 2 | Protocol v3 on the Python engine | 10-15 pd | one protocol for all hosts, cancel, findings tied to host objects, staging folders, host kit, `gcodile.ops` registry |
-| 5b | Rust transports, `gcodile-protocol` and SolidCraft in-app component | 19-36 pd | `gcodile-protocol` (booked once here), `gcodile-formats`, `gcodile-render`, `gcodile-engine` binary, SolidCraft `gcodile-component` (gated on `craft:plugin` 1.0 or 0.x acceptance), PyO3 `call(method, json)` |
+| 5b | Rust transports, `gcodile-protocol` and SolidCraft in-app component | 19-36 pd | `gcodile-protocol` (booked once here), `gcodile-formats`, `gcodile-render`, `gcodile-engine` binary, SolidCraft `gcodile-component` (gated on `craft:plugin` 1.0 or 0.x acceptance), PyO3 `call(method, json)` (OD8) |
 | 3 | Adapters on v3: Inkscape migration, FreeCAD, SolidCraft external | 23-38 pd | gcodile in three hosts; FreeCAD users can check their CAM files; SolidCraft external route (optional once in-app is targeted: 18-28 pd without it) |
 | 6 | (optional) inlay, plates and stacks in Rust | 45-70 pd | everything in every host |
 
 ## Phase 0: write down today and the goal (2-4 pd)
 
-- **Delivers**: the current-state architecture docs brought in line with the code; ADRs 0006-0008 accepted; these goal
-  docs and ADR 0009.
+- **Delivers**: the current-state architecture docs brought in line with the code; ADRs 0006-0009 accepted; these goal
+  docs.
 - **Exit gate**: the docs PRs merged on the owner's word.
 - **Kill criterion**: none; the docs are worth having whatever comes next.
 
@@ -132,7 +132,7 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
   - Inkscape on v3 (5-8 pd);
   - FreeCAD slices F1 and F2 (13-20 pd), F3 later; this rests on OD4;
   - SolidCraft external route (5-10 pd, optional once the in-app plugin in phase 5b is targeted; skipping it leaves
-    phase 3 at 18-28 pd); this rests on OD3.
+    phase 3 at 18-28 pd; SolidCraft confirmed under OD3).
 
   One developer builds them one after another; the order follows the owner's priorities.
 - **Exit gate**:
@@ -152,11 +152,12 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
   - the owner's licence answer (OD6) before the first crate or wheel is published. Building in the repo (with
     `publish = false`) does not need it.
 - **Work, in this order**:
-  1. **R1, workspace, model, dialect, post and PyO3 (8-12 pd)**: a `native/` cargo workspace; CI with `cargo test`,
-     the `wasm32` build of every core crate, `cargo deny` with a licence allow-list, and the `cargo metadata` layer
-     check; `gcodile-model`; `gcodile-dialect` (dialect data and the parser, no writer); `gcodile-post` (toolpath to
-     G-code text, posts as data); `gcodile-py`; an optional native wheel (maturin, abi3). The Python package uses it
-     when present and falls back otherwise. The dialect keeps today's two readings: the strict allow-list for
+  1. **R1, workspace, model, dialect, post and PyO3 (8-12 pd; PyO3 kept for now under OD8)**: a `native/` cargo workspace; CI
+     with `cargo test`, the `wasm32` build of every core crate, `cargo deny` with a licence allow-list, and the
+     `cargo metadata` layer check; `gcodile-model`; `gcodile-dialect` (dialect data and the parser, no writer);
+     `gcodile-post` (toolpath to G-code text, posts as data); `gcodile-py` (OD8); an optional native wheel (maturin,
+     abi3). Today's Python engine (and so the Inkscape extension) and the existing Python test suite use it when
+     present and fall back otherwise. The dialect keeps today's two readings: the strict allow-list for
      gcodile's own files (`STRICT_G`, `STRICT_M`, `gcodile/gcode.py:41-42`) and the lenient one for other software's
      files, which accepts more G-words and records any M-word (`gcode.py:110, 124-125`). The post keeps the precision
      per operation (3 decimals by default, `post.py:19`; 5 for the inlay pair, `inlay.py:72`) and the air frame
@@ -200,8 +201,12 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
   the browser check page deferred until OD1 confirms browser hosts).
 - **Kill criterion**: a kernel that fails its gates after one fix round stays Python, and the decision is written
   down. The engagement check carries the largest measured time in R2; the medial walk is about 1.1 s of a B2 build.
-- Because OD1 confirmed the SolidCraft in-app plugin, every phase 4 crate is kept WebAssembly-clean from the start.
-  Under OD2 "no" `gcodile-py` and the Python fallback change.
+- Because OD1 confirmed the SolidCraft in-app plugin (confirmed as `tangency-labs/solidcraft` under OD3), every phase 4
+  crate is kept WebAssembly-clean from the start. Under OD2 `job.py` is not a priority front end; under OD8
+  ([README.md](README.md#open-decisions)) `gcodile-py` and the Python fallback are kept for now as the Python engine
+  bridge and direct test oracle (the owner may revisit dropping them for a JSON-protocol-only core later, which would
+  save about 4-6 pd, **ESTIMATE**, at the cost of the direct test oracle and reaching users only once the Rust engine
+  replaces the Python one).
 
 ## Phase 5: WebAssembly-clean core and transports (45-70 pd; split into 5a and 5b)
 
@@ -255,10 +260,10 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
   - `gcodile-render` (PNG previews with tiny-skia, removal heightmap export);
   - `gcodile-engine` (native stdio CLI binary);
   - `gcodile-component` (SolidCraft in-app plugin targeting `craft:plugin`, planned ADR 0019);
-  - `gcodile-py`'s second surface `call(method, json)` for external Python hosts;
+  - `gcodile-py`'s second surface `call(method, json)` for external Python hosts (kept for now under OD8);
   - public JS API in `gcodile-wasm` and a browser app engine only if browser hosts are confirmed under OD1.
 - **Exit gate (5b)**:
-  - protocol v3 conformance goldens pass on `gcodile-engine`, `gcodile-component` and `gcodile-py::call`;
+  - protocol v3 conformance goldens pass on `gcodile-engine`, `gcodile-component` and `gcodile-py::call` (OD8);
   - `gcodile-component` passes the adapter review checklist ([adapters.md](adapters.md#review-checklist-for-an-adapter))
     and runs end-to-end inside SolidCraft within its plugin limits.
 - **Delivers on its own**: the SolidCraft in-app plugin; a Rust engine binary that needs no Python for profile, pocket
@@ -272,8 +277,8 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
 
 Only when a WebAssembly host needs inlays or stacks. Until then those jobs run on the Python engine, and WebAssembly
 builds do not list them in `capabilities.ops`. Phases 5 and 6 together are "everything in Rust" for milling.
-`job.py`, the workflow, the app, the Python checker and the laser still stay Python. A Rust port of the laser comes
-later, and only when a host asks for it.
+The workflow, the app, the Python checker and the laser still stay Python (`job.py` is not a priority front end under
+OD2). A Rust port of the laser comes later, and only when a host asks for it.
 
 - **Entry gate**: a WebAssembly host that needs inlays or stacks; phase 5 done.
 - **Delivers on its own**: inlays, plates and stacks in every host.
@@ -329,7 +334,7 @@ much runs at once.
 | *Cross-check: Python / non-Rust work (phases 1a, 1b, 2, 3)* | *51-83 pd* |
 | *Cross-check: Rust work (phases 4, 5a, 5b, 6)* | *114-176 pd* |
 | **Everything, phases 1-6, excluding phase 0 (2-4 pd)** | **165-259 pd** |
-| For comparison: a big-bang full port | 130-200 pd, and it loses `job.py` |
+| For comparison: a big-bang full port | 130-200 pd, with no deliverable until the end and no Python test oracle |
 
 Reconciliation with the original unsplit estimates: `P1a (8-13) + P1b (10-17) = 18-30 pd`; `P5a (26-34) + P5b (19-36)
 = 45-70 pd` (with `gcodile-protocol` booked once, in phase 5b, and the 1 pd zero-WASI component smoke moved forward to
@@ -338,28 +343,30 @@ after phase 1a freezes `heightmap.py`/finding codes/goldens, plus `vcarve.simpli
 smoke (`1 pd`). That `-4` to `-10 pd` net change in phase 4 brings total Rust work from `118-186 pd` to `114-176 pd`
 and everything (phases 1-6) from `169-269 pd` to `165-259 pd`.
 
-The staged path does not make Rust cheaper. It keeps `job.py` and the Python API, lets the owner stop after any phase
-without a half-finished rewrite, and puts the Python version behind every Rust step as the oracle. Its price: for a
-while two implementations of the same kernels must agree (risk K8).
+The staged path does not make Rust cheaper. It lets the owner stop after any phase without a half-finished rewrite,
+keeps today's Python engine working through the transition, and puts the Python version behind every Rust step as the
+oracle (with the PyO3 binding kept for now under OD8; the owner may revisit dropping it later, which would save about
+4-6 pd, **ESTIMATE**, at the cost of the direct test oracle and reaching users only once the Rust engine replaces the
+Python one). Its price: for a while two implementations of the same kernels must agree (risk K8).
 
 ## ADRs per phase
 
-ADR 0009 (the frame) is written now. The others are planned; the numbers are proposals and may shift when they are
+ADR 0009 (the frame) is accepted. The others are planned; the numbers are proposals and may shift when they are
 written. Each is Proposed in its PR and Accepted on merge ([adr/README.md](../adr/README.md)).
 
 | # | ADR | Phase | Relation |
 |---|---|---|---|
-| 0009 | [Reusable core with thin host adapters](../adr/0009-reusable-core-with-thin-host-adapters.md) | 0 | written; the frame for the rest |
+| 0009 | [Reusable core with thin host adapters](../adr/0009-reusable-core-with-thin-host-adapters.md) | 0 | accepted; the frame for the rest |
 | 0010 | Plain-data model package and the finding-code registry | 1a | new |
 | 0011 | Host protocol v3: JSON-RPC over NDJSON, families, versions, `engine.hello` as a superset, the error model, the staging folder | 2 | extends 0002 and 0006 and hard-to-change entry 3 |
 | 0012 | Profiles get a schema version and provenance fields | 1a | extends 0004 |
 | 0013 | Posts as data | 4 | new |
-| 0014 | Rust workspace and optional native wheel: the crate graph, the WebAssembly-clean rule, `cargo deny`, the Python fallback | 4 | amends 0003 |
+| 0014 | Rust workspace and optional native wheel: the crate graph, the WebAssembly-clean rule, `cargo deny`, the Python fallback | 4 | amends 0003; PyO3 wheel kept for now under OD8 |
 | 0015 | Verifier independence across two languages: the parity rule, both checkers per rule | 4 | extends 0001 |
 | 0016 | Geometry backend and tolerance policy | 4-5a | new; hard-to-change entry 5 |
 | 0017 | Plugin and extension model: data, an entry-point registry, nothing binary | 2 | new |
 | 0018 | Licence | when the owner answers OD6 | new |
-| 0019 | SolidCraft in-app component | 5b | new; SolidCraft in-app confirmed under OD1, rests on OD3 |
+| 0019 | SolidCraft in-app component | 5b | new; SolidCraft (`tangency-labs/solidcraft`, OD3) in-app confirmed under OD1 |
 | 0020 | User data home (D15) | 1b-2 | new |
 
 ## Risks
@@ -375,7 +382,7 @@ written. Each is Proposed in its PR and Accepted on merge ([adr/README.md](../ad
 | K7 | The user data home (D15) is not designed | certain / medium | planned ADR 0020 before phase 2 offers `settings.*` to new hosts |
 | K8 | **The strangler stalls half-way**: two implementations of the same kernels, kept in step forever | medium / high | port per kernel, each with a gate; delete a Python kernel only by ADR after a full release cycle; never start a kernel without its exit test written |
 | K9 | **Weaker independence in WebAssembly-only hosts** (Rust checker on Rust output) | certain there / medium | separate crates, the `cargo metadata` check, differential CI against the Python checker |
-| K10 | **SolidCraft's identity or API**: the identity is not certain (OD3); `craft:plugin` is 0.x and may break | medium / medium | phase 5a builds the host-agnostic milling core with zero `craft:plugin` ABI dependency; only phase 5b's `gcodile-component` waits on `craft:plugin` 1.0 or the owner's acceptance of 0.x breaks (and phase 3's external route has no plugin ABI dependency) |
+| K10 | **SolidCraft's plugin API**: `craft:plugin` is 0.x and may break (identity confirmed as `tangency-labs/solidcraft` under OD3) | medium / medium | phase 5a builds the host-agnostic milling core with zero `craft:plugin` ABI dependency; only phase 5b's `gcodile-component` waits on `craft:plugin` 1.0 or the owner's acceptance of 0.x breaks (and phase 3's external route has no plugin ABI dependency) |
 | K11 | **Capacity**: one maintainer, Rust plus Python plus four hosts | likely / high | phases run one after another and deliver alone; phase 5 splits into host-agnostic core (5a) and transports (5b), and phase 6 is optional; agents implement against written specs, and the one maintainer's review bounds how much runs at once |
 | K12 | **Protocol lock-in**: once third-party adapters ship, v3 is public | certain / medium | additive-only versions; the schemas in `gcodile/data/`; the golden fixtures as conformance tests for adapter authors |
 | K13 | **One random-number hook in WebAssembly builds**: boostvoronoi pulls in getrandom 0.3 (through cpp_map and rand). On `wasm32-unknown-unknown` it needs `getrandom_backend="custom"`, a global RUSTFLAGS setting, and only one crate in the build may define the hook | likely / medium | only leaf WebAssembly binaries (`gcodile-wasm`, the component smoke guest and later `gcodile-component`) define the hook, never a core crate; it is a deterministic PRNG, never zeros; the `wasm32` CI build checks it |

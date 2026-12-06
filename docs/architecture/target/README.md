@@ -2,7 +2,7 @@
 
 This folder describes where gcodile's architecture is going, not what it is. The current state is in the numbered
 sections one folder up ([../README.md](../README.md)). Nothing here is built yet. The frame is
-[ADR 0009](../adr/0009-reusable-core-with-thin-host-adapters.md) (Proposed).
+[ADR 0009](../adr/0009-reusable-core-with-thin-host-adapters.md) (Accepted).
 
 | File | Content |
 |---|---|
@@ -55,7 +55,7 @@ one never comes ([roadmap.md](roadmap.md)).
 | P3 | **The verifier is independent of the generators**, in both languages, and tested against them. | [ADR 0001](../adr/0001-checker-independent-of-generators.md); the import-linter contract `independence` (`pyproject.toml:43-53`) |
 | P4 | **Machines and posts are data.** A new machine or controller dialect is a TOML file, not code. | CLAUDE.md; [ADR 0004](../adr/0004-data-ships-as-package-data.md) |
 | P5 | **Core crates are WebAssembly-clean.** No C dependencies, no files, threads, clock or processes in the core. The engine layer does I/O and hands the core data. | SolidCraft plugins run without WASI; browsers have no files |
-| P6 | **Python stays the front end and the oracle.** `job.py`, the workflow, the app and the CLI stay Python. The Python implementation is the reference until a Rust kernel passes its gate. | [hard-to-change.md](../hard-to-change.md) entry 2 |
+| P6 | **Python stays the oracle (and the engine bridge while Rust grows).** The Python implementation is the reference until a Rust kernel passes its gate. `job.py` is not a priority front end (OD2), so the build makes no promise that the `job.py` Python API stays stable; the workflow, the app, the CLI and today's Python engine stay Python until Rust replaces them (PyO3 binding kept for now under OD8; may be revisited later). | [ADR 0009](../adr/0009-reusable-core-with-thin-host-adapters.md), [OD2](#open-decisions), [OD8](#open-decisions) |
 | P7 | **Adapters stay thin.** No CAM logic, no copied rules, no hard-coded library in an adapter. | today's extension copies the output names (`inkscape/gcodile_common.py:399-410`) and hard-codes cutter ids (`inkscape/gcodile_make.inx:8-16`) |
 | P8 | **Versions are integers and additive.** Readers say which versions they read. A change that is not additive is a new version, and old versions stay readable. | [ADR 0006](../adr/0006-job-json-v2-handshake-and-progress.md) |
 
@@ -64,8 +64,8 @@ one never comes ([roadmap.md](roadmap.md)).
 | Layer | Holds | Today | In the goal |
 |---|---|---|---|
 | 1 Core | plain data model, geometry, operations, posts as data, the verifier | the `gcodile` package | a Rust cargo workspace whose core crates do no I/O and build for `wasm32` |
-| 2 Engine | **gcodile protocol v3** and its transports | `gcodile package`, `gcodile engine`, `gcodile settings` | one JSON protocol over stdio (one-shot and session), a WebAssembly component, WebAssembly with a JS API, and a PyO3 binding |
-| 3 Python front ends | `job.py` with `param()`/`named()`, the workflow, the app, the CLI, picture tracing | the same | the same; they call the core through the Python API, later through PyO3 |
+| 2 Engine | **gcodile protocol v3** and its transports | `gcodile package`, `gcodile engine`, `gcodile settings` | one JSON protocol over stdio (one-shot and session), a WebAssembly component, WebAssembly with a JS API, and a PyO3 binding (kept for now as the Python engine bridge and test oracle under OD8; may be revisited later) |
+| 3 Python front ends | `job.py` with `param()`/`named()`, the workflow, the app, the CLI, picture tracing | the same | workflow, app, CLI and picture tracing stay Python, calling Rust kernels through PyO3 (kept for now under OD8) or protocol v3; `job.py` is not a priority front end and its Python API has no stability promise (OD2) |
 | 4 Adapters | one per host: collect geometry and intent, call the engine, show findings, place files | `inkscape/` | Inkscape, FreeCAD, SolidCraft, later hosts; no CAM logic in any of them |
 
 Imports only go downwards: adapters to the engine, the engine to the build services, the services to the core. The
@@ -84,7 +84,7 @@ flowchart LR
     fc[FreeCAD]
     sc[SolidCraft]
     web[Browser / CNCjs]
-    py[job.py, workflow app, CLI]
+    py["Workflow app, CLI<br/>(job.py not a priority, OD2)"]
     later[Blender, Rayforge, MeerK40t, file pipelines]
   end
   core[[gcodile core<br/>model, geometry, ops, posts, verifier]]
@@ -95,8 +95,8 @@ flowchart LR
   fc -- protocol v3, stdio --> core
   sc -- external: stdio<br/>in-app: WASM component --> core
   web -- WASM + JS --> core
-  py -- Python API, later PyO3 --> core
-  later -- PyO3, stdio or files --> core
+  py -- "Python engine, PyO3 (OD8)" --> core
+  later -- "stdio, files or PyO3 (OD8)" --> core
   data --> core
   core -- .nc, previews, SETUP.md, findings --> hosts
   hosts -- .nc --> mach
@@ -124,7 +124,7 @@ flowchart BT
   eng[gcodile-engine<br/>binary: stdio, files, threads]
   comp[gcodile-component<br/>SolidCraft plugin]
   wasm[gcodile-wasm<br/>JS API]
-  pyb[gcodile-py<br/>PyO3 wheel]
+  pyb["gcodile-py<br/>PyO3 wheel (OD8)"]
   geom --> model
   dialect --> model
   post --> model
@@ -164,27 +164,29 @@ Rules for the graph, enforced in CI from the first Rust commit:
   the Rust twin of the `independence` contract. The pair check (`inlay_fit`) is a verifier and lives here, not in
   `gcodile-inlay`.
 - Every core crate builds for `wasm32-unknown-unknown`.
-- `rayon` only behind a `parallel` feature, which the engine binary and the PyO3 crate turn on.
+- `rayon` only behind a `parallel` feature, which the engine binary and the PyO3 crate (OD8) turn on.
 - No third-party type in a core crate's public API. `geo::Polygon` stays inside `gcodile-geom`; the model has its
   own `Region`. A geometry library can then be swapped without touching the rest.
 - `gcodile-formats` turns SVG and DXF bytes into model data and does no I/O itself. `gcodile-render` draws previews
   from preview data with tiny-skia, for hosts without Python; the Python engine keeps matplotlib.
-- The PyO3 crate has two surfaces. From phase 4 it offers direct kernel functions (the checker kernels, the medial
-  walk and `vcarve.simplify`) that the Python package, and so `job.py`, calls in place of its Python versions. From
-  phase 5b it adds `call(method, json)`, protocol v3 in-process for external Python hosts such as Rayforge or Blender.
+- The PyO3 crate (kept for now as the Python engine bridge and direct test oracle under OD8; may be revisited later)
+  has two surfaces. From phase 4 it offers direct kernel functions (the checker kernels, the medial walk and
+  `vcarve.simplify`) that today's Python engine (and so the Inkscape extension) and the existing Python test suite
+  call in place of the Python versions. From phase 5b it adds `call(method, json)`, protocol v3 in-process for
+  external Python hosts such as Rayforge or Blender.
 
-The graph grows from the bottom: `model`, `dialect`, `post`, `verify` and `py` first (phase 4 R1-R2), then the medial
-walk and `simplify` in `vcarve` (R3), with a headless `wasm` smoke build and an early zero-WASI component smoke check
-at the end of phase 4; then the host-agnostic WebAssembly-clean milling core (`geom`, `ops`, full `vcarve`, `plan`) in
-phase 5a; then the protocol and transport crates (`formats`, `render`, `protocol`, `engine`, `component`, PyO3
-`call(method, json)` and, if browser hosts are confirmed under OD1, the public JS `wasm` API) in phase 5b after
-protocol v3 freezes in phase 2; `inlay` in phase 6 ([roadmap.md](roadmap.md)).
+The graph grows from the bottom: `model`, `dialect`, `post`, `verify` and `py` (OD8) first (phase 4 R1-R2), then
+the medial walk and `simplify` in `vcarve` (R3), with a headless `wasm` smoke build and an early zero-WASI component
+smoke check at the end of phase 4; then the host-agnostic WebAssembly-clean milling core (`geom`, `ops`, full `vcarve`,
+`plan`) in phase 5a; then the protocol and transport crates (`formats`, `render`, `protocol`, `engine`, `component`,
+PyO3 `call(method, json)` (OD8) and, if browser hosts are confirmed under OD1, the public JS `wasm` API) in phase 5b
+after protocol v3 freezes in phase 2; `inlay` in phase 6 ([roadmap.md](roadmap.md)).
 
 ## What stays Python
 
 | Part | Why | In the goal |
 |---|---|---|
-| `job.py` SDK: `Job`, `param()`, `named()`, shapes, text, motifs | It is the project format ([hard-to-change.md](../hard-to-change.md) entry 2), and its users write Python | The same API. It builds model data and calls the core through PyO3, or the Python implementation as fallback |
+| `job.py` SDK: `Job`, `param()`, `named()`, shapes, text, motifs | Exists today ([hard-to-change.md](../hard-to-change.md) entry 2), but is not a priority front end (OD2) | No stability promise for the `job.py` Python API. While today's Python engine remains in place, it keeps using the Python implementation (or PyO3 kernels, kept for now under OD8) on a best-effort basis |
 | Workflow (`gcodile/workflow/`), app, CLI | Glue and UI, no hot loops | Unchanged; they call services |
 | Picture tracing (`trace`, `raster`, contourpy) | numpy-heavy; only the workflow uses it | Python |
 | **The Python checker** | The independent oracle (ADR 0001); it judges files from any software | Kept, and run in CI over every golden fixture, even after a Rust checker exists |
@@ -195,19 +197,20 @@ protocol v3 freezes in phase 2; `inlay` in phase 6 ([roadmap.md](roadmap.md)).
 
 ## Open decisions
 
-These belong to the owner. OD5 is answered and OD1 is partially answered; the remaining rows are still open and
-proceed on the default named in each row until the owner answers. Every part of these docs that depends on one points
-here by its id.
+These belong to the owner. OD2, OD3, OD5 and OD8 are answered and OD1 is partially answered; the remaining rows (OD4,
+OD6 and OD7) are still open and proceed on the default named in each row until the owner answers. Every part of these
+docs that depends on one points here by its id.
 
 | Id | Question | Status | What depends on it |
 |---|---|---|---|
 | OD1 | Are the SolidCraft in-app plugin and browser hosts in scope? | **Partially answered: SolidCraft in-app plugin is in scope (yes); browser hosts remain open.** | Every phase 4 and phase 5a core crate is built WebAssembly-clean (`wasm32-unknown-unknown`, zero WASI) from the start, targeting SolidCraft. Phase 5 splits into phase 5a (the host-agnostic milling core, built before `craft:plugin` reaches 1.0) and phase 5b (the SolidCraft `gcodile-component` and other Rust transports, after protocol v3 and gated on `craft:plugin` 1.0 or acceptance of 0.x breaks). Browser UI hosts (the checker-only browser page, CNCjs/gSender widget, full browser app) are deferred until confirmed; headless `gcodile-wasm` smoke tests still enforce WebAssembly cleanliness in CI. Phase 6 stays optional. |
-| OD2 | Does `job.py` stay a first-class project format? | **Open decision, planned on: yes.** The PyO3 binding keeps the Python API and its tests | The PyO3 crate, phase 4's design, the 744 tests as oracle. "No" would leave the core behind the JSON protocol only and break every existing project. |
-| OD3 | Is the dictated "SolidCraft" the open-source Rust CAD `tangency-labs/solidcraft`? | **Open decision, planned on: yes** (the evidence is strong but not certain: the name matches, it is open source, written in Rust, has a WebAssembly plugin model and no CAM) | The SolidCraft adapter in phase 3 and the component in phase 5b (plus the plugin memory/fuel ceilings checked in phase 4 and phase 5a). Nothing else changes if the answer is no. |
+| OD2 | Does `job.py` stay a first-class project format? | **Answered: no priority.** `job.py` projects are not a priority front end; the build makes no promise that the `job.py` Python API stays stable. | [ADR 0009](../adr/0009-reusable-core-with-thin-host-adapters.md), Principle P6 and "What stays Python". The PyO3 binding is kept for now as the Python engine bridge and direct test oracle (answered under **OD8** below; may be revisited later). Existing `job.py` projects still exist today ([hard-to-change.md](../hard-to-change.md) entry 2). |
+| OD3 | Is the dictated "SolidCraft" the open-source Rust CAD `tangency-labs/solidcraft`? | **Answered: yes, `tangency-labs/solidcraft`.** | The SolidCraft external adapter in phase 3, the in-app component in phase 5b, and the SolidCraft plugin memory/fuel ceilings checked in phase 4 and phase 5a. |
 | OD4 | Does gcodile stay the engine, or does FreeCAD CAM become it? | **Open decision, planned on: gcodile stays the engine.** FreeCAD is a host whose CAM files gcodile checks | The FreeCAD slices in [adapters.md](adapters.md) |
 | OD5 | With one developer the work runs one track at a time. Does the Rust core come before or after protocol v3 and the adapters? | **Answered: Rust core first**, planned before built | The order chart in [roadmap.md](roadmap.md): minimal phase 1 prerequisites (phase 1a) run first, followed directly by phase 4 (Rust strangler kernels) and phase 5a (WebAssembly-clean milling core). Remaining phase 1 seams (phase 1b), protocol v3 on the Python engine (phase 2), Rust transports and the SolidCraft component (phase 5b), and the host adapters (phase 3) follow. Parallel tracks only with agent-assisted implementation, still bounded by one maintainer's review |
 | OD6 | Under which licence is gcodile published? | **Open decision.** No licence is chosen, no LICENSE file exists, nothing is published until the owner answers. The facts are below. | Publishing in phase 3 and later (releases, phase 4's wheel); SolidCraft in-tree contribution; reuse of MIT code; porting GPL code. Phases 1 and 2 do not depend on it |
 | OD7 | How does a beginner get the engine? | **Open decision, planned on: a separate engine install** (a binary archive, or pipx), as the plan assumes | Whether quality goal Q2 holds (no-terminal install and the sample built in under 10 minutes, [01-introduction-and-goals.md](../01-introduction-and-goals.md)). The alternative is a pinned, checksummed download on first use by the FreeCAD and Inkscape add-ons, which is an outward network call. Either way it covers macOS notarization and Windows code signing. Due before phase 3 publishes anything |
+| OD8 | With `job.py` not a priority (OD2), does the Python-to-Rust binding (the PyO3 crate `gcodile-py`) stay anyway, or is it dropped for a core behind the JSON protocol only? | **Answered: keep for now.** The PyO3 binding (`gcodile-py`) is kept for now as the bridge that lets today's Python engine—and so the Inkscape extension—use the Rust kernels from phase 4, and lets the existing Python tests check them directly, with no promise that the `job.py` Python API stays stable. "For now" means the owner may revisit dropping it for a core behind the JSON protocol only later. | `gcodile-py`, phase 4's strangler dispatch and the 744 tests as a direct oracle (plus phase 5b's in-process `call(method, json)` for Python hosts); cost unchanged. Dropping it later would save about 4-6 pd (**ESTIMATE**) of binding work, at the cost of the direct test oracle and reaching users only once the Rust engine replaces the Python one behind protocol v3. |
 
 Also open and not covered by this plan: the first release's scope, the public name and home, who maintains it, and
 which systems are supported. Phases 1 and 2 do not depend on them; publishing in phase 3 does. The plan assumes
