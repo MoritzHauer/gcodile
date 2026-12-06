@@ -36,7 +36,7 @@ def _codes(found, code):
 
 def test_strokes_narrower_than_the_flat_tip_are_named():
     bars = MultiPolygon([box(5 + 6 * i, 5, 5 + 6 * i + w, 35) for i, w in enumerate((0.15, 0.3, 0.6, 1.2))])
-    [w] = _codes(_findings(bars), "VCARVE_THIN_SKIPPED")
+    [w] = _codes(_findings(bars), "build.vcarve.thin_skipped")
     assert w.level == "WARNING" and w.value == 1
     assert "1 stroke narrower than the 0.20 mm flat tip of v-60deg-1f is not cut: " in w.text
     assert "X5.1 Y20.0 (at most 0.15 mm wide)" in w.text
@@ -45,7 +45,7 @@ def test_strokes_narrower_than_the_flat_tip_are_named():
 def test_a_wall_thinner_than_the_tip_is_one_uncut_stroke():
     frame = box(25, 5, 45, 25).difference(box(25.05, 5.05, 44.95, 24.95))
     region = MultiPolygon([box(5, 5, 15, 15), frame])
-    [w] = _codes(_findings(region), "VCARVE_THIN_SKIPPED")
+    [w] = _codes(_findings(region), "build.vcarve.thin_skipped")
     assert w.value == 1 and "X25.0 Y15.0 (at most 0.06 mm wide)" in w.text   # the corners hold 0.06 mm
 
 
@@ -57,7 +57,7 @@ def test_shapes_wide_enough_and_sharp_corners_warn_nothing():
 
 def test_open_paths_are_left_out_with_a_warning():
     region = GeometryCollection([box(5, 5, 15, 15), LineString([(20, 5), (30, 10), (40, 5)])])
-    [w] = _codes(_findings(region), "VCARVE_OPEN_PATH")
+    [w] = _codes(_findings(region), "build.vcarve.open_path")
     assert w.level == "WARNING" and w.value == 1 and "starting at X20.0 Y5.0" in w.text
 
 
@@ -65,7 +65,7 @@ def test_warnings_reach_the_files_findings_and_the_setup_sheet(tmp_path, capsys)
     bars = MultiPolygon([box(5, 5, 5.15, 35), box(10, 5, 12, 35)])
     built = build_job(_job(bars, VCarve(bars, VBIT, 2.5, clear_floor=False)), tmp_path, view3d=False)
     [o] = built.outputs
-    assert [f.code for f in o.findings if f.code == "VCARVE_THIN_SKIPPED"] == ["VCARVE_THIN_SKIPPED"]
+    assert [f.code for f in o.findings if f.code == "build.vcarve.thin_skipped"] == ["build.vcarve.thin_skipped"]
     assert "narrower than the 0.20 mm flat tip" in (tmp_path / "SETUP.md").read_text(encoding="utf-8")
 
 
@@ -75,7 +75,7 @@ def test_nothing_to_cut_is_an_error_and_writes_no_file(tmp_path, region):
     job = _job(region, VCarve(region, VBIT, 2.5, clear_floor=False), name="empty")
     with pytest.raises(InputError, match="nothing to cut with v-60deg-1f, so no file is made") as e:
         build_job(job, tmp_path, view3d=False)
-    assert e.value.code == "VCARVE_EMPTY"
+    assert e.value.code == "build.vcarve.empty"
     assert not list(tmp_path.glob("*.nc"))
 
 
@@ -95,7 +95,7 @@ def test_nothing_to_cut_on_the_command_line(tmp_path, capsys):
 def test_vengrave_passes_the_warnings_on():
     bars = MultiPolygon([box(5, 5, 5.15, 35), box(10, 5, 11, 35)])
     tp = VEngrave(bars, VBIT).generate(_job(bars))
-    assert [f.code for f in tp.findings] == ["VCARVE_THIN_SKIPPED"]
+    assert [f.code for f in tp.findings] == ["build.vcarve.thin_skipped"]
 
 
 # ---------------------------------------------------------------- unchanged output

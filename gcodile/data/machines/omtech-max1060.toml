@@ -1,6 +1,8 @@
 # OMTech MAX1060: 100 W CO2 laser cutter/engraver with autofocus, driven by LightBurn.
 # Not yet supported by the pipeline (ROADMAP: laser phase). Fields marked VERIFY are assumptions.
 
+schema = 1
+
 title = "OMTech MAX1060 (100 W CO2)"
 kind = "laser"
 controller = "ruida"           # VERIFY: OMTech CO2 machines usually ship with a Ruida DSP
@@ -14,3 +16,8 @@ power_w = 100
 motion = "gantry"
 autofocus = true
 handoff = "lightburn"          # we deliver SVG/LightBurn files, LightBurn drives the machine
+
+[provenance]
+"controller" = { flag = "VERIFY", note = "VERIFY: OMTech CO2 machines usually ship with a Ruida DSP" }
+"work_area" = { note = "mm X Y" }
+"laser.handoff" = { note = "we deliver SVG/LightBurn files, LightBurn drives the machine" }

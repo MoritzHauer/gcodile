@@ -1,6 +1,8 @@
 # Cloudray MP-60 fiber laser (galvo marking laser) for marking and engraving metals.
 # Not yet supported by the pipeline. Most fields still need checking on the machine.
 
+schema = 1
+
 title = "Cloudray MP-60 (fiber)"
 kind = "laser"
 controller = "unknown"         # VERIFY: galvo controllers are usually EZCAD (JCZ) boards
@@ -14,3 +16,10 @@ power_w = 60                   # VERIFY: assumed from the model name
 motion = "galvo"
 autofocus = false              # VERIFY
 handoff = "unknown"
+
+[provenance]
+"controller" = { flag = "VERIFY", note = "VERIFY: galvo controllers are usually EZCAD (JCZ) boards" }
+"software" = { flag = "VERIFY", note = "VERIFY: EZCAD or LightBurn Galvo" }
+"work_area" = { flag = "VERIFY", note = "VERIFY: depends on the field lens (e.g. 110x110, 150x150, 200x200 mm)" }
+"laser.power_w" = { flag = "VERIFY", note = "VERIFY: assumed from the model name" }
+"laser.autofocus" = { flag = "VERIFY", note = "VERIFY" }

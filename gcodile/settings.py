@@ -19,8 +19,20 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 
 from .check import Finding, vbit_usable_depth
-from .config import MACHINES_DIR, TOOLS_DIR, load_tools, machine_data, machine_ids, merge, settings_dir, tools_data
+from .config import (
+    MACHINES_DIR,
+    TOOLS_DIR,
+    load_tools,
+    machine_data,
+    machine_ids,
+    machine_provenance,
+    merge,
+    settings_dir,
+    tools_data,
+    tools_provenance,
+)
 from .laser.svg import CUT, ENGRAVE
+from .model.types import Provenance
 from .problems import InputError
 
 FIXED = {"kind", "docs", "tools"}           # what the profile is, not a setting
@@ -79,7 +91,21 @@ def _kind(v) -> str:
     return "text"
 
 
-def _field(key: str, base, local, note: str, scope: str = "machine") -> dict:
+def _provenance_for(prov: dict[str, Provenance], fallback_notes: dict[str, str],
+                    *keys: str) -> tuple[str, str | None]:
+    """Structured provenance for the first matching key, falling back to inline TOML comments."""
+    for k in keys:
+        if k in prov:
+            return prov[k].note, prov[k].flag
+    for k in keys:
+        if k in fallback_notes:
+            n = fallback_notes[k]
+            flag = "VERIFY" if "VERIFY" in n else ("ESTIMATE" if "ESTIMATE" in n else None)
+            return n, flag
+    return "", None
+
+
+def _field(key: str, base, local, note: str, scope: str = "machine", flag: str | None = None) -> dict:
     last = key.rsplit(".", 1)[-1]
     label, unit = LABELS.get(last, (last.replace("_", " ").capitalize(), ""))
     f: dict = {"key": key, "type": _kind(base), "base": base, "value": base if local is None else local,
@@ -89,7 +115,9 @@ def _field(key: str, base, local, note: str, scope: str = "machine") -> dict:
         f["allowed"] = _allowed(r, unit)
     if f["type"] == "list" and (size := _size(last, base)):
         f["size"] = size
-    if any(w in note for w in ("VERIFY", "ESTIMATE")):
+    if flag is not None:
+        f["flag"] = flag
+    elif any(w in note for w in ("VERIFY", "ESTIMATE")):
         f["flag"] = "VERIFY" if "VERIFY" in note else "ESTIMATE"
     if local is not None and key.rsplit(".", 1)[-1] in LIMITS and isinstance(base, (int, float)) and local > base:
         f["raised"] = True
@@ -130,9 +158,13 @@ def _local(path: Path) -> dict:
 def machine(mid: str) -> dict:
     """One machine: its fields (shipped and local value, note) and, for a laser, what the toolchain hands over."""
     base, over = machine_data(mid, local=False), _flat(_local(settings_dir() / "machines" / f"{mid}.toml"))
+    prov = machine_provenance(mid)
     n = notes(MACHINES_DIR / f"{mid}.toml")
-    fields = [_field(k, v, over.get(k), n.get(k, "")) for k, v in _flat(base).items()
-              if k.rsplit(".", 1)[-1] not in FIXED and k not in ("title",)]
+    fields = []
+    for k, v in _flat(base).items():
+        if k.rsplit(".", 1)[-1] not in FIXED and k not in ("title",):
+            note, flag = _provenance_for(prov, n, k)
+            fields.append(_field(k, v, over.get(k), note, flag=flag))
     out = {"id": mid, "title": base.get("title", mid), "kind": base["kind"], "docs": base.get("docs", ""),
            "fields": fields, "tools": base.get("mill", {}).get("tools")}
     if base["kind"] == "laser":
@@ -150,13 +182,16 @@ def _entries(library: str, scope: str) -> list[dict]:
     """The entries of a library in gcodile/data/tools/ (cutters or materials), each with its fields."""
     base = tools_data(library, local=False)
     over = _local(settings_dir() / "tools" / f"{library}.toml")
+    prov = tools_provenance(library)
     n = notes(TOOLS_DIR / f"{library}.toml")
     out = []
     for tid, t in base.items():
         o = _flat(over.get(tid, {}))
-        # a preset written on one line carries one comment for all of its values
-        fields = [_field(k, v, o.get(k), n.get(f"{tid}.{k}") or n.get(f"{tid}.{k.rsplit('.', 1)[0]}", ""), scope)
-                  for k, v in _flat(t).items()]
+        # a preset written on one line carries one comment/provenance entry for all of its values
+        fields = []
+        for k, v in _flat(t).items():
+            note, flag = _provenance_for(prov, n, f"{tid}.{k}", f"{tid}.{k.rsplit('.', 1)[0]}")
+            fields.append(_field(k, v, o.get(k), note, scope, flag=flag))
         out.append({"id": tid, "fields": fields})
     return out
 

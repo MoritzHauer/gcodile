@@ -28,14 +28,14 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .config import Tool
+from .model.vprofile import DEPTH_RESERVE, MIN_BASE_FLOOR, mm
+from .model.vprofile import MAX_TIP as MAX_TIP
+from .model.vprofile import VProfile as _ModelVProfile
 from .problems import InputError
 
 FORMAT, VERSION = "gcodile-inlay", 1
-MAX_TIP = 0.5            # mm: largest flat tip this version supports
 TIP_MARGIN = 0.10        # mm: a feature must be this much wider than the flat tip
 MAX_OUTLINE_CHANGE = 0.15  # mm: how far the flat tip may round the drawn outline
-DEPTH_RESERVE = 0.05     # mm kept below the bit's usable depth
-MIN_BASE_FLOOR = 1.0     # mm left under the pocket
 MIN_BACKING = 2.0        # mm of backing left behind the plug
 AUTO_DEPTH = 3.0         # mm: automatic pocket depth when everything allows it
 GLUE_GAP, BACKING_GAP = 0.2, 1.0
@@ -90,12 +90,6 @@ MESSAGES = {
 }
 
 
-def mm(v: float, places: int = 2) -> str:
-    """A length for a sentence: at most `places` decimals, no trailing zeros."""
-    s = f"{v:.{places}f}".rstrip("0").rstrip(".")
-    return "0" if s in ("-0", "") else s
-
-
 def duration(minutes: float) -> str:
     """Minutes as the user reads them: '47 min', '2 h 5 min'."""
     m = round(minutes)
@@ -125,47 +119,26 @@ class InlayProblem(InputError):
 
 
 @dataclass(frozen=True)
-class VProfile:
-    """A straight-sided V-bit with a flat tip: radius `r0` at the tip, then `tan` mm wider per mm of height."""
-    tool_id: str
-    angle: float        # included angle, degrees
-    tip: float          # flat tip diameter
-    diameter: float     # largest cutting diameter
-    length: float       # usable cutting length
+class VProfile(_ModelVProfile):
+    """A straight-sided V-bit with a flat tip: adds inlay error translation and numpy `.kernel(r)`."""
 
     @classmethod
     def from_tool(cls, tool: Tool) -> VProfile:
-        if tool.type != "vbit" or tool.angle is None or not 0 < tool.angle < 180:
-            what = "a rounded tip" if tool.type == "ball" else "no V angle"
-            raise InlayProblem("VBIT_TIP_UNSUPPORTED", tool=tool.id, tip=what)
-        if not 0 <= tool.tip_flat <= MAX_TIP or tool.tip_flat >= tool.diameter:
-            raise InlayProblem("VBIT_TIP_UNSUPPORTED", tool=tool.id, tip=f"a {mm(tool.tip_flat, 3)} mm flat tip")
-        return cls(tool.id, float(tool.angle), float(tool.tip_flat), float(tool.diameter), float(tool.flute_length))
-
-    @property
-    def tan(self) -> float:
-        return math.tan(math.radians(self.angle / 2))
-
-    @property
-    def r0(self) -> float:
-        return self.tip / 2
-
-    @property
-    def usable_depth(self) -> float:
-        """How deep the cone cuts before its largest diameter or the end of the cutting edge is reached."""
-        return min(self.length, (self.diameter - self.tip) / (2 * self.tan))
-
-    def radius_at_depth(self, h: float) -> float:
-        """Cutter radius `h` mm above the tip."""
-        return self.r0 + h * self.tan
+        try:
+            p = _ModelVProfile.from_tool(tool)
+        except InputError as e:
+            if e.code == "VBIT_TIP_UNSUPPORTED":
+                if tool.type != "vbit" or tool.angle is None or not 0 < tool.angle < 180:
+                    what = "a rounded tip" if tool.type == "ball" else "no V angle"
+                    raise InlayProblem("VBIT_TIP_UNSUPPORTED", tool=tool.id, tip=what) from None
+                raise InlayProblem("VBIT_TIP_UNSUPPORTED", tool=tool.id,
+                                   tip=f"a {mm(tool.tip_flat, 3)} mm flat tip") from None
+            raise
+        return cls(p.tool_id, p.angle, p.tip, p.diameter, p.length)
 
     def kernel(self, r):
         """Height of the cutter surface above its tip at distance `r` from the axis (number or array)."""
         return np.maximum(0.0, (np.asarray(r, dtype=float) - self.r0) / self.tan)
-
-    def depth_for_width(self, width: float) -> float:
-        """How deep the bit sinks into a slot of this width."""
-        return max(0.0, (width - self.tip) / (2 * self.tan))
 
 
 @dataclass(frozen=True)

@@ -11,6 +11,8 @@
 # preset: rpm, feed (mm/min), plunge (mm/min), stepdown (mm).
 # Preset keys: wood, foam, aluminium (a material in tools/materials.toml names its preset).
 
+schema = 1
+
 [flat-2mm-2f]
 type = "flat"
 diameter = 2.0
@@ -99,3 +101,27 @@ flute_length = 3.0      # VERIFY usable cutting length (ESTIMATE)
 tip_flat = 0.2          # stated by the owner: flat at the tip, diameter
 verify = "Measure the bit: largest cutting diameter, shank and usable cutting length."
 presets.wood = { rpm = 18000, feed = 180, plunge = 50, stepdown = 0.5 }  # ESTIMATE: careful first values
+
+[provenance]
+"flat-2mm-2f.flute_length" = { flag = "ESTIMATE", note = "ESTIMATE" }
+"flat-4mm-2f.flute_length" = { note = "the owner's cutter: 4 mm, 22 mm long, 2 flutes" }
+"flat-6mm-2f.flute_length" = { flag = "ESTIMATE", note = "ESTIMATE" }
+"flat-8mm-2f.flute_length" = { flag = "ESTIMATE", note = "ESTIMATE" }
+"flat-5mm-3f.flute_length" = { flag = "ESTIMATE", note = "ESTIMATE" }
+"flat-3mm-1f.flute_length" = { flag = "ESTIMATE", note = "ESTIMATE" }
+"v-30deg-1f.diameter" = { flag = "VERIFY", note = 'VERIFY largest cutting diameter (assumed equal to the 1/8" shank)' }
+"v-30deg-1f.shank_diameter" = { flag = "VERIFY", note = "VERIFY" }
+"v-30deg-1f.flute_length" = { flag = "VERIFY", note = "VERIFY usable cutting length (ESTIMATE)" }
+"v-30deg-1f.tip_flat" = { note = "stated by the owner: flat at the tip, diameter" }
+"v-30deg-1f.presets.wood" = { flag = "ESTIMATE", note = "ESTIMATE: careful first values" }
+"v-45deg-1f.flutes" = { flag = "VERIFY", note = "VERIFY (assumed like the 30° and 60° bits)" }
+"v-45deg-1f.diameter" = { flag = "VERIFY", note = 'VERIFY largest cutting diameter (assumed equal to the 1/8" shank)' }
+"v-45deg-1f.shank_diameter" = { flag = "VERIFY", note = "VERIFY" }
+"v-45deg-1f.flute_length" = { flag = "VERIFY", note = "VERIFY usable cutting length (ESTIMATE)" }
+"v-45deg-1f.tip_flat" = { flag = "ESTIMATE", note = "ESTIMATE: assumed like the 30° and 60° bits; the owner did not state it" }
+"v-45deg-1f.presets.wood" = { flag = "ESTIMATE", note = "ESTIMATE: careful first values" }
+"v-60deg-1f.diameter" = { flag = "VERIFY", note = 'VERIFY largest cutting diameter (assumed equal to the 1/8" shank)' }
+"v-60deg-1f.shank_diameter" = { flag = "VERIFY", note = "VERIFY" }
+"v-60deg-1f.flute_length" = { flag = "VERIFY", note = "VERIFY usable cutting length (ESTIMATE)" }
+"v-60deg-1f.tip_flat" = { note = "stated by the owner: flat at the tip, diameter" }
+"v-60deg-1f.presets.wood" = { flag = "ESTIMATE", note = "ESTIMATE: careful first values" }

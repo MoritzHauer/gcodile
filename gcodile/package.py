@@ -40,8 +40,8 @@ from shapely.ops import unary_union
 
 from . import settings
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
-from .inlay_model import VProfile
 from .job import Built, Job, Progress, build_job
+from .model.vprofile import VProfile
 from .ops import Pocket, Profile, Tabs, Trace
 from .problems import InputError
 from .vcarve import VCarve

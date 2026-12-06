@@ -209,18 +209,18 @@ def test_vbit_depth_per_pass_is_measured_on_the_real_stock():
     deep = findings(HEADER + GROOVE.format(z=-1.0) + "M2\n")
     assert any("the V-bit removes 1.00 mm at once (max 0.5 mm)" in t for t in texts(deep, "WARNING"))
     strict = findings(HEADER + GROOVE.format(z=-1.0) + "M2\n", strict=True)
-    [f] = [f for f in strict if f.code == "CUT_TOO_DEEP"]
+    [f] = [f for f in strict if f.code == "check.cut.too_deep"]
     assert f.level == "ERROR" and f.value == pytest.approx(1.0, abs=0.01) and "line 4" in f.text
 
 
 def test_vbit_gets_credit_only_for_material_really_removed():
     slot = gcode.parse(HEADER + "G0 X10 Y30\nG1 Z-3 F300\nG1 X40 F1000\nG0 Z5\nM2\n")   # 4 mm wide, 3 mm deep
     deep = HEADER + GROOVE.format(z=-3.2) + "M2\n"
-    assert any(f.code == "CUT_TOO_DEEP" for f in findings(deep))
-    assert not any(f.code == "CUT_TOO_DEEP" for f in findings(deep, before=[(slot, FLAT)]))
+    assert any(f.code == "check.cut.too_deep" for f in findings(deep))
+    assert not any(f.code == "check.cut.too_deep" for f in findings(deep, before=[(slot, FLAT)]))
     # the slot was cut somewhere else: no credit here
     beside = gcode.parse(HEADER + "G0 X10 Y40\nG1 Z-3 F300\nG1 X40 F1000\nG0 Z5\nM2\n")
-    assert any(f.code == "CUT_TOO_DEEP" for f in findings(deep, before=[(beside, FLAT)]))
+    assert any(f.code == "check.cut.too_deep" for f in findings(deep, before=[(beside, FLAT)]))
 
 
 def test_vbit_cannot_cut_deeper_than_its_cutting_diameter_allows():

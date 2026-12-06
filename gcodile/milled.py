@@ -81,7 +81,7 @@ def design_of(job: Job) -> list[tuple[str, BaseGeometry, float, float, str]]:
     Kinds: "outline" (outside profile), "hole" (inside profile), "pocket" (also a groove: a profile on the line,
     or a traced line), "carve" (a V-carving: its region is cut, to no single depth, so it is not measured).
     Other ops are skipped."""
-    from .inlay_model import VProfile
+    from .model.vprofile import VProfile
     from .ops import Pocket, Profile, Trace
     from .vcarve import VCarve, VEngrave
     out: list[tuple[str, BaseGeometry, float, float, str]] = []

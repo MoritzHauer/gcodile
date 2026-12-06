@@ -23,8 +23,8 @@ from shapely.geometry import LineString, MultiLineString, MultiPoint, MultiPolyg
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .inlay_model import DEPTH_RESERVE, MIN_BASE_FLOOR, VProfile
 from .medial import _polygons, clip, medial_paths
+from .model.vprofile import DEPTH_RESERVE, MIN_BASE_FLOOR, VProfile
 from .ops import Pocket
 from .passes import Cutting, cut_chains, cut_rows, hatch, ladder, polylines, serpentine
 from .problems import Finding, InputError
@@ -436,7 +436,7 @@ def _open_paths(region: BaseGeometry, label: str) -> Finding | None:
     return Finding("WARNING", f"{label}: {n} open path{'s' if n > 1 else ''} cannot be V-carved and "
                    f"{'are' if n > 1 else 'is'} left out (starting at {spots}{more}). Close "
                    f"{'them' if n > 1 else 'it'}, or V-engrave {'them' if n > 1 else 'it'} with a groove width "
-                   "(VEngrave).", "VCARVE_OPEN_PATH", float(n))
+                   "(VEngrave).", "build.vcarve.open_path", float(n))
 
 
 @dataclass
@@ -537,7 +537,7 @@ class VCarve:
             why = (" ".join(f.text.removeprefix(f"{self.label}: ") for f in found)
                    or "The region has no part the bit can enter (no area, or narrower than its flat tip).")
             raise InputError(f"{self.label}: nothing to cut with {tool.id}, so no file is made. {why}",
-                             code="VCARVE_EMPTY")
+                             code="build.vcarve.empty")
         if not clear:
             return CarvePlan(toolpaths, notes, Polygon(), Polygon())
 
@@ -641,7 +641,7 @@ class VCarve:
         return Finding("WARNING", f"{self.label}: {n} stroke{'s' if n > 1 else ''} narrower than the "
                        f"{2 * lo:.2f} mm flat tip of {profile.tool_id} {'are' if n > 1 else 'is'} not cut: "
                        f"{spots}{more}. Draw {'them' if n > 1 else 'it'} wider or use a V-bit with a smaller tip.",
-                       "VCARVE_THIN_SKIPPED", float(n))
+                       "build.vcarve.thin_skipped", float(n))
 
     def _uncut_note(self, uncut: BaseGeometry, unreachable: BaseGeometry, profile: VProfile) -> str:
         pieces = sorted(_polygons(uncut), key=lambda p: -p.area)

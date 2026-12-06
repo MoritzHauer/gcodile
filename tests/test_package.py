@@ -14,7 +14,6 @@ import signal
 import subprocess
 import sys
 import time
-import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -24,7 +23,7 @@ from shapely import affinity
 from shapely.geometry import Polygon
 
 from gcodile import gcode, sim
-from gcodile.config import Stock, load_machine, load_tools, machine_ids
+from gcodile.config import Stock, load_machine, load_tools, machine_ids, tools_data
 from gcodile.job import build
 from gcodile.package import main, package, to_job
 from gcodile.shapes import heart
@@ -222,7 +221,7 @@ def test_make_dialog_tabs_and_menu_names():
 def test_dropdowns_follow_the_libraries():
     inx = (ROOT / "inkscape" / "gcodile_make.inx").read_text()
     cutters = dict(re.findall(r'<option value="(flat-[^"]+)">([^<]+)</option>', inx))
-    lib = tomllib.loads((ROOT / "gcodile" / "data" / "tools" / "mill.toml").read_text())
+    lib = tools_data("mill", local=False)
     want = {k for k, t in lib.items() if t["type"] == "flat" and "wood" in t.get("presets", {})}
     assert set(cutters) == want
     assert all(name == f"Flat {lib[k]['diameter']:g} mm, {lib[k]['flutes']} flutes" for k, name in cutters.items())

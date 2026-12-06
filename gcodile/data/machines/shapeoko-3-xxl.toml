@@ -2,6 +2,8 @@
 # Sources: owner's machine data; FLKA course slides (docs/reference/flka-shapeoko).
 # Values marked ESTIMATE are not measured; they only feed checks and run-time estimates.
 
+schema = 1
+
 title = "Shapeoko 3 XXL"
 kind = "mill"
 controller = "grbl"
@@ -26,3 +28,19 @@ max_spoilboard_cut = 1.0       # mm, deepest allowed cut into the spoilboard
 safe_z = 5.0                   # mm above stock top for rapid moves
 arcs = true                    # Grbl runs G2/G3 with I J in the XY plane (G17); it splits them into chords itself
                                # ($12 arc tolerance, Grbl's default 0.002 mm: VERIFY with $$ on the machine)
+
+[provenance]
+"work_area" = { note = "mm X Y Z" }
+"mill.tools" = { note = "tool library: tools/mill.toml" }
+"mill.clamp_area" = { note = "mm X Y Z, largest stock that fits" }
+"mill.spindle_control" = { note = '"manual" (switch + dial) | "gcode" (M3/M5 S...)' }
+"mill.collets" = { note = "mm, ER16" }
+"mill.max_feed" = { flag = "ESTIMATE", note = "mm/min, ESTIMATE: any feed above this is an error" }
+"mill.rapid_feed" = { flag = "ESTIMATE", note = "mm/min, ESTIMATE: only used for run-time estimates" }
+"mill.rapid_feed_z" = { flag = "ESTIMATE", note = "mm/min, ESTIMATE (Grbl $112): Z rapids, run-time estimates only" }
+"mill.acceleration" = { flag = "ESTIMATE", note = "mm/s^2, ESTIMATE (Grbl $120/$121): X/Y, run-time estimates only" }
+"mill.z_acceleration" = { flag = "ESTIMATE", note = "mm/s^2, ESTIMATE (Grbl $122)" }
+"mill.junction_deviation" = { flag = "ESTIMATE", note = "mm, ESTIMATE (Grbl $11): how fast corners are taken" }
+"mill.max_spoilboard_cut" = { note = "mm, deepest allowed cut into the spoilboard" }
+"mill.safe_z" = { note = "mm above stock top for rapid moves" }
+"mill.arcs" = { flag = "VERIFY", note = "Grbl runs G2/G3 with I J in the XY plane (G17); it splits them into chords itself ($12 arc tolerance, Grbl's default 0.002 mm: VERIFY with $$ on the machine)" }

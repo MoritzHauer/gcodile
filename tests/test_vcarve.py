@@ -173,7 +173,7 @@ def test_an_empty_region_is_refused():
     """Nothing to cut is an input problem, not an empty file (tests/test_vcarve_warnings.py has the rest)."""
     with pytest.raises(InputError, match="nothing to cut") as e:
         carve(Polygon(), "v-60deg-1f", 1.0)
-    assert e.value.code == "VCARVE_EMPTY"
+    assert e.value.code == "build.vcarve.empty"
 
 
 def test_closed_walks_cover_every_edge_and_return():

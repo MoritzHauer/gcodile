@@ -1,0 +1,1194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/model.schema.json",
+  "title": "gcodile plain-data domain model",
+  "description": "Canonical plain-data model shared across Python and native implementations. Units are mm, mm/min, mm/s^2, rpm, and degrees; Z0 is the stock top.",
+  "$ref": "#/$defs/JobSpec",
+  "$defs": {
+    "Point2": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Ring2D": {
+      "type": "object",
+      "required": [
+        "points"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Point2"
+          }
+        }
+      }
+    },
+    "Polygon2D": {
+      "type": "object",
+      "required": [
+        "outer",
+        "holes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "outer": {
+          "$ref": "#/$defs/Ring2D"
+        },
+        "holes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Ring2D"
+          }
+        }
+      }
+    },
+    "Region": {
+      "type": "object",
+      "required": [
+        "polygons"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "polygons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Polygon2D"
+          }
+        }
+      }
+    },
+    "PathSet": {
+      "type": "object",
+      "required": [
+        "lines"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Point2"
+            }
+          }
+        }
+      }
+    },
+    "Provenance": {
+      "type": "object",
+      "required": [
+        "note"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "flag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "VERIFY",
+            "ESTIMATE",
+            null
+          ]
+        }
+      }
+    },
+    "MillSpec": {
+      "type": "object",
+      "required": [
+        "tools",
+        "clamp_area",
+        "spindle",
+        "spindle_rpm",
+        "spindle_control",
+        "collets",
+        "max_feed",
+        "rapid_feed",
+        "max_spoilboard_cut",
+        "safe_z"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tools": {
+          "type": "string"
+        },
+        "clamp_area": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "spindle": {
+          "type": "string"
+        },
+        "spindle_rpm": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "spindle_control": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "gcode"
+          ]
+        },
+        "collets": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "max_feed": {
+          "type": "number"
+        },
+        "rapid_feed": {
+          "type": "number"
+        },
+        "max_spoilboard_cut": {
+          "type": "number"
+        },
+        "safe_z": {
+          "type": "number"
+        },
+        "rapid_feed_z": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "acceleration": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "z_acceleration": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "junction_deviation": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "arcs": {
+          "type": "boolean"
+        }
+      }
+    },
+    "LaserSpec": {
+      "type": "object",
+      "required": [
+        "source",
+        "power_w",
+        "motion",
+        "autofocus",
+        "handoff"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "co2",
+            "fiber",
+            "diode"
+          ]
+        },
+        "power_w": {
+          "type": "number"
+        },
+        "motion": {
+          "type": "string",
+          "enum": [
+            "gantry",
+            "galvo"
+          ]
+        },
+        "autofocus": {
+          "type": "boolean"
+        },
+        "handoff": {
+          "type": "string"
+        }
+      }
+    },
+    "Machine": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "controller",
+        "software",
+        "work_area"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "mill",
+            "laser"
+          ]
+        },
+        "controller": {
+          "type": "string"
+        },
+        "software": {
+          "type": "string"
+        },
+        "work_area": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "docs": {
+          "type": "string"
+        },
+        "mill": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/MillSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "laser": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/LaserSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Material": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "preset",
+        "thicknesses",
+        "sheet"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "thicknesses": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "sheet": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "verify": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        }
+      }
+    },
+    "StockData": {
+      "type": "object",
+      "required": [
+        "size_x",
+        "size_y",
+        "thickness"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "size_x": {
+          "type": "number"
+        },
+        "size_y": {
+          "type": "number"
+        },
+        "thickness": {
+          "type": "number"
+        },
+        "material": {
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/Point2"
+        }
+      }
+    },
+    "Preset": {
+      "type": "object",
+      "required": [
+        "rpm",
+        "feed",
+        "plunge",
+        "stepdown"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rpm": {
+          "type": "integer"
+        },
+        "feed": {
+          "type": "number"
+        },
+        "plunge": {
+          "type": "number"
+        },
+        "stepdown": {
+          "type": "number"
+        }
+      }
+    },
+    "Tool": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "diameter",
+        "flutes",
+        "flute_length"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "ball",
+            "vbit"
+          ]
+        },
+        "diameter": {
+          "type": "number"
+        },
+        "flutes": {
+          "type": "integer"
+        },
+        "flute_length": {
+          "type": "number"
+        },
+        "presets": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Preset"
+          }
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "angle": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tip_flat": {
+          "type": "number"
+        },
+        "shank_diameter": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "verify": {
+          "type": "string"
+        }
+      }
+    },
+    "Move": {
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        },
+        "feed": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "FindingCode": {
+      "type": "string",
+      "enum": [
+        "build.vcarve.empty",
+        "build.vcarve.open_path",
+        "build.vcarve.thin_skipped",
+        "check.bounds.below_zero",
+        "check.bounds.clamp_area",
+        "check.bounds.outside_stock",
+        "check.bounds.stock_edge",
+        "check.bounds.work_area",
+        "check.cut.too_deep",
+        "check.depth.flute_length",
+        "check.depth.spoilboard",
+        "check.depth.vbit_usable",
+        "check.end.below_safe_z",
+        "check.feed.above_machine",
+        "check.feed.above_preset",
+        "check.feed.missing",
+        "check.floor.too_thin",
+        "check.gcode.arcs_unsupported",
+        "check.gcode.inches_g20",
+        "check.gcode.incremental_g91",
+        "check.gcode.line_too_long",
+        "check.gcode.missing_g21",
+        "check.gcode.no_moves",
+        "check.gcode.unchecked",
+        "check.info.cut_depth",
+        "check.info.extents",
+        "check.info.feeds",
+        "check.info.not_through",
+        "check.info.runtime",
+        "check.info.vbit_cut_depth",
+        "check.plunge.above_preset",
+        "check.rapid.in_material",
+        "check.spindle.missing",
+        "check.spindle.out_of_range",
+        "job.input",
+        "pair.backing_too_thin",
+        "pair.base_too_thin",
+        "pair.feature_too_thin",
+        "pair.inlay_check_failed",
+        "pair.inlay_check_too_large",
+        "pair.inlay_collision",
+        "pair.inlay_corner_loss",
+        "pair.inlay_cut_too_deep",
+        "pair.inlay_depths",
+        "pair.inlay_engine_missing",
+        "pair.inlay_file",
+        "pair.inlay_fit_unresolved",
+        "pair.inlay_glue_gap",
+        "pair.inlay_input",
+        "pair.inlay_outside_stock",
+        "pair.inlay_unchecked_code",
+        "pair.inlay_void",
+        "pair.inlay_vonly_too_long",
+        "pair.invalid_region",
+        "pair.long_job",
+        "pair.outline.loss",
+        "pair.shape.text",
+        "pair.thickness.required",
+        "pair.vbit_tip_unsupported",
+        "pair.vbit_too_small"
+      ]
+    },
+    "Finding": {
+      "type": "object",
+      "required": [
+        "level",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": [
+            "ERROR",
+            "WARNING",
+            "INFO"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "code": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FindingCode"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "Toolpath": {
+      "type": "object",
+      "required": [
+        "tool_id",
+        "rpm",
+        "moves"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tool_id": {
+          "type": "string"
+        },
+        "rpm": {
+          "type": "integer"
+        },
+        "moves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Move"
+          }
+        },
+        "label": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        }
+      }
+    },
+    "PostContext": {
+      "type": "object",
+      "required": [
+        "job_name",
+        "machine",
+        "stock",
+        "tool"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "job_name": {
+          "type": "string"
+        },
+        "machine": {
+          "$ref": "#/$defs/Machine"
+        },
+        "stock": {
+          "$ref": "#/$defs/StockData"
+        },
+        "tool": {
+          "$ref": "#/$defs/Tool"
+        },
+        "air_frame": {
+          "type": "boolean"
+        },
+        "arcs": {
+          "type": "boolean"
+        },
+        "precision": {
+          "type": "integer"
+        }
+      }
+    },
+    "LibraryData": {
+      "type": "object",
+      "required": [
+        "machine",
+        "tools",
+        "materials"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "machine": {
+          "$ref": "#/$defs/Machine"
+        },
+        "tools": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Tool"
+          }
+        },
+        "materials": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Material"
+          }
+        }
+      }
+    },
+    "VProfile": {
+      "type": "object",
+      "required": [
+        "tool_id",
+        "angle",
+        "tip",
+        "diameter",
+        "length"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tool_id": {
+          "type": "string"
+        },
+        "angle": {
+          "type": "number"
+        },
+        "tip": {
+          "type": "number"
+        },
+        "diameter": {
+          "type": "number"
+        },
+        "length": {
+          "type": "number"
+        }
+      }
+    },
+    "TabsSpec": {
+      "type": "object",
+      "required": [
+        "count",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      }
+    },
+    "ProfileSpec": {
+      "type": "object",
+      "required": [
+        "kind",
+        "shape",
+        "tool",
+        "depth"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "profile"
+        },
+        "shape": {
+          "$ref": "#/$defs/Polygon2D"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "depth": {
+          "type": "number"
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "outside",
+            "inside",
+            "on"
+          ]
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "climb",
+            "conventional"
+          ]
+        },
+        "stepdown": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "feed": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plunge": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rpm": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tabs": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/TabsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ramp_length": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "PocketSpec": {
+      "type": "object",
+      "required": [
+        "kind",
+        "shape",
+        "tool",
+        "depth"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "pocket"
+        },
+        "shape": {
+          "$ref": "#/$defs/Region"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "depth": {
+          "type": "number"
+        },
+        "stepover": {
+          "type": "number"
+        },
+        "stepdown": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "feed": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plunge": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rpm": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ramp_length": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string"
+        },
+        "link_clearance": {
+          "type": "number"
+        },
+        "open_edges": {
+          "type": "boolean"
+        },
+        "clearance": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Region"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "TraceSpec": {
+      "type": "object",
+      "required": [
+        "kind",
+        "lines",
+        "tool",
+        "depth"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "trace"
+        },
+        "lines": {
+          "$ref": "#/$defs/PathSet"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "depth": {
+          "type": "number"
+        },
+        "stepdown": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "feed": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plunge": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rpm": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "VCarveSpec": {
+      "type": "object",
+      "required": [
+        "kind",
+        "region",
+        "open_lines",
+        "tool",
+        "max_depth"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "vcarve"
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "open_lines": {
+          "$ref": "#/$defs/PathSet"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "max_depth": {
+          "type": "number"
+        },
+        "reference_z": {
+          "type": "number"
+        },
+        "stepdown": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "feed": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plunge": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rpm": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "clearing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ridge": {
+          "type": "number"
+        },
+        "clear_floor": {
+          "type": "boolean"
+        }
+      }
+    },
+    "VEngraveSpec": {
+      "type": "object",
+      "required": [
+        "kind",
+        "region",
+        "open_lines",
+        "tool"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "vengrave"
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "open_lines": {
+          "$ref": "#/$defs/PathSet"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "width": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max_depth": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "stepdown": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "feed": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plunge": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rpm": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "OperationSpec": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ProfileSpec"
+        },
+        {
+          "$ref": "#/$defs/PocketSpec"
+        },
+        {
+          "$ref": "#/$defs/TraceSpec"
+        },
+        {
+          "$ref": "#/$defs/VCarveSpec"
+        },
+        {
+          "$ref": "#/$defs/VEngraveSpec"
+        }
+      ]
+    },
+    "JobSpec": {
+      "type": "object",
+      "required": [
+        "name",
+        "machine_id",
+        "stock",
+        "operations"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "machine_id": {
+          "type": "string"
+        },
+        "stock": {
+          "$ref": "#/$defs/StockData"
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OperationSpec"
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "air_frame": {
+          "type": "boolean"
+        },
+        "arcs": {
+          "type": "boolean"
+        },
+        "tool_order": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "VerifiedFileSummary": {
+      "type": "object",
+      "required": [
+        "name",
+        "tool_id",
+        "rpm",
+        "minutes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "tool_id": {
+          "type": "string"
+        },
+        "rpm": {
+          "type": "integer"
+        },
+        "minutes": {
+          "type": "number"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        }
+      }
+    },
+    "DrawingPreview": {
+      "type": "object",
+      "required": [
+        "stock",
+        "shapes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "stock": {
+          "$ref": "#/$defs/StockData"
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/Region"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    "ToolpathPreview": {
+      "type": "object",
+      "required": [
+        "tool_id",
+        "moves"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tool_id": {
+          "type": "string"
+        },
+        "moves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Move"
+          }
+        }
+      }
+    }
+  }
+}

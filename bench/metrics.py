@@ -164,10 +164,11 @@ BITE = re.compile(r"(?:removes|cut per pass|cuts) ([0-9.]+) mm")
 
 
 def bite_of(findings: list) -> float | None:
-    """The worst bite a checker run reports: the CUT_TOO_DEEP value, else the 'deepest cut per pass' note."""
+    """The worst bite a checker run reports: the `check.cut.too_deep` value, else the 'deepest cut per pass' note."""
+    from gcodile.model.findings import canonical_code
     worst = None
     for f in findings:
-        v = f.value if f.code == "CUT_TOO_DEEP" and f.value is not None else None
+        v = f.value if canonical_code(f.code) == "check.cut.too_deep" and f.value is not None else None
         if v is None:
             m = BITE.search(f.text)
             v = float(m.group(1)) if m else None

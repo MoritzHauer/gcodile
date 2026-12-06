@@ -17,7 +17,8 @@ only by the tests, and `inlay_model.read_inlay` refuses them (D25).
 | `pair.json` | `inkscape/gcodile_inlay_common.py` | `gcodile inlay` (`inlay_model.read_inlay`) | in code (`KEYS`) | `format`, `version` 1, exact match; no handshake |
 | `gcodile settings` | `__main__.py` (`settings.overview`, `change`) | the Inkscape Settings window, the app | in code | handshake key `settings: 1` |
 | G-code dialect | `post.to_gcode`, or any other software | `gcode.parse` → `check`; the machine's sender | in code | no; fixed by Grbl |
-| Machine, tool and material TOMLs | package data, plus the local overlay | `config`, `settings`, the skill `mill-project-create` | the dataclasses in `config.py` | no |
+| Machine, tool and material TOMLs | package data, plus the local overlay | `config`, `settings`, the skill `mill-project-create` | `gcodile/model/types.py`, `gcodile/data/schemas/model.schema.json` | yes: `schema = 1` on shipped files ([ADR 0012](adr/0012-profile-schema-and-provenance.md)); overlays unversioned |
+| Plain-data model & finding codes | `gcodile/model/` (`to_dict`, `check.py`, `vcarve.py`) | `gcodile/model/` (`from_dict`), `inlay_package`, `bench/metrics` | `gcodile/data/schemas/model.schema.json`, `findings.schema.json` | additive finding codes ([ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)) |
 | `project.json` | `workflow/state.py`, `plate.py` | the same, the app, the skill `image-workflow` | the dataclasses | no (`"kind": "plate"` only tells the two apart) |
 | `job.py` projects | the owner, the skills | `project.build_project`, `code` | the public Python API | no |
 | `.inx` files | the extension | Inkscape | Inkscape's `.inx` format | no |
@@ -59,13 +60,18 @@ on the `PATH` (`gcodile_common.program`), and starts it as a process for four co
 - **Messages name Inkscape.** Engine errors and setup sheets point to Inkscape menus and "the Inkscape page"
   (D23), so the text is part of this adapter's contract, not host-neutral.
 
-## Three error shapes
+## Three error shapes and the finding-code registry
 
-The engine answers errors in three shapes, with no common code list:
-- `problems.Finding(level, text, code, value)`, from the checker and the build. `check.py` sets a `code` only for
-  `UNCHECKED_CODE` and `CUT_TOO_DEEP`; its other findings are known by their text.
+The engine still answers errors in three shapes across its legacy boundaries, now backed by one canonical
+finding-code registry (`gcodile/model/findings.py`, `gcodile/data/schemas/findings.schema.json`,
+[ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)):
+- `model.errors.Finding(level, text, code, value)` (re-exported by `problems.py`), from the checker and the build.
+  Every finding emitted by `check.py` and `vcarve.py` carries a registered canonical namespaced code
+  (`check.*`, `build.*`); legacy aliases (`UNCHECKED_CODE`, `CUT_TOO_DEEP`, `VCARVE_*`, `INPUT`) map to canonical
+  codes through `canonical_code()`.
 - `inlay_model.InlayProblem`, raised for a pair that cannot be made, with a message key from `MESSAGES` (for
-  example `THICKNESS_REQUIRED`) as its `code`. These keys are not `Finding` codes.
+  example `THICKNESS_REQUIRED`) as its `code`. Every key in `MESSAGES` (and `OUTLINE_LOSS`) is registered as a
+  legacy alias under `pair.*` in `FINDING_CODES`.
 - `package.Problem(text, label)`, the `errors` and `warnings` of `job.json`'s result. It has no code.
 
 ## pair.json (V-inlay)
@@ -102,17 +108,21 @@ The dialect, all in code:
   90, 94)` and `STRICT_M = (2, 3, 5)` (`gcode.py:41-42`).
 - One file per tool.
 
-The finding codes (`problems.py`) are the machine-readable part of the checker's answer; the finding texts are
-shown verbatim in Inkscape and asserted by tests, so they are a contract too.
+The finding codes (`gcodile/model/findings.py`, `gcodile/data/schemas/findings.schema.json`) are the
+machine-readable part of the checker's answer; the finding texts are shown verbatim in Inkscape and asserted by
+tests, so they are a contract too.
 
 ## Machine, tool and material profiles
 
 `gcodile/data/machines/<id>.toml` (three today), `gcodile/data/tools/mill.toml` and `materials.toml`, package
-data read by `config.load_machine`, `load_tools` and `load_materials` ([ADR 0004](adr/0004-data-ships-as-package-data.md)).
-The dataclasses in `config.py` (`MillSpec`, `LaserSpec`, `Machine`, `Stock`, `Material`, `Preset`, `Tool`) are
-the schema. The files carry no version key. The `VERIFY` and `ESTIMATE` marks are TOML comments, and
-`settings.notes` (`settings.py:59-69`) reads the comment after each key to show it in the Settings windows: the
-comments are load-bearing, so a reader that drops them loses data (D22).
+data read by `config.load_machine`, `load_tools` and `load_materials` ([ADR 0004](adr/0004-data-ships-as-package-data.md),
+[ADR 0012](adr/0012-profile-schema-and-provenance.md)). The plain-data dataclasses live in `gcodile/model/types.py`
+(re-exported by `config.py`) with JSON Schema `gcodile/data/schemas/model.schema.json`. Every shipped profile
+declares `schema = 1` and a top-level `[provenance]` table with quoted dotted keys and optional `flag`
+(`VERIFY` or `ESTIMATE`). `config.machine_data()` and `tools_data()` strip `schema` and `provenance` so loaders and
+the Settings UI never see them; `config.machine_provenance()` and `tools_provenance()` expose them, and
+`settings.py` reads structured provenance first and falls back to inline TOML comments (`settings.notes()`) only
+when absent. Local overlays under `private/settings/` stay unversioned (D22).
 
 ## project.json
 
@@ -139,7 +149,12 @@ extension already takes its V-bits from the handshake instead.
 
 ## In-process seams
 
-Not external contracts, but the plain-data types every builder shares: `Toolpath(tool_id, rpm, moves, label,
-findings)` with `Move(x, y, z, feed)` (`toolpath.py`), `Finding(level, text, code, value)` and `InputError`
-(`problems.py`), the operation protocol `generate(job) -> Toolpath` and `job.Progress`, a callable
-`(step, cutter)`. They carry no host types.
+Not external contracts, but the plain-data types every layer shares in `gcodile/model/`
+(`gcodile/data/schemas/model.schema.json`, [ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)):
+`Machine`, `MillSpec`, `LaserSpec`, `Tool`, `Preset`, `Material`, `StockData`, `Provenance`, `VProfile`,
+`Ring2D`, `Polygon2D`, `Region`, `PathSet`, `OperationSpec` (`ProfileSpec`, `PocketSpec`, `TraceSpec`,
+`VCarveSpec`, `VEngraveSpec`), `JobSpec`, `PostContext`, `LibraryData`, `Toolpath(tool_id, rpm, moves, label,
+findings)` with `Move(x, y, z, feed)` (re-exported by `toolpath.py`), `Finding(level, text, code, value)` and
+`InputError` (re-exported by `problems.py`), draft preview/summary structs (`VerifiedFileSummary`, `DrawingPreview`,
+`ToolpathPreview`), the operation protocol `generate(job) -> Toolpath` and `job.Progress`, a callable
+`(step, cutter)`. They carry no host types or third-party geometry objects.

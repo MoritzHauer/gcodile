@@ -19,14 +19,17 @@ from __future__ import annotations
 
 import os
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 
-from .problems import InputError, UnknownName
+from .model.errors import InputError, UnknownName
+from .model.types import LaserSpec, Machine, Material, MillSpec, Preset, Provenance, StockData, Tool
+
+_META_KEYS = frozenset(("schema", "provenance"))
 
 ROOT = Path(__file__).resolve().parent.parent   # the checkout: projects/ and private/ (not the shipped data)
 DATA: Traversable = resources.files("gcodile").joinpath("data")
@@ -80,165 +83,73 @@ def tool_libraries() -> list[str]:
     return names
 
 
+def _strip_meta(data: dict) -> dict:
+    """Drop top-level profile metadata (`schema`, `provenance`) before passing dicts to loaders or UI."""
+    return {k: v for k, v in data.items() if k not in _META_KEYS}
+
+
+def _parse_provenance(raw: dict) -> dict[str, Provenance]:
+    prov = raw.get("provenance")
+    if not isinstance(prov, dict):
+        return {}
+    out: dict[str, Provenance] = {}
+    for key, entry in prov.items():
+        if isinstance(entry, dict):
+            note = str(entry.get("note", ""))
+            flag = entry.get("flag")
+            out[key] = Provenance(note=note, flag=str(flag) if flag is not None else None)
+        elif isinstance(entry, str):
+            out[key] = Provenance(note=entry)
+    return out
+
+
 def machine_data(name: str, local: bool = True) -> dict:
     """A machine profile as TOML data, with the local settings laid over it (`local=False`: as shipped)."""
     path = MACHINES_DIR.joinpath(f"{name}.toml")
     if not path.is_file():
         raise UnknownName(f"unknown machine '{name}' (known: {', '.join(machine_ids())})")
-    data = _read(path)
-    return merge(data, _read(settings_dir() / "machines" / f"{name}.toml")) if local else data
+    data = _strip_meta(_read(path))
+    if not local:
+        return data
+    return merge(data, _strip_meta(_read(settings_dir() / "machines" / f"{name}.toml")))
+
+
+def machine_provenance(name: str) -> dict[str, Provenance]:
+    """Structured field provenance from the shipped machine TOML (`[provenance]` table)."""
+    path = MACHINES_DIR.joinpath(f"{name}.toml")
+    if not path.is_file():
+        raise UnknownName(f"unknown machine '{name}' (known: {', '.join(machine_ids())})")
+    return _parse_provenance(_read(path))
 
 
 def tools_data(library: str, local: bool = True) -> dict:
     """A tool library as TOML data, with the local settings laid over its tools (`local=False`: as shipped)."""
-    data = _read(TOOLS_DIR.joinpath(f"{library}.toml"))
-    if not data:
+    raw = _read(TOOLS_DIR.joinpath(f"{library}.toml"))
+    if not raw:
         raise UnknownName(f"no tool library gcodile/data/tools/{library}.toml (libraries: {', '.join(tool_libraries())})")
+    data = _strip_meta(raw)
     if not local:
         return data
-    over = _read(settings_dir() / "tools" / f"{library}.toml")
+    over = _strip_meta(_read(settings_dir() / "tools" / f"{library}.toml"))
     return {tid: merge(t, over.get(tid, {})) for tid, t in data.items()}  # changes only: no new tools
 
 
-@dataclass(frozen=True)
-class MillSpec:
-    tools: str                      # tool library name in tools/
-    clamp_area: tuple[float, ...]
-    spindle: str
-    spindle_rpm: tuple[int, int]
-    spindle_control: str            # "manual" | "gcode"
-    collets: tuple[float, ...]
-    max_feed: float
-    rapid_feed: float
-    max_spoilboard_cut: float
-    safe_z: float
-    # run-time estimate only; None = the estimate ignores acceleration
-    rapid_feed_z: float | None = None        # mm/min
-    acceleration: float | None = None        # mm/s^2, X and Y
-    z_acceleration: float | None = None      # mm/s^2
-    junction_deviation: float | None = None  # mm (Grbl $11)
-    # the controller runs G2/G3 arcs in the XY plane (G17) with I J centres; False = unknown or no, and then
-    # gcodile writes no arcs and the checker rejects files that have them
-    arcs: bool = False
+def tools_provenance(library: str) -> dict[str, Provenance]:
+    """Structured field provenance from a shipped tool or material TOML (`[provenance]` table)."""
+    raw = _read(TOOLS_DIR.joinpath(f"{library}.toml"))
+    if not raw:
+        raise UnknownName(f"no tool library gcodile/data/tools/{library}.toml (libraries: {', '.join(tool_libraries())})")
+    return _parse_provenance(raw)
 
 
 @dataclass(frozen=True)
-class LaserSpec:
-    source: str                     # "co2" | "fiber" | "diode"
-    power_w: float
-    motion: str                     # "gantry" | "galvo"
-    autofocus: bool
-    handoff: str                    # how jobs reach the machine, e.g. "lightburn"
-
-
-@dataclass(frozen=True)
-class Machine:
-    id: str
-    title: str
-    kind: str                       # "mill" | "laser"
-    controller: str
-    software: str
-    work_area: tuple[float, ...]    # mm; empty if unknown
-    docs: str = ""
-    mill: MillSpec | None = None
-    laser: LaserSpec | None = None
-
-    def as_mill(self) -> MillSpec:
-        """The mill settings; a clear error on a machine of another kind."""
-        if self.mill is None:
-            raise InputError(f"{self.id} is a {self.kind}, not a mill")
-        return self.mill
-
-    def as_laser(self) -> LaserSpec:
-        """The laser settings; a clear error on a machine of another kind."""
-        if self.laser is None:
-            raise InputError(f"{self.id} is a {self.kind}, not a laser")
-        return self.laser
-
-
-@dataclass(frozen=True)
-class Stock:
-    """Raw material block. Z0 is its top surface. X0 Y0 is its front-left corner, unless `origin` puts the
-    zero elsewhere on it: a part milled from its own piece has X0 Y0 on the front-left corner of its cut's outer
-    edge (where the cutter reaches furthest left and front)."""
-    size_x: float
-    size_y: float
-    thickness: float
-    material: str = "wood"  # a material from gcodile/data/tools/materials.toml, or directly a key into the tool presets
-    origin: tuple[float, float] = (0.0, 0.0)  # where X0 Y0 lies: mm right of and behind the front-left corner
-
-    @property
-    def bounds(self) -> tuple[float, float, float, float]:
-        """The stock in G-code coordinates: (min x, min y, max x, max y)."""
-        ox, oy = self.origin
-        return (-ox, -oy, self.size_x - ox, self.size_y - oy)
-
-    @property
-    def zero(self) -> str:
-        """Where X0 Y0 is, for setup sheets and G-code comments."""
-        ox, oy = self.origin
-        if abs(ox) < 1e-9 and abs(oy) < 1e-9:
-            return "front-left stock corner"
-        # no parentheses: this goes into a G-code comment
-        return (f"front-left corner of the cut's outer edge, where the cutter reaches furthest left and front; "
-                f"{round(ox, 2):g} mm right of and {round(oy, 2):g} mm behind the stock's front-left corner")
+class Stock(StockData):
+    """Raw material block with library-backed `preset` lookup (backwards-compatible wrapper over `StockData`)."""
 
     @property
     def preset(self) -> str:
         """Key into the tool presets: a library material names its preset, anything else is one."""
-        m = load_materials().get(self.material)
-        return m.preset if m else self.material
-
-
-@dataclass(frozen=True)
-class Material:
-    """A sheet material the owner has (gcodile/data/tools/materials.toml)."""
-    id: str
-    title: str
-    preset: str                         # key into the tool presets
-    thicknesses: tuple[float, ...]      # mm, in stock
-    sheet: tuple[float, float]          # mm, one board as bought
-    verify: str = ""                    # what is assumed, not measured
-    color: str = ""                     # raw colour, for the milled previews
-
-    def in_stock(self, thickness: float) -> bool:
-        return any(abs(t - thickness) < 0.05 for t in self.thicknesses)
-
-
-@dataclass(frozen=True)
-class Preset:
-    rpm: int
-    feed: float
-    plunge: float
-    stepdown: float
-
-
-@dataclass(frozen=True)
-class Tool:
-    id: str
-    type: str  # "flat" | "ball" | "vbit"
-    diameter: float
-    flutes: int
-    flute_length: float
-    presets: dict[str, Preset] = field(default_factory=dict)
-    owned: bool = False                 # the owner has this cutter
-    angle: float | None = None          # vbit: included angle in degrees
-    tip_flat: float = 0.0               # vbit: diameter of the flat at the tip, mm (0 = a point)
-    shank_diameter: float | None = None
-    verify: str = ""                    # what to measure on the real cutter before trusting its numbers
-
-    @property
-    def radius(self) -> float:
-        return self.diameter / 2
-
-    def preset(self, material: str) -> Preset:
-        try:
-            return self.presets[material]
-        except KeyError:
-            raise UnknownName(
-                f"tool {self.id} has no preset for '{material}' "
-                f"(available: {', '.join(self.presets) or '-'})"
-            ) from None
+        return self.resolve_preset(load_materials())
 
 
 def machine_ids() -> list[str]:

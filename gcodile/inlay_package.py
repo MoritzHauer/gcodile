@@ -26,6 +26,7 @@ from .inlay import InlayPlan, plan_pair
 from .inlay_fit import FitReport, Preview, verify_pair
 from .inlay_model import InlayProblem, InlaySpec, duration, mm, read_inlay
 from .medial import _polygons
+from .model.findings import canonical_code
 from .mpl import agg
 from .problems import InputError
 
@@ -234,9 +235,10 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
             findings.append({"file": f.name, "level": x.level, "text": x.text})
             if x.level != "ERROR":
                 continue
-            if x.code == "UNCHECKED_CODE":
+            code = canonical_code(x.code)
+            if code == "check.gcode.unchecked":
                 res.problems.append(InlayProblem("INLAY_UNCHECKED_CODE", line=x.text))
-            elif x.code == "CUT_TOO_DEEP" and x.value is not None:
+            elif code == "check.cut.too_deep" and x.value is not None:
                 res.problems.append(InlayProblem("INLAY_CUT_TOO_DEEP", depth=mm(x.value), limit=mm(preset.stepdown)))
             else:
                 res.problems.append(InlayProblem("INLAY_CHECK_FAILED", why=f"{f.name}: {x.text}"))

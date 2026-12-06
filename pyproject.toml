@@ -17,13 +17,14 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["gcodile", "gcodile.laser", "gcodile.workflow"]
+packages = ["gcodile", "gcodile.model", "gcodile.laser", "gcodile.workflow"]
 
 [tool.setuptools.package-data]
 # the machine profiles and libraries ship inside the package (gcodile/config.py reads them with importlib.resources)
 gcodile = ["app.html", "data/machines/*.toml", "data/tools/*.toml", "data/tools/fonts/*", "data/tools/motifs/*",
            "data/tools/icons/index.json", "data/tools/icons/*/*",
-           "data/job.schema.json"]   # the job.json contract (ADR 0006)
+           "data/job.schema.json",   # the job.json contract (ADR 0006)
+           "data/schemas/*.json"]    # the plain-data model and finding-code schemas (ADR 0010)
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "bench"]
@@ -61,7 +62,7 @@ layers = [
     "__main__ : app",
     "workflow : code : plate : plate_layers : stack : inlay_package : package",
     "ops : passes : vcarve : medial : inlay : inlay_model : inlay_outline : pieces : nest : plan : laser.build",
-    "problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster",
+    "model : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster",
 ]
 ignore_imports = [
     "gcodile.pieces -> gcodile.stack",  # debt D16: Layer and Piece are model types but live in the workflow module stack

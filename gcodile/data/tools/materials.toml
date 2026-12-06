@@ -6,6 +6,8 @@
 # color = raw colour for the milled previews.
 # Measure each board before milling: the nominal thickness is rarely the real one.
 
+schema = 1
+
 [multiplex]
 title = "Multiplex (birch plywood)"
 preset = "wood"
@@ -20,3 +22,9 @@ thicknesses = [3.0, 4.0, 8.0]   # VERIFY: the owner has MDF pieces but named no 
 sheet = [600, 1000]             # VERIFY: "pieces", maybe smaller offcuts
 color = "#a8865f"
 verify = "thicknesses and sheet size are assumed: the owner has MDF pieces but has not named their sizes"
+
+[provenance]
+"multiplex.thicknesses" = { note = "owner's stock" }
+"multiplex.sheet" = { note = "the owner's standard board" }
+"mdf.thicknesses" = { flag = "VERIFY", note = "VERIFY: the owner has MDF pieces but named no thicknesses" }
+"mdf.sheet" = { flag = "VERIFY", note = 'VERIFY: "pieces", maybe smaller offcuts' }
