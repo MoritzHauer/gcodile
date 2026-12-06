@@ -229,6 +229,26 @@ def test_rpm_outside_spindle_range():
     assert any("outside" in e for e in levels(code)["ERROR"])
 
 
+def test_checker_catches_manual_spindle_rpm_without_duplicates():
+    from dataclasses import replace
+
+    tool = TOOLS["flat-4mm-2f"]
+    manual_prog = gcode.parse(HEADER + "G0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n")
+    assert MACHINE.as_mill().spindle_control == "manual"
+    bad = [f for f in check(manual_prog, MACHINE, STOCK, tool, tool.presets["wood"], rpm=30000)
+           if f.code == "check.spindle.out_of_range"]
+    assert len(bad) == 1 and bad[0].level == "ERROR"
+    ok = [f for f in check(manual_prog, MACHINE, STOCK, tool, tool.presets["wood"], rpm=24000)
+          if f.code == "check.spindle.out_of_range"]
+    assert not ok
+
+    gcode_machine = replace(MACHINE, mill=replace(MACHINE.as_mill(), spindle_control="gcode"))
+    gcode_prog = gcode.parse(HEADER + "M3 S30000\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n")
+    gcode_bad = [f for f in check(gcode_prog, gcode_machine, STOCK, tool, tool.presets["wood"], rpm=30000)
+                 if f.code == "check.spindle.out_of_range"]
+    assert len(gcode_bad) == 1 and gcode_bad[0].level == "ERROR"
+
+
 def test_air_frame_is_off_by_default(tmp_path):
     [out] = build(heart_job(), tmp_path)
     text = out.nc.read_text()

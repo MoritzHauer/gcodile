@@ -23,7 +23,7 @@ from shapely.geometry import LineString, MultiLineString, MultiPoint, MultiPolyg
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .medial import _polygons, clip, medial_paths
+from .medial import clip, medial_paths, polygons
 from .model.vprofile import DEPTH_RESERVE, MIN_BASE_FLOOR, VProfile
 from .ops import Pocket
 from .passes import Cutting, cut_chains, cut_rows, hatch, ladder, polylines, serpentine
@@ -259,13 +259,14 @@ def simplify_outline(region: BaseGeometry, tol: float | None = None) -> BaseGeom
     closer to each other, so gaps stay open.
     Returns `region` itself when no part changed."""
     tol = OUTLINE if tol is None else tol
-    out, changed = [], False
-    for poly in _polygons(region):
+    out: list[Polygon] = []
+    changed = False
+    for poly in polygons(region):
         s = poly.simplify(tol / 2, preserve_topology=True)
-        if not s.equals_exact(poly, 0):
+        if isinstance(s, Polygon) and not s.equals_exact(poly, 0):
             shrink = min(_reach_out(poly, s), 0.4 * tol)
             s = (s.buffer(-shrink, quad_segs=2) if shrink > 1e-9 else s).intersection(poly)
-            if _same_part(poly, s, tol):
+            if isinstance(s, Polygon) and _same_part(poly, s, tol):
                 out.append(s)
                 changed = True
                 continue
@@ -325,7 +326,7 @@ def carve_lines(region: BaseGeometry, profile: VProfile, max_depth: float, refer
                 continue
             lines.append(np.column_stack([xy, z]))
             loose += [(len(lines) - 1, k) for k in (0, -1) if abs(rho[k] - cap) < 1e-9]
-    rings = [np.asarray(r.coords)[:, :2] for p in _polygons(cap_region(region, profile, max_depth, reference_z))
+    rings = [np.asarray(r.coords)[:, :2] for p in polygons(cap_region(region, profile, max_depth, reference_z))
              for r in [p.exterior, *p.interiors]]
     rings = [r[np.concatenate([[True], np.hypot(*np.diff(r, axis=0).T) > 1e-9])] for r in rings]
     cuts: list[list[tuple[float, np.ndarray]]] = [[] for _ in rings]      # (place along the ring, point)
@@ -373,7 +374,7 @@ def carve_lines(region: BaseGeometry, profile: VProfile, max_depth: float, refer
 
 def _opened(g: BaseGeometry, r: float = SPECK) -> BaseGeometry:
     """The geometry without pieces and slivers thinner than 2 r."""
-    return unary_union(_polygons(g.buffer(-r, quad_segs=16).buffer(r, quad_segs=16)))
+    return unary_union(polygons(g.buffer(-r, quad_segs=16).buffer(r, quad_segs=16)))
 
 
 def floor_swept(moves: list[Move], depth: float, radius: float) -> BaseGeometry:
@@ -561,7 +562,7 @@ class VCarve:
         centres = room.buffer(-r, quad_segs=16).intersection(left.buffer(r, quad_segs=16))
         if centres.area < 1e-6:
             return None
-        shape = unary_union([p for p in _polygons(centres.buffer(r, quad_segs=16).intersection(room))
+        shape = unary_union([p for p in polygons(centres.buffer(r, quad_segs=16).intersection(room))
                              if not p.buffer(-r, quad_segs=16).is_empty])
         if shape.is_empty:
             return None
@@ -625,10 +626,10 @@ class VCarve:
         lo = profile.r0 + self.reference_z * profile.tan
         if lo <= 0:
             return None
-        area = unary_union(_polygons(self.region))
+        area = unary_union(polygons(self.region))
         missed = _opened(area.difference(area.buffer(-lo, quad_segs=16).buffer(lo, quad_segs=16)))
         strokes = []
-        for p in _polygons(missed):
+        for p in polygons(missed):
             width = 2 * shapely.maximum_inscribed_circle(p, tolerance=SPECK).length
             if p.area / max(width, SPECK) >= THIN_LONG:
                 strokes.append((p.area / max(width, SPECK), width, p.representative_point()))
@@ -644,7 +645,7 @@ class VCarve:
                        "build.vcarve.thin_skipped", float(n))
 
     def _uncut_note(self, uncut: BaseGeometry, unreachable: BaseGeometry, profile: VProfile) -> str:
-        pieces = sorted(_polygons(uncut), key=lambda p: -p.area)
+        pieces = sorted(polygons(uncut), key=lambda p: -p.area)
         if pieces:
             spots = ", ".join(f"X{p.representative_point().x:.1f} Y{p.representative_point().y:.1f} "
                               f"({p.area:.2f} mm²)" for p in pieces[:3])
@@ -712,7 +713,7 @@ class VEngrave:
                              f"{profile.tip:g} mm flat tip of {profile.tool_id}")
         floor = cap_region(region, profile, depth)
         if floor.area > 1e-6:
-            widest = max(_polygons(region), key=lambda p: shapely.maximum_inscribed_circle(p).length)
+            widest = max(polygons(region), key=lambda p: shapely.maximum_inscribed_circle(p).length)
             centre = shapely.maximum_inscribed_circle(widest)
             x, y = centre.coords[0]
             raise InputError(

@@ -16,8 +16,8 @@ from PIL import Image
 from shapely.geometry import LineString, Polygon
 from shapely.strtree import STRtree
 
-from ..check import Finding
 from ..config import Machine
+from ..problems import Finding
 from ..raster import erode, label, polygons
 from .svg import SubPath, SvgFile
 

@@ -17,7 +17,7 @@ from .config import Machine, Stock, Tool, load_machine, load_tools
 from .milled import Milled
 from .ops import prepare_pockets
 from .post import to_gcode
-from .problems import UnknownName, Unsupported
+from .problems import Finding, UnknownName, Unsupported
 from .report import setup_sheet, write_svg
 from .toolpath import Toolpath
 
@@ -53,7 +53,7 @@ class Output:
     nc: Path
     tool: Tool
     rpm: int
-    findings: list[checks.Finding]
+    findings: list[Finding]
     minutes: float
     preview: Path
 
@@ -137,11 +137,7 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress |
         before = [(p, t) for *_, t, _, p in files[:n]]
         # what the operations tell about their own toolpaths (a V-carving's uncut strokes), then the checks
         findings = [f for tp in by_tool[tool.id] for f in tp.findings]
-        findings += checks.check(prog, job.machine, job.stock, tool, preset, before=before)
-        lo_rpm, hi_rpm = job.machine.as_mill().spindle_rpm
-        if not lo_rpm <= rpm <= hi_rpm:
-            findings.insert(0, checks.Finding(
-                "ERROR", f"{rpm} rpm outside the spindle range {lo_rpm}..{hi_rpm}"))
+        findings += checks.check(prog, job.machine, job.stock, tool, preset, before=before, rpm=rpm)
         preview = nc.with_suffix(".png")
         sim.render(prog, job.stock, heights, extent, preview, f"{job.name}{suffix} - {tool.id}",
                    result="Simulation: result" if len(files) == 1 else "Simulation: stock after this file")
@@ -149,7 +145,8 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress |
 
     if steps:
         tell("Checking the milled board", None)
-    milled = milled_mod.analyse(job, steps[-1], extent, res, out_dir, view3d) if steps else None
+    milled = (milled_mod.analyse(job, steps[-1], extent, res, out_dir, view3d)
+              if steps and extent is not None and res is not None else None)
     if job.parts:
         write_svg(job.parts, job.stock, out_dir / f"{job.name}.svg")
     (out_dir / "SETUP.md").write_text(setup_sheet(job, outputs, milled), encoding="utf-8")

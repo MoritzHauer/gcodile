@@ -42,7 +42,7 @@ from .inlay_model import (
     resolve_depths,
 )
 from .job import Job
-from .medial import EngineMissing, _polygons
+from .medial import EngineMissing, polygons
 from .ops import Pocket, Profile, Tabs
 from .passes import LINK, Chain, Cutting
 from .passes import cut_chains as _cut_chains
@@ -188,7 +188,7 @@ def symmetric_tip_relief(shape: BaseGeometry, profile: VProfile, pocket_depth: f
         s = sec.at(h)
         # what the pocket carving left of the common section, where a pass can take any of it
         within = s.common.buffer(-GUARD, quad_segs=QUAD)
-        missing = unary_union([p for p in _polygons(_real(s.common.difference(s.pocket))) if p.intersects(within)])
+        missing = unary_union([p for p in polygons(_real(s.common.difference(s.pocket))) if p.intersects(within)])
         if h <= 0 or missing.is_empty:
             levels.append([])
             continue
@@ -215,7 +215,7 @@ def symmetric_tip_relief(shape: BaseGeometry, profile: VProfile, pocket_depth: f
         s = sec.at(insertion - d)
         # what the plug carving left outside the common section, where a pass can take any of it
         around = s.common.buffer(GUARD, quad_segs=QUAD)
-        loss = unary_union([p for p in _polygons(_real(s.plug.difference(s.common))) if not around.covers(p)])
+        loss = unary_union([p for p in polygons(_real(s.plug.difference(s.common))) if not around.covers(p)])
         if d <= 0 or loss.is_empty:
             corners.append([])
             thin.append([])
@@ -223,7 +223,7 @@ def symmetric_tip_relief(shape: BaseGeometry, profile: VProfile, pocket_depth: f
         keep = s.common.buffer(r0 + GUARD, quad_segs=QUAD)
         corners.append(_polylines(keep.boundary.intersection(loss.buffer(reach, quad_segs=32))))
         patches = []
-        for patch in _polygons(s.plug.difference(keep)):
+        for patch in polygons(s.plug.difference(keep)):
             rings = _rings(patch)
             parts = [*_hatch(patch, max(0.01, r0)), *rings]
             closed = [False] * (len(parts) - len(rings)) + [True] * len(rings)
@@ -342,8 +342,8 @@ def check_outline(spec: InlaySpec, profile: VProfile, sections: Sections) -> dic
 
     # lines and necks: what an opening by half the needed width takes away, corner tips aside
     opened = shape.buffer(-need / 2, quad_segs=QUAD).buffer(need / 2, quad_segs=QUAD)
-    lost = _polygons(_real(shape.difference(opened)))
-    count = lambda g: (len(_polygons(g)), sum(len(p.interiors) for p in _polygons(g)))
+    lost = polygons(_real(shape.difference(opened)))
+    count = lambda g: (len(polygons(g)), sum(len(p.interiors) for p in polygons(g)))
     for piece in sorted(lost, key=lambda p: -p.area):
         far, at = _far(piece, opened)
         width = _width(piece)
@@ -356,7 +356,7 @@ def check_outline(spec: InlaySpec, profile: VProfile, sections: Sections) -> dic
     change = {}
     for name, a, b in (("outward", shape, f0), ("inward", f0, shape)):
         worst, at = 0.0, (0.0, 0.0)
-        for piece in _polygons(_real(a.difference(b))):
+        for piece in polygons(_real(a.difference(b))):
             far, where = _far(piece, b)
             if far > worst:
                 worst, at = far, where
@@ -374,7 +374,7 @@ def _stable(spec: InlaySpec, profile: VProfile, sections: Sections, depths: list
         s = sections.at(h)
         if s.error > OPENING_LIMIT:
             again = s.common.buffer(-profile.r0, quad_segs=QUAD).buffer(profile.r0, quad_segs=QUAD)
-            piece = max(_polygons(s.common.symmetric_difference(again)), key=lambda p: p.area)
+            piece = max(polygons(s.common.symmetric_difference(again)), key=lambda p: p.area)
             at = piece.representative_point()
             label = spec.label_at(at.x, at.y)
             need = profile.tip + TIP_MARGIN

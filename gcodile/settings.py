@@ -18,7 +18,6 @@ from collections.abc import Collection
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-from .check import Finding, vbit_usable_depth
 from .config import (
     MACHINES_DIR,
     TOOLS_DIR,
@@ -33,7 +32,8 @@ from .config import (
 )
 from .laser.svg import CUT, ENGRAVE
 from .model.types import Provenance
-from .problems import InputError
+from .model.vprofile import vbit_usable_depth
+from .problems import Finding, InputError
 
 FIXED = {"kind", "docs", "tools"}           # what the profile is, not a setting
 PRESET_KEYS = ("rpm", "feed", "plunge", "stepdown")

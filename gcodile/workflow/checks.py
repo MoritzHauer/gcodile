@@ -1,8 +1,8 @@
 """Problems that show before anything is built, per project and per layer."""
 from __future__ import annotations
 
-from ..check import Finding
 from ..config import load_materials
+from ..problems import Finding
 from ..trace import Trace
 from .geometry import Made, Resolved, _mill_tools, make, object_geom, picture_frame, resolve
 from .state import Project, WorkflowError, get_trace, trace_signature

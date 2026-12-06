@@ -8,9 +8,10 @@ import sys
 import pytest
 from test_inlay_paths import ELL, MACHINE
 
-from gcodile import check, gcode, inlay, inlay_package, medial
+from gcodile import gcode, inlay, inlay_package, medial
 from gcodile.inlay_model import read_inlay
 from gcodile.inlay_package import MADE, MEASURE, NOT_MADE, REZERO, changed_files, make_inlay_package
+from gcodile.problems import Finding
 
 BAR = [[12, 12], [20, 12], [20, 12.9], [12, 12.9]]
 
@@ -108,8 +109,8 @@ def test_rejected_half_leaves_no_file_of_the_pair(folder, monkeypatch):
 
 def test_file_that_fails_its_own_check_stops_the_pair(folder, monkeypatch):
     def found(prog, *a, **k):
-        return [check.Finding("ERROR", "deeper than the cutter may go", "check.cut.too_deep", 2.5),
-                check.Finding("ERROR", "N12 G2", "check.gcode.unchecked"), check.Finding("ERROR", "leaves the board")]
+        return [Finding("ERROR", "deeper than the cutter may go", "check.cut.too_deep", 2.5),
+                Finding("ERROR", "N12 G2", "check.gcode.unchecked"), Finding("ERROR", "leaves the board")]
 
     monkeypatch.setattr(inlay_package.check, "check", found)
     monkeypatch.setattr(inlay_package, "verify_pair", lambda *a, **k: pytest.fail("checked a pair of bad files"))

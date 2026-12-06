@@ -18,11 +18,11 @@ from typing import TYPE_CHECKING
 from shapely.geometry import box
 from shapely.ops import unary_union
 
-from .check import Finding
 from .config import Machine, Material, Stock, Tool, load_materials
 from .job import Built, Job
 from .nest import Part, Sheet, check_spacing, nest
 from .ops import Profile
+from .problems import Finding
 
 if TYPE_CHECKING:
     from .stack import Stack

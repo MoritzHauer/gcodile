@@ -11,8 +11,8 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .. import drawing, motifs
-from ..check import Finding
 from ..config import Machine, load_machine, load_tools
+from ..problems import Finding
 from ..raster import polygons
 from ..shapes import soften
 from ..trace import Trace

@@ -44,12 +44,11 @@ from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
 from shapely.ops import substring, unary_union
 
-from .check import Finding
 from .config import Machine, Stock, load_machine, load_tools
 from .job import Built, Job, Output, toolpaths_of
 from .mpl import agg
 from .ops import Pocket, Profile, Tabs, prepare_pockets
-from .problems import InputError, Unsupported
+from .problems import Finding, InputError, Unsupported
 from .shapes import SMALL_PARTS, min_width
 from .toolpath import Toolpath
 

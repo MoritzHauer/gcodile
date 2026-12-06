@@ -25,7 +25,7 @@ from . import check, gcode
 from .inlay import InlayPlan, plan_pair
 from .inlay_fit import FitReport, Preview, verify_pair
 from .inlay_model import InlayProblem, InlaySpec, duration, mm, read_inlay
-from .medial import _polygons
+from .medial import polygons
 from .model.findings import canonical_code
 from .mpl import agg
 from .problems import InputError
@@ -418,7 +418,7 @@ def trim_svg(plan: InlayPlan) -> str:
     w, h = plan.spec.stock_x, plan.spec.stock_y
     x0, y0, x1, y1 = plan.mirror(plan.carrier).bounds
     rings = []
-    for poly in _polygons(plan.mirror(plan.spec.shape)):
+    for poly in polygons(plan.mirror(plan.spec.shape)):
         for ring in (poly.exterior, *poly.interiors):
             rings.append("M " + " L ".join(f"{x:.3f},{h - y:.3f}" for x, y in ring.coords[:-1]) + " Z")
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:g}mm" height="{h:g}mm" viewBox="0 0 {w:g} {h:g}">\n'
@@ -440,7 +440,7 @@ def _shade(z: np.ndarray, deepest: float, step: float, color: str) -> np.ndarray
 
 
 def _outline(ax, shape, color: str) -> None:
-    for poly in _polygons(shape):
+    for poly in polygons(shape):
         for ring in (poly.exterior, *poly.interiors):
             x, y = ring.xy
             ax.plot(x, y, color=color, lw=0.7)

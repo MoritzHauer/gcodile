@@ -20,11 +20,10 @@ from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from ..check import Finding
 from ..config import Machine, Material, load_machine, load_materials
 from ..nest import Part, Sheet, check_spacing, nest
 from ..plan import DEFAULT_SHEET, machine_blank
-from ..problems import InputError
+from ..problems import Finding, InputError
 from ..raster import polygons, rasterize
 from .burn import CHAR, BurnSettings, burn_image, burn_line, similarity, to_wood
 from .check import Limits, check_svg

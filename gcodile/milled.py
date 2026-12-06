@@ -26,9 +26,9 @@ from shapely.geometry import MultiLineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .check import Finding
 from .config import load_materials
 from .mpl import agg
+from .problems import Finding
 
 if TYPE_CHECKING:
     from .job import Job

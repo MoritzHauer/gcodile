@@ -8,11 +8,13 @@ import math
 
 import numpy as np
 
-from . import sim, sweep
-from .config import Machine, Preset, Stock, Tool
+from . import heightmap, sweep
 from .gcode import MAX_LINE, Program
+from .model.types import Machine, Preset, StockData, Tool
 from .model.vprofile import vbit_usable_depth
 from .problems import Finding, InputError
+
+__all__ = ["ENGAGE_CELL", "ENGAGE_TOL", "MIN_FLOOR", "XY_TOL", "check", "estimate_minutes", "vbit_engagement"]
 
 XY_TOL = 0.001   # mm: X or Y below -XY_TOL is below the zero
 MIN_FLOOR = 0.5  # mm: a pocket floor thinner than this breaks through when the sheet is a little thinner
@@ -64,7 +66,7 @@ ENGAGE_CELL = 0.1     # mm: grid of the V-bit engagement check (exact heights at
 ENGAGE_TOL = 0.02     # mm above the stepdown that still counts as one stepdown
 
 
-def vbit_engagement(prog: Program, stock: Stock, tool: Tool, limit: float,
+def vbit_engagement(prog: Program, stock: StockData, tool: Tool, limit: float,
                     before: list[tuple[Program, Tool]] | None = None) -> tuple[float, int]:
     """The most material (mm, vertically) a V-bit file removes at once and the G-code line of that move.
     The stock is what the files in `before` really left: a depth that was only planned gives no credit."""
@@ -88,9 +90,10 @@ def vbit_engagement(prog: Program, stock: Stock, tool: Tool, limit: float,
     return worst, line
 
 
-def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = None,
+def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None = None,
           preset: Preset | None = None, strict_inlay: bool = False,
-          before: list[tuple[Program, Tool]] | None = None, faced: float = 0.0) -> list[Finding]:
+          before: list[tuple[Program, Tool]] | None = None, faced: float = 0.0,
+          rpm: int | None = None) -> list[Finding]:
     """`strict_inlay` is for the files of a V-inlay pair, which only fit when cut exactly as planned: feed,
     plunge and depth per pass above the cutter's values and cuts at the stock edge are errors, not warnings.
     `before` = the files run earlier on the same stock (their cuts count for the V-bit's depth per pass).
@@ -218,7 +221,7 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
             info(f"Deepest V-bit cut per pass {doc:.2f} mm (max {preset.stepdown:g} mm)",
                  "check.info.vbit_cut_depth")
     if preset and tool and tool.type in ("flat", "ball") and cut:
-        (doc, line), heights, (x0, x1, y0, _) = sim.depth_and_surface(prog, stock, tool)
+        (doc, line), heights, (x0, x1, y0, _) = heightmap.depth_and_surface(prog, stock, tool)
         if doc > preset.stepdown + 0.01:
             f.append(Finding("ERROR" if strict_inlay else "WARNING",
                              f"line {line}: cuts {doc:.2f} mm deep in one pass (recommended max "
@@ -238,9 +241,11 @@ def check(prog: Program, machine: Machine, stock: Stock, tool: Tool | None = Non
                    f"(near X {x0 + ix * res:.1f} Y {y0 + iy * res:.1f}): it breaks through if the sheet is "
                    f"thinner than {stock.thickness:g} mm", "check.floor.too_thin")
     lo_rpm, hi_rpm = m.spindle_rpm
-    for rpm in set(prog.spindle):
-        if not lo_rpm <= rpm <= hi_rpm:
-            err(f"spindle speed S{rpm:.0f} outside {lo_rpm}..{hi_rpm} rpm", "check.spindle.out_of_range")
+    for s_rpm in set(prog.spindle):
+        if not lo_rpm <= s_rpm <= hi_rpm:
+            err(f"spindle speed S{s_rpm:.0f} outside {lo_rpm}..{hi_rpm} rpm", "check.spindle.out_of_range")
+    if rpm is not None and (m.spindle_control == "manual" or not prog.spindle) and not lo_rpm <= rpm <= hi_rpm:
+        err(f"{rpm} rpm outside the spindle range {lo_rpm}..{hi_rpm}", "check.spindle.out_of_range")
     if m.spindle_control == "gcode" and not prog.spindle:
         advise("spindle is G-code controlled but the program sets no speed (S)", "check.spindle.missing")
 

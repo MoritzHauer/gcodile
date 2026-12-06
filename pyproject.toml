@@ -45,7 +45,7 @@ exclude_type_checking_imports = true
 id = "independence"
 name = "The verifier does not import the generators: the checker judges files from any software"
 type = "forbidden"
-source_modules = ["gcodile.gcode", "gcodile.check", "gcodile.sweep", "gcodile.sim", "gcodile.milled"]
+source_modules = ["gcodile.gcode", "gcodile.check", "gcodile.sweep", "gcodile.heightmap", "gcodile.sim", "gcodile.milled"]
 forbidden_modules = ["gcodile.ops", "gcodile.passes", "gcodile.vcarve", "gcodile.medial", "gcodile.inlay", "gcodile.stack",
                      "gcodile.plate"]
 ignore_imports = [

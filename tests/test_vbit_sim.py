@@ -5,9 +5,10 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from gcodile import Stock, gcode, sim, sweep
-from gcodile.check import check, vbit_usable_depth
+from gcodile import Stock, gcode, heightmap, sim, sweep
+from gcodile.check import check
 from gcodile.config import Tool, load_machine, load_tools
+from gcodile.model.vprofile import vbit_usable_depth
 
 MACHINE = load_machine("shapeoko-3-xxl")
 TOOLS = load_tools("mill")
@@ -246,13 +247,13 @@ def test_strict_turns_feed_and_plunge_above_the_cutter_values_into_errors():
 
 
 def carve_loop(h, extent, prog, tool, res, track=False):
-    """The height map as it was cut one stamp after the other, in file order: the reference `sim._carve`
+    """The height map as it was cut one stamp after the other, in file order: the reference `heightmap._carve`
     must match."""
     x0, y0 = extent[0], extent[2]
     ny, nx = h.shape
-    k = sim._kernel(tool, res)
+    k = heightmap._kernel(tool, res)
     n = k.shape[0] // 2
-    k_in = sim._kernel(tool, res, shrink=res)
+    k_in = heightmap._kernel(tool, res, shrink=res)
     worst = (0.0, 0)
     for s in prog.segments:
         if min(s.start[2], s.end[2]) >= 0:
@@ -302,16 +303,16 @@ def equivalence_cases():
 def test_carving_matches_the_stamp_by_stamp_loop(res):
     for name, stock, files in equivalence_cases():
         margin = max(t.diameter for _, t in files) + 2
-        fast, _ = sim._blank(stock, res, margin)
-        ref, extent = sim._blank(stock, res, margin)
+        fast, _ = heightmap._blank(stock, res, margin)
+        ref, extent = heightmap._blank(stock, res, margin)
         for prog, tool in files:   # one after the other on the same board, as simulate_files does
             before = fast.copy()
-            assert sim._carve(fast, extent, prog, tool, res) == (0.0, 0)
+            assert heightmap._carve(fast, extent, prog, tool, res) == (0.0, 0)
             carve_loop(ref, extent, prog, tool, res)
             assert np.abs(fast - ref).max() <= 1e-6, name
             # the deepest cut per pass, from the surface the file starts on
             tracked, expected = before.copy(), before.copy()
-            worst = sim._carve(tracked, extent, prog, tool, res, track=True)
+            worst = heightmap._carve(tracked, extent, prog, tool, res, track=True)
             want = carve_loop(expected, extent, prog, tool, res, track=True)
             assert worst[1] == want[1] and worst[0] == pytest.approx(want[0], abs=1e-6), name
             assert np.abs(tracked - expected).max() <= 1e-6, name

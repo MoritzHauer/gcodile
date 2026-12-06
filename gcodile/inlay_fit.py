@@ -40,7 +40,7 @@ from .config import Tool
 from .gcode import Program
 from .inlay import CARRIER_MARGIN, error_budget
 from .inlay_model import MAX_OUTLINE_CHANGE, InlayProblem, InlaySpec, VProfile, mm, resolve_depths
-from .medial import _polygons
+from .medial import polygons
 
 GRID = 0.00625              # mm between the points of the check
 REFINE = 3                  # how often a cell above the limit is split in four (down to 0.00078 mm)
@@ -199,7 +199,7 @@ def common_section(shape: BaseGeometry, profile: VProfile, h: float) -> BaseGeom
 def _edges(g: BaseGeometry) -> np.ndarray:
     """(n, 4) the edges of a region's rings: x and y of both ends."""
     out = []
-    for poly in _polygons(g):
+    for poly in polygons(g):
         for ring in (poly.exterior, *poly.interiors):
             p = np.asarray(ring.coords)[:, :2]
             out.append(np.hstack([p[:-1], p[1:]]))
@@ -317,7 +317,7 @@ def verify_pair(spec: InlaySpec, files: Sequence[tuple[str, Program, Tool]], *, 
                              [_edges(f.buffer(-EXTENT, quad_segs=16)), _edges(f.buffer(-BAND, quad_segs=16))],
                              [_edges(grown), _edges(f.buffer(BAND, quad_segs=16))],
                              (grown.bounds[1], grown.bounds[3]) if not grown.is_empty else (math.inf, -math.inf)))
-    change = max((_far(piece, b) for a, b in ((drawn, top), (top, drawn)) for piece in _polygons(a.difference(b))),
+    change = max((_far(piece, b) for a, b in ((drawn, top), (top, drawn)) for piece in polygons(a.difference(b))),
                  default=0.0)
     if change > MAX_OUTLINE_CHANGE + 1e-6:
         pt = shape.representative_point()

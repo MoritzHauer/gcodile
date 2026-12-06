@@ -32,7 +32,7 @@ from .inlay_model import (
     mm,
     read_inlay,
 )
-from .medial import _polygons
+from .medial import polygons
 from .problems import InputError
 
 PLACES = 3   # most places of a shape whose loss is named
@@ -80,7 +80,7 @@ def outline(spec: InlaySpec, profile: VProfile) -> dict:
     """The outline per drawn shape, what it changes, and whether the pair's outline checks accept it."""
     tip, needed = mm(profile.tip), mm(profile.tip + TIP_MARGIN)
     result = outline_shape(spec.shape, profile)
-    pieces = _polygons(result)
+    pieces = polygons(result)
     owner = [max(range(len(spec.regions)), key=lambda k: p.intersection(spec.regions[k].polygon).area)
              for p in pieces]
     shapes, notes = [], []
@@ -93,8 +93,8 @@ def outline(spec: InlaySpec, profile: VProfile) -> dict:
             notes.append(_note("OUTLINE_GONE", label, tip=tip, needed=needed))
             continue
         made = unary_union(mine)
-        lost = [_far(p, made) for p in _polygons(_real(drawn.difference(made)))]
-        filled = [_far(p, drawn) for p in _polygons(_real(made.difference(drawn)))]
+        lost = [_far(p, made) for p in polygons(_real(drawn.difference(made)))]
+        filled = [_far(p, drawn) for p in polygons(_real(made.difference(drawn)))]
         loss = max((d for d, _ in lost), default=0.0)
         fill, fill_at = max(filled, default=(0.0, (0.0, 0.0)))
         for d, at in sorted(lost, reverse=True)[:PLACES]:

@@ -34,7 +34,6 @@ from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
 from . import settings
-from .check import Finding
 from .config import load_machine, load_materials
 from .laser.layers import lines
 from .ops import Pocket
@@ -57,7 +56,7 @@ from .plate import (
 )
 from .plate import check as plate_check
 from .plate import job as plate_job
-from .problems import InputError
+from .problems import Finding, InputError
 from .raster import polygons
 from .stack import Layer, Linear, PinTrack, Rotary, Stack
 from .workflow import WorkflowError, _jsonable, slug

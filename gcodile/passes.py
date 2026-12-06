@@ -11,7 +11,7 @@ from shapely.geometry import LineString, Point
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .medial import _polygons
+from .medial import polygons
 from .ops import RETRACT
 from .toolpath import Move
 
@@ -81,7 +81,7 @@ def polylines(g: BaseGeometry) -> list[np.ndarray]:
 
 
 def rings(g: BaseGeometry) -> list[np.ndarray]:
-    return [np.asarray(r.coords)[:, :2] for p in _polygons(g) for r in [p.exterior, *p.interiors]]
+    return [np.asarray(r.coords)[:, :2] for p in polygons(g) for r in [p.exterior, *p.interiors]]
 
 
 def link(a, b) -> BaseGeometry:
@@ -230,4 +230,4 @@ def cut_chains(c: Cutting, chains: list[Chain], start: tuple[float, float]) -> N
 
 def wide(floor: BaseGeometry, radius: float) -> BaseGeometry:
     """The parts of a floor the flat cutter fits into."""
-    return unary_union([p for p in _polygons(floor) if not p.buffer(-radius, quad_segs=16).is_empty])
+    return unary_union([p for p in polygons(floor) if not p.buffer(-radius, quad_segs=16).is_empty])

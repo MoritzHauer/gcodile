@@ -7,7 +7,8 @@ import shapely
 from shapely.geometry import MultiPolygon, Point, Polygon, box
 
 from gcodile import medial
-from gcodile.medial import EngineMissing, MedialPath, clip, medial_paths
+from gcodile.medial import EngineMissing, MedialPath, clip, medial_paths, medial_paths_from_rings, polygons
+from gcodile.model.geometry import Polygon2D, Region, Ring2D
 
 NOTCH = Polygon([(20, 20), (50, 20), (50, 28), (54, 28), (54, 29), (50, 29), (50, 42), (43, 42), (43, 36), (38, 36),
                  (38, 42), (20, 42)], [[(28, 27), (34, 27), (34, 33), (28, 33)]])
@@ -153,3 +154,26 @@ def test_clip_cuts_exactly_at_the_distances():
     [(xy, _, first, last)] = clip(path, 1.0, 5.0)
     assert (xy[0, 0], xy[-1, 0]) == pytest.approx((2, 10)) and not first and not last
     assert clip(path, 3.0, 5.0) == []
+
+
+def test_public_polygons_extracts_non_empty_polygons():
+    from shapely.geometry import GeometryCollection, LineString
+
+    p1, p2 = box(0, 0, 5, 5), box(10, 0, 15, 5)
+    assert polygons(Polygon()) == []
+    assert polygons(p1) == [p1]
+    assert polygons(MultiPolygon([p1, p2])) == [p1, p2]
+    assert polygons(GeometryCollection([LineString([(0, 0), (1, 1)]), p1, Polygon()])) == [p1]
+
+
+def test_medial_paths_from_rings_matches_shapely_input():
+    outer = Ring2D(tuple((float(x), float(y)) for x, y in list(NOTCH.exterior.coords)[:-1]))
+    holes = tuple(Ring2D(tuple((float(x), float(y)) for x, y in list(h.coords)[:-1])) for h in NOTCH.interiors)
+    reg = Region((Polygon2D(outer, holes),))
+    from_rings = medial_paths_from_rings(reg)
+    from_shapely = medial_paths(NOTCH)
+    assert len(from_rings) == len(from_shapely)
+    for a, b in zip(from_rings, from_shapely):
+        assert a.a == b.a and a.b == b.b
+        assert np.array_equal(a.xy, b.xy) and np.array_equal(a.rho, b.rho)
+    assert medial_paths_from_rings(Region(())) == []

@@ -45,7 +45,6 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points, unary_union
 
 from . import motifs, settings
-from .check import Finding
 from .config import ROOT, Stock, load_machine, load_materials, load_tools, machine_ids
 from .job import Job, build_job
 from .laser.build import render_burn
@@ -55,6 +54,7 @@ from .laser.layers import PALETTE, TOOL_LAYERS, write_layers
 from .laser.layers import lines as line_parts
 from .laser.svg import read_svg
 from .ops import Pocket, Profile, Tabs, Trace
+from .problems import Finding
 from .raster import polygons
 from .workflow import OBJECTS, ROOTS, STATE, WorkflowError, _dump, _jsonable, _known, path_d, slug
 
