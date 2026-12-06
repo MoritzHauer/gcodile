@@ -1,6 +1,6 @@
 # 0008. `gcodile settings` and the handshake key "settings" for the Inkscape Settings window
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 
 ## Context

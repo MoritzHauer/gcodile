@@ -10,6 +10,7 @@ decision records (ADRs), kept next to the code they describe.
 | [03-context.md](03-context.md) | 3 | Who and what gcodile talks to, and the process boundaries |
 | [04-solution-strategy.md](04-solution-strategy.md) | 4, 8 | The approach per quality goal, and the cross-cutting concepts |
 | [05-building-blocks.md](05-building-blocks.md) | 5 | Modules by layer and the layer rules |
+| [contracts.md](contracts.md) | 5 | The external contracts: job.json, the handshake, pair.json, `gcodile settings`, the G-code dialect, profiles, project.json, job.py, `.inx`; what is versioned |
 | [06-runtime.md](06-runtime.md) | 6 | Key scenarios as sequence diagrams, with measured times |
 | [07-deployment.md](07-deployment.md) | 7 | The packaging matrix: wheel, platforms, native wheels, Inkscape extension |
 | [hard-to-change.md](hard-to-change.md) | - | What is expensive to change, and what is easy to extend |

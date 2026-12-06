@@ -1,6 +1,6 @@
 # 0006. job.json version 2 for V-carve, an engine handshake, and progress lines on stderr
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
 
 ## Context

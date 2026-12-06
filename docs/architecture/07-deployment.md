@@ -12,7 +12,7 @@ flowchart LR
     end
     subgraph venv["gcodile's Python 3.11+ environment"]
       eng["gcodile package with its data (gcodile/data/): editable from a checkout, or a wheel"]
-      nat[("native wheels: numpy, shapely with GEOS, matplotlib, Pillow, pyvoronoi")]
+      nat[("native wheels: numpy, shapely with GEOS, matplotlib, Pillow, contourpy, pyvoronoi")]
     end
     data[("checkout: projects/, private/")]
     browser(["browser"])
@@ -37,16 +37,16 @@ flowchart LR
 ## The wheel
 
 `pip wheel .` builds a wheel with the packages `gcodile`, `gcodile.laser` and `gcodile.workflow` and the package
-data `app.html` plus `gcodile/data/` (machine profiles, tool and material libraries, fonts, motifs, icon sets;
-`pyproject.toml`, `[tool.setuptools.package-data]`). Installed from the wheel it finds its data and builds
+data `app.html` plus `gcodile/data/` (machine profiles, tool and material libraries, fonts, motifs, icon sets,
+the `job.json` schema `data/job.schema.json`; `pyproject.toml`, `[tool.setuptools.package-data]`). Installed from the wheel it finds its data and builds
 projects; with the data missing it exits 2 with a message instead of listing nothing (R1, resolved). The CI job
 `wheel` builds the wheel, installs it into a fresh venv and builds a copy of `projects/heart` there. User data
 still follows `config.ROOT`, which points into `site-packages` in a wheel install (D15).
 
 ## Platform matrix
 
-The engine's runtime dependencies are numpy, shapely, matplotlib, Pillow and pyvoronoi (`pyproject.toml`).
-numpy, shapely, matplotlib and Pillow publish wheels for every platform below *(inferred from their PyPI file
+The engine's runtime dependencies are numpy, shapely, matplotlib, Pillow, contourpy and pyvoronoi
+(`pyproject.toml`). numpy, shapely, matplotlib, Pillow and contourpy publish wheels for every platform below *(inferred from their PyPI file
 lists)*. pyvoronoi 1.2.8 publishes wheels for cp311 to cp314 on `win_amd64`, `macosx_11_0_arm64` and
 `manylinux_2_28` (x86_64, aarch64) only *(PyPI file list, checked 2026-11-22)*. Elsewhere pip builds it from the
 sdist, which needs a C++ compiler and the Boost headers. pyvoronoi is imported only by `gcodile/medial.py`, on

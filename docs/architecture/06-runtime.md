@@ -79,12 +79,12 @@ sequenceDiagram
   E->>E: job_data writes job.json, a temporary file
   E->>G: gcodile engine: the versions it reads (ADR 0006)
   E->>G: gcodile package job.json --out dir --progress
-  Note over G: import of gcodile.__main__ 0.76 s
+  Note over G: import of gcodile.__main__ 0.23 s (the import row)
   G->>G: to_job, toolpaths, to_gcode, simulate, check, milled, render
   G-->>E: progress lines on stderr, shown in the progress window
-  G-->>E: exit code, result as JSON on stdout, files in dir (engine 1.7 s)
+  G-->>E: exit code, result as JSON on stdout, files in dir (engine 1.3 s)
   E->>R: parse_result, then the window (skipped with GCODILE_PLAIN)
-  Note over I,R: Inkscape is blocked for the whole 2.1 s of Make
+  Note over I,R: Inkscape is blocked for the whole run, 2.3 s wall
 ```
 
 Make builds the job once, with no sheet plan. Inkscape waits for the extension to return, so every second of the
@@ -124,4 +124,65 @@ sequenceDiagram
   Note over B: the state hash only marks a result stale, so a second simulate repeats all work
   U->>A: export
   A-->>U: files, setup sheets and zip, 0.01 s after simulate. Peak 1.08 GB
+```
+
+## 6.5 Settings window (ADR 0008)
+
+No bench case: each call is one short engine process, not measured.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant I as Inkscape
+  participant S as gcodile_settings.py
+  participant W as gcodile_settings_window.py, its own process
+  participant G as gcodile settings, one process per call
+  I->>S: effect()
+  S->>G: gcodile engine: is the key settings there?
+  S->>W: open the window, then return: Inkscape stays usable
+  W->>G: settings show
+  G-->>W: {"ok": true, "settings": overview}
+  W->>G: settings set machine|tool|material name key value
+  G->>G: settings.change: coerce and check the value, write only the changed keys to private/settings/
+  G-->>W: the fresh overview, or {"ok": false, "error"} with exit 2 and nothing written
+```
+
+The app does the same through `GET/POST /api/settings` in its own process. Every later load merges the local
+file over the shipped profile (`config.merge`), so a change reaches the next build, Make or app call.
+
+## 6.6 `gcodile laser check | burn | stack` (ADR 0007)
+
+No bench case. Each is one CLI call in the engine's process (`laser/cli.py`), with no build or G-code:
+- **check**: `read_svg`, then `check_svg` with the cut and engrave limits (and the machine's bed with
+  `--machine`); an image instead goes to `check_image`. Findings are printed, exit 1 on an `ERROR`.
+- **burn**: reads the SVG or image, simulates the burn of each setting (`burn_line` or `burn_image`) and writes
+  one comparison picture with Pillow. Exit 0.
+- **stack**: reads one cut SVG per sheet (`laser/stack.sheets`); with `--connect`, `connect` adds hidden struts
+  for floating pieces and rewrites those SVGs in place; then `check` reports pieces that are not held. Exit 1
+  on an `ERROR`.
+
+## 6.7 `gcodile plate` (plate projects)
+
+No bench case. The CLI, the app and Python call the same functions in `plate.py` on `project.json` with
+`"kind": "plate"`.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Owner, browser or CLI
+  participant P as plate.py
+  participant L as plate_layers.build
+  participant J as job.build_job
+  participant X as laser: write_layers, check_svg, burn
+  U->>P: create, set, add or import, each saved to project.json
+  U->>P: simulate
+  alt mode layers: a layered piece
+    P->>L: build, a Stack through project.build_project (plate_layers imports plate back, D4)
+  else mode plate: one board
+    P->>J: build_job of the mill colours, one file per tool
+    P->>X: the laser colours: SVG with LightBurn layers, read back and checked
+  end
+  P-->>U: report, also out/report.json with the state hash
+  U->>P: export
+  P->>P: build again only if the state hash changed, then a zip of out/
 ```
