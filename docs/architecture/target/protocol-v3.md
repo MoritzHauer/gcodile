@@ -3,8 +3,9 @@
 The one contract between the engine and every host. It generalizes today's `job.json` v2, the `gcodile engine`
 handshake, the progress lines and `gcodile settings` ([ADR 0002](../adr/0002-inkscape-runs-the-engine-as-a-process.md),
 [ADR 0006](../adr/0006-job-json-v2-handshake-and-progress.md), [ADR 0008](../adr/0008-settings-command-for-the-inkscape-settings-window.md)).
-It is built in phase 2 on the Python engine ([roadmap.md](roadmap.md)) and gets its own ADR then (planned ADR 0011).
-Nothing here exists yet.
+Under the owner's Rust-first order (OD5), phase 2 follows phase 5a: it builds protocol v3 on the Python engine only
+([roadmap.md](roadmap.md)) and gets its own ADR then (planned ADR 0011). The Rust protocol crate (`gcodile-protocol`)
+and Rust transports are built once, in phase 5b, after phase 2 freezes v3. Nothing here exists yet.
 
 ## Shape
 
@@ -174,7 +175,7 @@ and uppercase levels map like this:
 | `OUTLINE_LOSS` | `gcodile/inlay_outline.py:41, 102` | `pair.outline.loss` |
 | every other key of the inlay message table (`gcodile/inlay_model.py`, `MESSAGES`) | | `pair.` plus the key in lower case |
 
-The finding-code registry (phase 1) holds this table; the v3 names above are proposals until it is written.
+The finding-code registry (phase 1a) holds this table; the v3 names above are proposals until it is written.
 - `artefacts` name every file with its role (`router`, `preview`, `setup`, …), cutter, order and minutes. Adapters
   read names from here and never compute them.
 - `input_digest` lets a host tell whether its files are stale.
@@ -216,8 +217,8 @@ fault.
 | stdio one-shot | `gcodile engine call` | Inkscape, FreeCAD (first slices), CLI scripts, file pipelines | any language can start a process; a crash cannot take the host down (ADR 0002) |
 | stdio session | `gcodile engine serve` | FreeCAD live preview, the SolidCraft external bridge, Blender without a wheel | no start-up cost per request; progress and cancel as messages |
 | WebAssembly component | `gcodile-component` (SolidCraft's WIT world `craft:plugin@0.2.0`) | SolidCraft in-app | the only way into a SolidCraft plugin |
-| WebAssembly + JS | `gcodile-wasm` | a browser app, a CNCjs widget, a check-in-the-browser page | no install; the checker alone is small |
-| PyO3 | `gcodile-py` (abi3 wheel) | phase 4: direct kernel functions for `job.py`, workflow, app and CLI; phase 5: `call(method, json)` for Blender, Rayforge and MeerK40t add-ons | Python hosts call in-process |
+| WebAssembly + JS | `gcodile-wasm` | phase 4: headless CI smoke harness; browser UI hosts (check page, CNCjs widget, browser app) remain open under OD1 | no install; the checker alone is small |
+| PyO3 | `gcodile-py` (abi3 wheel) | phase 4: direct kernel functions for `job.py`, workflow, app and CLI; phase 5b: `call(method, json)` for Blender, Rayforge and MeerK40t add-ons | Python hosts call in-process |
 
 There is no C ABI. No host has asked for one, and it would be a fifth surface to keep stable.
 
@@ -261,7 +262,7 @@ sequenceDiagram
   E-->>F: {"id":4,"result":{previews, findings}}
 ```
 
-**WebAssembly component (SolidCraft in-app, phase 5):**
+**WebAssembly component (SolidCraft in-app, phase 5b):**
 
 ```mermaid
 sequenceDiagram
@@ -282,7 +283,7 @@ sequenceDiagram
   S-->>U: one undo step, findings in the log
 ```
 
-**WebAssembly + JS (browser check page, phase 4):**
+**WebAssembly + JS (browser check page; open under OD1):**
 
 ```mermaid
 sequenceDiagram
@@ -295,7 +296,7 @@ sequenceDiagram
   P-->>U: verdict, findings with line numbers, picture
 ```
 
-**PyO3 (`job.py` from phase 4; external Python hosts from phase 5):**
+**PyO3 (`job.py` from phase 4; external Python hosts from phase 5b):**
 
 ```mermaid
 sequenceDiagram
@@ -313,8 +314,10 @@ sequenceDiagram
   P-->>J: files, findings, previews
 ```
 
-An external Python host (a Rayforge or Blender add-on) uses the second PyO3 surface from phase 5: it calls
+An external Python host (a Rayforge or Blender add-on) uses the second PyO3 surface from phase 5b: it calls
 `call("job.package", json)` on the native module and gets the same answer as from `engine call`, without a process.
 
-The PyO3 path depends on open decision OD2 ([README.md](README.md#open-decisions)). The component depends on OD1 and
-OD3, and the browser hosts with the full engine on OD1; the checker-only browser page of phase 4 does not.
+The PyO3 path depends on open decision OD2 ([README.md](README.md#open-decisions)). SolidCraft in-app scope is
+confirmed under OD1, while `gcodile-component` still depends on OD3 and on `craft:plugin` reaching 1.0 (or acceptance
+of 0.x breaks) in phase 5b. All browser UI hosts (both the checker-only page and a full browser app) remain open under
+OD1.

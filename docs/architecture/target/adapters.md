@@ -143,7 +143,7 @@ checker, V-carve and inlay, verified hobby-machine profiles and setup sheets. Th
 - **Licence:** FreeCAD is LGPL-2.1, so the addon may carry any licence (OD6).
 - **Exit gate:** F1 checks a file posted by FreeCAD CAM on the Shapeoko profile.
 
-## SolidCraft (new; external in phase 3, in-app in phase 5)
+## SolidCraft (new; external in phase 3, in-app in phase 5b)
 
 This rests on open decision OD3: "SolidCraft" is read as `tangency-labs/solidcraft`, a parametric 3D CAD in pure
 Rust under MIT OR Apache-2.0 (desktop, browser, headless CLI and an MCP server; v0.56.0 when this was
@@ -165,8 +165,8 @@ It should not offer general 2.5D CAM.
 This route depends on nothing unstable: SolidCraft's plugin ABI is 0.x, and a minor version may break the one before
 it. Phase 3 starts by reading the exact output schemas of these commands, which were not read for this plan.
 
-**In-app route (phase 5).** The Rust core compiled as a component of SolidCraft's `command-plugin` world
-(`craft:plugin`):
+**In-app route (phase 5b; host-agnostic milling core in phase 5a).** The Rust core compiled as a component of
+SolidCraft's `command-plugin` world (`craft:plugin`):
 - SolidCraft calls `entry.execute(entry, params)` with the menu entry's name and its parameters as JSON;
 - `commands.run` reads geometry. The source is a sketch, a planar face or a sheet-metal flat pattern:
   - `document.inspect` gives the sketches with their curves and profiles (within the 1 MiB result cap);
@@ -199,10 +199,12 @@ routine can use billions. So the component's manifest asks for raised limits, an
 bench cases built for WebAssembly before release. Results stay under 1 MiB because previews travel as files
 ([protocol-v3.md](protocol-v3.md#previews-as-data)).
 
-**Entry gate for the in-app route:**
-- the owner confirms in-app scope (OD1);
-- `craft:plugin` reaches 1.0, or the owner accepts following its 0.x breaks;
-- phase 5's V-carve passes its tolerance gate ([geometry-and-tolerances.md](geometry-and-tolerances.md)).
+**Entry gate for the in-app route (phase 5b):**
+- in-app scope is confirmed (OD1);
+- phase 5a's host-agnostic milling core (built before `craft:plugin` reaches 1.0) passes its tolerance gates
+  ([geometry-and-tolerances.md](geometry-and-tolerances.md)) and zero-WASI memory/fuel checks, and phase 2 freezes
+  protocol v3;
+- `craft:plugin` reaches 1.0, or the owner accepts following its 0.x breaks.
 
 It gets its own ADR then (planned ADR 0019).
 
@@ -215,7 +217,7 @@ separately licensed component is not known (OD6).
 
 | Rank | Host | Route | Reason | Phase |
 |---:|---|---|---|---|
-| 1 | **Browser check page, CNCjs widget** | WebAssembly + JS, checker build only | Every job ends at a G-code sender. The independent checker is gcodile's most reusable part, it is small, and it is the first part phase 4 makes WebAssembly-clean. | 4 |
+| 1 | **Browser check page, CNCjs widget** | WebAssembly + JS, checker build only | Every job ends at a G-code sender. The independent checker is gcodile's most reusable part, it is small, and phase 4 makes it WebAssembly-clean (verified by a headless smoke harness); the browser UI itself remains open under OD1 ([README.md](README.md#open-decisions)). | open (OD1; after 4) |
 | 2 | **Rayforge** (MIT, a Python laser and CNC app over a Rust geometry library) | PyO3 or stdio | Laser plus CNC, Python like gcodile; the owner runs a laser. Its geometry library is a possible collaboration, not a dependency: its dependencies and its offset drift keep it out today ([geometry-and-tolerances.md](geometry-and-tolerances.md#backend-policy)). | after 3 |
 | 3 | **Blender** with CAD Sketcher or Fabex | PyO3 wheel in a Blender extension | Maker art and a 3D pipeline. Blender's extension platform takes native code only as Python wheels, one per platform and Python version, not as a separate program, and lists extensions under GPL-3.0-or-later | after 4 |
 | 4 | **File pipelines**: SolveSpace, OpenSCAD, LibreCAD, QCAD | no adapter: `gcodile package` on DXF or SVG through a formats reader, and a how-to page | Common sources of parts; no code per host once a DXF reader exists | any time after 2 |
@@ -227,7 +229,7 @@ separately licensed component is not known (OD6).
   the owner's Shapeoko. The checker widget of rank 1 is the way in; a gSender plugin waits until the browser check
   page exists.
 - **Kiri:Moto** (MIT, browser CAM in JavaScript): a peer more than a host, with its own CAM engine. Worth comparing
-  against when phase 5's browser build exists.
+  against if a browser build is confirmed under OD1.
 - **LinuxCNC and FluidNC**: controllers with their own interfaces. gcodile reaches them through a post (a dialect
   file) and the browser checker, not an adapter.
 

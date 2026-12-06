@@ -42,8 +42,9 @@ Reach does justify a Rust core:
 - A pure-Rust core can. A 683 KB test module (geo offset and union, boostvoronoi, JSON) had zero imports, ran in
   Node, and matched shapely to 0.004 % in area.
 
-So the goal is a framework that every host can embed, drawn first in Python and in one protocol, with Rust behind
-that boundary. Each stage pays off even if the next one never comes ([roadmap.md](roadmap.md)).
+So the goal is a framework that every host can embed: a WebAssembly-clean Rust core grown behind Python's plain-data
+model and golden oracles, followed by one host protocol and thin host adapters. Each stage pays off even if the next
+one never comes ([roadmap.md](roadmap.md)).
 
 ## Principles
 
@@ -147,12 +148,12 @@ flowchart BT
   proto --> render
   eng --> proto
   comp --> proto
-  wasm -- "full build, phase 5" --> proto
-  wasm -- "checker-only build, phase 4 R2" --> verify
+  wasm -- "full JS API, phase 5b (if OD1 browser)" --> proto
+  wasm -- "headless smoke, phase 4" --> verify
   pyb -- "phase 4: kernel functions" --> verify
   pyb -- "phase 4: kernel functions" --> vcarve
   pyb -- "phase 4" --> dialect
-  pyb -- "phase 5: call(method, json)" --> proto
+  pyb -- "phase 5b: call(method, json)" --> proto
   classDef io fill:#fde,stroke:#a36;
   class eng,comp,wasm,pyb io;
 ```
@@ -169,13 +170,15 @@ Rules for the graph, enforced in CI from the first Rust commit:
 - `gcodile-formats` turns SVG and DXF bytes into model data and does no I/O itself. `gcodile-render` draws previews
   from preview data with tiny-skia, for hosts without Python; the Python engine keeps matplotlib.
 - The PyO3 crate has two surfaces. From phase 4 it offers direct kernel functions (the checker kernels, the medial
-  walk) that the Python package, and so `job.py`, calls in place of its Python versions. From phase 5 it adds
-  `call(method, json)`, protocol v3 in-process for external Python hosts such as Rayforge or Blender.
+  walk and `vcarve.simplify`) that the Python package, and so `job.py`, calls in place of its Python versions. From
+  phase 5b it adds `call(method, json)`, protocol v3 in-process for external Python hosts such as Rayforge or Blender.
 
-The graph grows from the bottom: `model`, `dialect`, `post`, `verify` and `py` first, with the checker-only `wasm`
-build on `verify` from phase 4's R2; then the medial walk in `vcarve` (R3); then `geom`, `ops`, `plan`, `formats`,
-`render`, `protocol`, `engine`, `component` and the full `wasm` in phase 5; `inlay` in phase 6
-([roadmap.md](roadmap.md)).
+The graph grows from the bottom: `model`, `dialect`, `post`, `verify` and `py` first (phase 4 R1-R2), then the medial
+walk and `simplify` in `vcarve` (R3), with a headless `wasm` smoke build and an early zero-WASI component smoke check
+at the end of phase 4; then the host-agnostic WebAssembly-clean milling core (`geom`, `ops`, full `vcarve`, `plan`) in
+phase 5a; then the protocol and transport crates (`formats`, `render`, `protocol`, `engine`, `component`, PyO3
+`call(method, json)` and, if browser hosts are confirmed under OD1, the public JS `wasm` API) in phase 5b after
+protocol v3 freezes in phase 2; `inlay` in phase 6 ([roadmap.md](roadmap.md)).
 
 ## What stays Python
 
@@ -192,16 +195,17 @@ build on `verify` from phase 4's R2; then the medial walk in `vcarve` (R3); then
 
 ## Open decisions
 
-These belong to the owner. None is decided. The plan proceeds on the default named in each row until the owner
-answers; every part of these docs that depends on one points here by its id.
+These belong to the owner. OD5 is answered and OD1 is partially answered; the remaining rows are still open and
+proceed on the default named in each row until the owner answers. Every part of these docs that depends on one points
+here by its id.
 
 | Id | Question | Status | What depends on it |
 |---|---|---|---|
-| OD1 | Are the SolidCraft in-app plugin and browser hosts in scope? | **Open decision, planned on: yes, as phase 5**, started only when its entry gate holds | Phases 5 and 6, the pure-Rust geometry backend, the weight of the WebAssembly CI job. Phases 1-4 are the same either way, except that under "yes" the phase 4 crates are kept WebAssembly-clean from the start. Under "no" the Rust work ends with phase 4. |
+| OD1 | Are the SolidCraft in-app plugin and browser hosts in scope? | **Partially answered: SolidCraft in-app plugin is in scope (yes); browser hosts remain open.** | Every phase 4 and phase 5a core crate is built WebAssembly-clean (`wasm32-unknown-unknown`, zero WASI) from the start, targeting SolidCraft. Phase 5 splits into phase 5a (the host-agnostic milling core, built before `craft:plugin` reaches 1.0) and phase 5b (the SolidCraft `gcodile-component` and other Rust transports, after protocol v3 and gated on `craft:plugin` 1.0 or acceptance of 0.x breaks). Browser UI hosts (the checker-only browser page, CNCjs/gSender widget, full browser app) are deferred until confirmed; headless `gcodile-wasm` smoke tests still enforce WebAssembly cleanliness in CI. Phase 6 stays optional. |
 | OD2 | Does `job.py` stay a first-class project format? | **Open decision, planned on: yes.** The PyO3 binding keeps the Python API and its tests | The PyO3 crate, phase 4's design, the 744 tests as oracle. "No" would leave the core behind the JSON protocol only and break every existing project. |
-| OD3 | Is the dictated "SolidCraft" the open-source Rust CAD `tangency-labs/solidcraft`? | **Open decision, planned on: yes** (the evidence is strong but not certain: the name matches, it is open source, written in Rust, has a WebAssembly plugin model and no CAM) | The SolidCraft adapter in phase 3 and the component in phase 5. Nothing else changes if the answer is no. |
+| OD3 | Is the dictated "SolidCraft" the open-source Rust CAD `tangency-labs/solidcraft`? | **Open decision, planned on: yes** (the evidence is strong but not certain: the name matches, it is open source, written in Rust, has a WebAssembly plugin model and no CAM) | The SolidCraft adapter in phase 3 and the component in phase 5b (plus the plugin memory/fuel ceilings checked in phase 4 and phase 5a). Nothing else changes if the answer is no. |
 | OD4 | Does gcodile stay the engine, or does FreeCAD CAM become it? | **Open decision, planned on: gcodile stays the engine.** FreeCAD is a host whose CAM files gcodile checks | The FreeCAD slices in [adapters.md](adapters.md) |
-| OD5 | With one developer the work runs one track at a time. Do Rust R1-R3 come right after phase 1, before protocol v3 and the adapters, or after the adapters? | **Open decision, planned on: the adapters first**, as the chart in [roadmap.md](roadmap.md) draws it | The order chart: Rust first puts Rust in the repo about 40 pd earlier (ESTIMATE), and the adapters reach users that much later. Parallel tracks only with agent-assisted implementation, still bounded by one maintainer's review |
+| OD5 | With one developer the work runs one track at a time. Does the Rust core come before or after protocol v3 and the adapters? | **Answered: Rust core first**, planned before built | The order chart in [roadmap.md](roadmap.md): minimal phase 1 prerequisites (phase 1a) run first, followed directly by phase 4 (Rust strangler kernels) and phase 5a (WebAssembly-clean milling core). Remaining phase 1 seams (phase 1b), protocol v3 on the Python engine (phase 2), Rust transports and the SolidCraft component (phase 5b), and the host adapters (phase 3) follow. Parallel tracks only with agent-assisted implementation, still bounded by one maintainer's review |
 | OD6 | Under which licence is gcodile published? | **Open decision.** No licence is chosen, no LICENSE file exists, nothing is published until the owner answers. The facts are below. | Publishing in phase 3 and later (releases, phase 4's wheel); SolidCraft in-tree contribution; reuse of MIT code; porting GPL code. Phases 1 and 2 do not depend on it |
 | OD7 | How does a beginner get the engine? | **Open decision, planned on: a separate engine install** (a binary archive, or pipx), as the plan assumes | Whether quality goal Q2 holds (no-terminal install and the sample built in under 10 minutes, [01-introduction-and-goals.md](../01-introduction-and-goals.md)). The alternative is a pinned, checksummed download on first use by the FreeCAD and Inkscape add-ons, which is an outward network call. Either way it covers macOS notarization and Windows code signing. Due before phase 3 publishes anything |
 

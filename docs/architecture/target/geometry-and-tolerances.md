@@ -37,7 +37,7 @@ What this means:
 - **The ratios look bad, but the absolute times fit the budgets.** A 9-13x slower pocket offset is 0.08-0.19 s, far
   inside quality goal Q3 ([01-introduction-and-goals.md](../01-introduction-and-goals.md): at most 5 s for profiles
   and pockets, 30 s for a V-carved line). The pure-Rust backend is acceptable for WebAssembly hosts. Whole-job times
-  on it are **not measured yet**; phase 5's gate measures them.
+  on it are **not measured yet**; phase 5a's gate measures them.
 - **The largest case drifts most.** geo and clipper2-rust both reached 0.021 mm against GEOS on the scaled pocket
   with 10 levels. Both Rust libraries agree with each other better than with shapely there, which points at GEOS's own
   simplification of the buffer input. That error grows with the offset distance, so the distance to GEOS is a
@@ -50,20 +50,20 @@ What this means:
 | Engine | Geometry | When |
 |---|---|---|
 | Python engine (CLI, app, Inkscape, FreeCAD) | shapely/GEOS and pyvoronoi, with optional Rust kernels for the checker (the engagement check first) and the medial walk | phases 1-4, and after them while it passes its benches |
-| Rust engine and WebAssembly builds | geo / i_overlay and boostvoronoi behind `gcodile-geom` | phase 5 |
+| Rust engine and WebAssembly builds | geo / i_overlay and boostvoronoi behind `gcodile-geom` | phase 5a (core), phase 5b (transports) |
 | Not used | the C++ Clipper2 wrapper (not WebAssembly), raygeo as a backend (see below), OpenCASCADE (no B-rep need), GEOS through FFI in Rust (a C dependency, not WebAssembly) | - |
 
 **raygeo.** geo / i_overlay stays the default. raygeo is not a backend today: as a dependency it pulls in tokio,
 serialport, fontdb, lopdf, qrcodegen and rayon unconditionally, and getrandom with the `wasm_js` feature on
 `wasm32`, which no WebAssembly-clean core crate may carry. Its 0.13 mm drift came from default settings: its
-`offset_exact` takes a tolerance. Before phase 5 a spike of raygeo's Rust API (ESTIMATE 1-2 pd) measures
+`offset_exact` takes a tolerance. Before phase 5a a spike of raygeo's Rust API (ESTIMATE 1-2 pd) measures
 `plan_clearing`, `plan_profile` and a configurable arc tolerance against geo / i_overlay
-([roadmap.md](roadmap.md), phase 5's entry gate). Only a clear result on both drift and dependencies reopens the
+([roadmap.md](roadmap.md), phase 5a's entry gate). Only a clear result on both drift and dependencies reopens the
 choice, by ADR.
 
 A host never picks the backend. The engine names it in `engine.hello` (`capabilities.geometry`), and the setup sheet
-names it. The pure-Rust backend exists for WebAssembly hosts, so it depends on open decision OD1
-([README.md](README.md#open-decisions)).
+names it. The pure-Rust backend exists for WebAssembly hosts and is in scope under OD1's confirmation of the SolidCraft
+in-app plugin ([README.md](README.md#open-decisions)).
 
 ## Tolerance gates
 
@@ -97,10 +97,10 @@ one fix round stays Python, and the decision is written down ([roadmap.md](roadm
 |---|---|---|
 | **The 744 tests** (at `f7f32a3`: 554 in the default run, 143 slow, 47 bench; `pytest --collect-only`) | behaviour through the Python API. Through PyO3 they run against the Rust kernels unchanged; that is why keeping `job.py` first-class (OD2) is also the cheapest test strategy | all |
 | **Bench B1-B7, G1, `bench/baseline.json`** | speed, and the accuracy metric against an engine-free ideal surface | all; a Rust kernel adds its own rows, and the baseline is re-measured after each phase |
-| **Golden fixtures** (new in phase 1) | `tests/golden/<case>/`: job.json v1/v2/v3, pair.json, a `.nc` from other software; the expected result JSON, findings and codes, toolpath polylines, preview data, and the `.nc` | recorded from the Python engine at the end of phase 1; frozen; changed only in a PR that says why |
+| **Golden fixtures** (new in phase 1a) | `tests/golden/<case>/`: job.json v1/v2/v3, pair.json, a `.nc` from other software; the expected result JSON, findings and codes, toolpath polylines, preview data, and the `.nc` | recorded from the Python engine in phase 1a before phase 4 starts (with settings isolated from personal overlays); frozen; changed only in a PR that says why |
 | **The Python checker** | every generator's output, Python or Rust | all |
 | **Differential tests** | the Python kernel against the Rust kernel on the same inputs, plus a property test on random polygons | phase 4 on |
-| **WebAssembly smoke** | the same golden cases run in Node from the `gcodile-wasm` build | phase 4 (checker), phase 5 (generators) |
+| **WebAssembly smoke** | the same golden cases run in Node from the headless `gcodile-wasm` build, plus zero-WASI component smoke checks | phase 4 (verifier and medial walk), phase 5a (full milling core) |
 | **gcarve** | a black-box comparison only, never read as source (its licence forbids redistribution; risk K5) | bench comparison, as today |
 
 ## Verifier independence across two languages
