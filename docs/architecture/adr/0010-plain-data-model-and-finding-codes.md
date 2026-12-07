@@ -1,6 +1,6 @@
 # 0010. Plain-data model package and canonical finding-code registry
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 
 ## Context

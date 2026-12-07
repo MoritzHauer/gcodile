@@ -2,8 +2,9 @@
 
 Which geometry library each engine uses, how close a Rust kernel must stay to the Python one before it may replace
 it, and the tests that decide. Today's stack is [hard-to-change.md](../hard-to-change.md) entry 5: GEOS through
-shapely, and pyvoronoi's integer Voronoi in `gcodile/medial.py` (`SCALE`, `INT_LIMIT`, lines 22-23). This policy gets
-its own ADR in phase 4 (planned ADR 0016).
+shapely, and pyvoronoi's integer Voronoi in `gcodile/medial.py` (`SCALE`, `INT_LIMIT`, lines 24-25 at `73adcc6`). The
+policy is [ADR 0016](../adr/0016-geometry-backend-and-tolerance-policy.md) (Accepted); where this page and the ADR
+differ, the ADR decides.
 
 ## The measured numbers
 
@@ -67,16 +68,21 @@ in-app plugin ([README.md](README.md#open-decisions)).
 
 ## Tolerance gates
 
-A Rust kernel may replace the Python one **for a given operation kind** only when the hard gates hold on every golden
-fixture and bench case that uses it:
+The gates answer two questions per operation kind, on every golden fixture and bench case that uses the kernel:
+(A) may the Rust kernel replace the Python one inside the Python engine, and (B) may the operation kind be offered in
+a Rust-only build. Speed against GEOS decides only (A). Next to them, the golden corpus' own comparison rules
+(`tests/test_goldens.py`: `1e-6` on coordinates, feeds and finding values, `CURVE_TOL` = `2e-4` mm for
+Douglas-Peucker ties, `1e-4` / `1e-3` / `1e-2` on the bench metrics, byte-identical posted G-code, a SHA-256
+manifest) are the frozen Python baseline that ADR 0016 adopts as they are.
 
-| Gate | Kind | Limit | Measured by |
-|---|---|---|---|
-| removed material | hard | the accuracy against the engine-free ideal surface no worse than the Python engine's: `wall_rms`, `max_gouge`, `max_left`, `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2`, `parts_lost` (`bench/metrics.py:148-160`), within the bench's existing tolerance | `pytest -m bench` |
-| checker verdict | hard | the same findings, with the same codes and severities, from the Python checker on the Rust output | golden fixtures, bench cases |
-| G-code text | hard | the dialect writer byte-identical for the same toolpath | golden `.nc` compared after parsing |
-| time | hard | no worse than the Python kernel on B1-B7, or within the Q3 budget for WebAssembly-only builds | bench |
-| toolpath shape | diagnostic | Hausdorff distance per cutter against the GEOS toolpath, reported, and flagged above **max(0.02 mm, 0.002 x the offset distance)** | golden fixtures, differential test |
+| Gate | Kind | Applies to | Limit | Measured by |
+|---|---|---|---|---|
+| removed material | hard | A, B | the accuracy against the engine-free ideal surface no worse than the Python engine's: `wall_rms`, `max_gouge`, `max_left`, `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2`, `parts_lost` (`bench/metrics.py:148-160`) and `worst_bite`, within the bench's existing tolerance per guard. V-carve only today; flat and ball operations need their own ideal surface before phase 5a | `pytest -m bench` |
+| checker verdict | hard | A, B | the same findings (codes, severities, values) from the Python checker on the Rust output | golden fixtures, bench cases |
+| G-code text | hard | A, B | the dialect writer byte-identical for the same toolpath with arcs off; with arcs on, each writer's parsed path within `ARC_TOL` + 10^-precision of the arcs-off golden, and the same verdict ([ADR 0013](../adr/0013-posts-as-data.md)) | golden `.nc` |
+| time | hard | A | each B1-B7 case no more than 5 % slower with the native kernel than with the Python one, in the same bench run | bench |
+| time | hard | B | the whole job within the Q3 budget in the Rust build that offers it | bench in that build |
+| toolpath shape | diagnostic | - | Hausdorff distance per cutter against the GEOS toolpath, reported, and flagged above **max(0.02 mm, 0.002 x the offset distance)** | golden fixtures, differential test |
 
 **Why the shape is a diagnostic with a growing bound:**
 - GEOS simplifies its buffer input and approximates round joins with chords, so its own error grows with the offset
@@ -89,7 +95,8 @@ fixture and bench case that uses it:
   under what a hobby router holds (about 0.1 mm).
 
 A looser hard gate or a looser diagnostic bound is a new ADR, never a test edit. A kernel that fails its gates after
-one fix round stays Python, and the decision is written down ([roadmap.md](roadmap.md), phase 4's kill criterion).
+one fix round (one follow-up PR that changes the kernel, never a gate) stays Python, and the decision is written down
+([roadmap.md](roadmap.md), phase 4's kill criterion).
 
 ## Test oracles
 
@@ -106,18 +113,21 @@ one fix round stays Python, and the decision is written down ([roadmap.md](roadm
 ## Verifier independence across two languages
 
 [ADR 0001](../adr/0001-checker-independent-of-generators.md) keeps the checker independent of the generators. The goal
-keeps it and makes it stronger (planned ADR 0015):
+keeps it and makes it stronger ([ADR 0015](../adr/0015-verifier-independence-across-two-languages.md), Accepted;
+where this page and the ADR differ, the ADR decides):
 
 1. **Structure.** `gcodile-verify` depends only on `gcodile-model` and `gcodile-dialect`, with no path to `post` or to
    any generator (`geom`, `ops`, `vcarve`, `inlay`, `plan`); a `cargo metadata` check enforces it. In Python the
    `independence` contract loses its two ignores (debt D3) once `milled` gets the design as data.
 2. **Two implementations, one oracle.** The Python checker stays the reference. The Rust checker must give the same
-   findings, with the same codes and severities, on the whole golden corpus and the test suite. A parity test fails
+   findings, with the same codes, severities and values, on the whole golden corpus and the test suite. A parity test fails
    when a code exists in only one of them.
-3. **Cross-checking in production.** The Python engine runs Rust generators and then the Python checker on their
-   output: generator and checker in different languages. In WebAssembly-only hosts the Rust checker checks Rust
-   output. They are separate crates with no shared toolpath code, guarded by differential CI against the Python
-   checker. That is weaker, and it is a named risk (K9).
+3. **Cross-checking in CI.** On every PR the Python checker judges the output of the Rust generator kernels and the
+   Rust checker the output of the Python generators, on the whole corpus. In production the Python engine uses
+   whichever checker passed its gate, and in WebAssembly-only hosts the Rust checker judges Rust output. They are
+   separate crates with no shared geometry crates; the Python verdict is available on request
+   (`GCODILE_NATIVE_DISABLE`), and the setup sheet names the checker. Same-language checking is weaker, and it is a
+   named risk (K9).
 4. **Every new safety rule lands in both checkers in the same PR**, with the same code, once the Rust checker exists.
    CLAUDE.md's rule "a new safety rule goes into `check.py` with a case in `test_checker_catches`" then gains "and
    into `gcodile-verify`".

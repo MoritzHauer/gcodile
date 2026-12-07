@@ -12,7 +12,7 @@ operations.
 |---|---|---|---|
 | A machine | `machines/<id>.toml` in the user's data folder, or a PR | no | every engine |
 | A cutter, V-bit or material | the tool and material libraries, with provenance fields | no | every engine |
-| A controller dialect (post) | `posts/<id>.toml`: header and footer templates, number format, arcs, spindle, allowed G and M words | no | every engine; the checker reads the same file |
+| A controller dialect (post) | `gcodile/data/dialects/<id>.toml` ([ADR 0013](../adr/0013-posts-as-data.md)): preamble and postamble lines, number format, line limit, comments, dwell, arcs, spindle, allowed G and M words | no | every engine; the checker reads the same file |
 | A project template | a `project.json` (or a `job.py`, though `job.py` is not a priority front end under OD2) | no | Python |
 | A host | an adapter in any language that speaks protocol v3 | no | depends on the transport |
 | An operation, as an experiment | a Python class registered through the `gcodile.ops` entry point, with its parameter schema | no | the Python engine only; `capabilities.ops` lists it only where it runs |
@@ -22,7 +22,8 @@ operations.
 What there is not:
 - no dynamic libraries;
 - no WebAssembly plugins of gcodile's own;
-- no scripting language in posts: templates are field substitution only (`{safe_z}`, `{rpm}`, `{tool}`). A dialect
+- no scripting language in posts: templates are field substitution only (`{t}` in the dwell word, `{rpm}` in the
+  spindle command, [ADR 0013](../adr/0013-posts-as-data.md)). A dialect
   that needs logic is a new ADR, not a template feature.
 
 Each of these would be a stable ABI to keep, and none has a user who needs it. gcodile is *itself* a plugin in
@@ -37,7 +38,7 @@ and `plan(job)` for one with several cutters, such as a V-carving with clearing 
 moves from classes to a registry keyed by operation kind. The registry describes itself, and that description is
 `capabilities.ops` in `engine.hello`. In Rust an operation is a module in `gcodile-ops` behind a trait, compiled in.
 
-The plugin model gets its own ADR in phase 2 (planned ADR 0017), posts as data in phases 1-4 (planned ADR 0013).
+The plugin model gets its own ADR in phase 2 (planned ADR 0017), posts as data in phase 4 ([ADR 0013](../adr/0013-posts-as-data.md), Accepted).
 
 ## The shared adapter contract
 

@@ -1,6 +1,6 @@
 # 0012. Profile schema version and structured provenance fields
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 
 ## Context

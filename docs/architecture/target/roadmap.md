@@ -63,7 +63,8 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
   - the finding-code registry (T2) and moving the manual-spindle rpm check (`gcodile/job.py:141-144`, D24) into
     `check.py`;
   - `schema = 1` in the profiles and structured `[provenance]` fields (`VERIFY` / `ESTIMATE` / owned) instead of TOML
-    comments (`gcodile/settings.py:59-69`; D22, planned ADR 0012), stripped cleanly so `config.py`, `settings.py` and
+    comments (read by `settings.notes`, `gcodile/settings.py:71-81` at `73adcc6`; D22,
+    [ADR 0012](../adr/0012-profile-schema-and-provenance.md), built), stripped cleanly so `config.py`, `settings.py` and
     the Settings UI keep working unchanged;
   - seams S5 (heightmap kernel split from matplotlib renderer), S6 (light `check`, D19) and S9 (public `medial` API),
     plus the native dispatch fallback hook for phase 4;
@@ -71,7 +72,7 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
     personal overlays.
 - **Exit gate (1a)**:
   - all existing `import-linter` contracts green (with `gcodile.model` in the bottom layer);
-  - the 744 tests and the bench green;
+  - the 744 tests (at `f7f32a3`; more since) and the bench green;
   - `import gcodile.check` loads none of shapely, PIL, contourpy or matplotlib (a test asserts it). Today it loads
     PIL and contourpy through `gcodile/__init__.py` → `job` → `milled` (`milled.py:21, 24`); matplotlib is not
     loaded eagerly, and a second test asserts that the heightmap module's syntax tree imports no matplotlib;
@@ -146,22 +147,31 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
 ## Phase 4: Rust strangler (24-36 pd; after phase 1a under OD5)
 
 - **Entry gate**:
-  - phase 1a's model, seams and golden fixtures exist;
-  - planned ADR 0014 (Rust workspace and optional native wheel) accepted; it amends ADR 0003, which allows native code
-    only through maintained third-party wheels;
+  - phase 1a's model, seams and golden fixtures exist (met: the golden corpus `tests/golden/` is on `main` since
+    `e007273`);
+  - [ADR 0014](../adr/0014-rust-workspace-and-optional-native-wheel.md) (Rust workspace and optional native wheel;
+    it amends ADR 0003, which allows native code only through packages that publish maintained binary wheels),
+    [ADR 0013](../adr/0013-posts-as-data.md) (posts as data),
+    [ADR 0015](../adr/0015-verifier-independence-across-two-languages.md) (verifier independence) and
+    [ADR 0016](../adr/0016-geometry-backend-and-tolerance-policy.md) (geometry backend and tolerances) accepted
+    (met: all four are Accepted);
   - the owner's licence answer (OD6) before the first crate or wheel is published. Building in the repo (with
     `publish = false`) does not need it.
 - **Work, in this order**:
-  1. **R1, workspace, model, dialect, post and PyO3 (8-12 pd; PyO3 kept for now under OD8)**: a `native/` cargo workspace; CI
-     with `cargo test`, the `wasm32` build of every core crate, `cargo deny` with a licence allow-list, and the
-     `cargo metadata` layer check; `gcodile-model`; `gcodile-dialect` (dialect data and the parser, no writer);
+  1. **R1, workspace, model, dialect, post and PyO3 (8-12 pd; PyO3 kept for now under OD8)**: a `native/` cargo workspace (edition
+     2024, MSRV 1.90, committed `Cargo.lock`); CI jobs `rust-check`, `rust-msrv`, `rust-wasm` (the `wasm32` build of
+     every core crate), `rust-deny` (`cargo deny` with a licence allow-list), `rust-layers`
+     (`scripts/check_rust_layers.py`, the `cargo metadata` layer check) and `test-native`, each later check landing
+     with the first crate that needs it ([ADR 0014](../adr/0014-rust-workspace-and-optional-native-wheel.md)); `gcodile-model`; `gcodile-dialect` (dialect data and the parser, no writer);
      `gcodile-post` (toolpath to G-code text, posts as data); `gcodile-py` (OD8); an optional native wheel (maturin,
      abi3). Today's Python engine (and so the Inkscape extension) and the existing Python test suite use it when
      present and fall back otherwise. The dialect keeps today's two readings: the strict allow-list for
      gcodile's own files (`STRICT_G`, `STRICT_M`, `gcodile/gcode.py:41-42`) and the lenient one for other software's
      files, which accepts more G-words and records any M-word (`gcode.py:110, 124-125`). The post keeps the precision
      per operation (3 decimals by default, `post.py:19`; 5 for the inlay pair, `inlay.py:72`) and the air frame
-     (`post.py:40-80`).
+     (`post.py:40-80`). The same PR moves the Python writer, reader and checker onto `gcodile/data/dialects/grbl.toml`
+     with no change to any byte or finding code (`post.py`, `gcode.py`, `check.py`, the new `MillSpec.dialect`; about
+     1 pd of R1, **ESTIMATE**; [ADR 0013](../adr/0013-posts-as-data.md)).
   2. **R2, verifier kernels (8-12 pd)**: checker, sweep and heightmap in `gcodile-verify`; parity with the Python
      checker on all goldens; B7 (10.5 s, 7.2 s of it check, 6.6 s engagement) is the bench target.
   3. **R3, the medial walk and `vcarve.simplify` (5-8 pd)**: `_refine`, `_parabola` and the walk (4-6 pd) in
@@ -174,7 +184,8 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
   4. **Headless WebAssembly build and early zero-WASI component smoke (3-4 pd)**: `gcodile-wasm` as a headless Node.js
      CI harness compiling the phase 4 core crates to `wasm32-unknown-unknown` with a single deterministic custom
      `getrandom` hook (risk K13), verifying zero WASI/JS imports and golden parity, plus an early zero-WASI Component
-     Model smoke test (`wit-bindgen` + `wasm-tools`) on phase 4's `gcodile-verify` and `medial_paths` to validate the
+     Model smoke test (`gcodile-component-smoke`, its own leaf crate; `wit-bindgen` + `wasm-tools`) on phase 4's
+     `gcodile-verify` and `medial_paths` to validate the
      component toolchain and measure B2 memory and fuel before phase 5a begins.
   - **Browser check page (deferred under OD1)**: the checker-only browser web page (5-8 pd previously budgeted in R2)
     is not built while browser hosts remain open under OD1 ([README.md](README.md#open-decisions)).
@@ -199,8 +210,9 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
 - **Delivers on its own**: Rust in the repo on a structure that grows into the goal; a faster checker and V-carve where
   the bench shows it; a verified zero-WASI WebAssembly build and early SolidCraft component memory/fuel baseline (with
   the browser check page deferred until OD1 confirms browser hosts).
-- **Kill criterion**: a kernel that fails its gates after one fix round stays Python, and the decision is written
-  down. The engagement check carries the largest measured time in R2; the medial walk is about 1.1 s of a B2 build.
+- **Kill criterion**: a kernel that fails its gates after one fix round (one follow-up PR that changes the kernel,
+  never a gate, [ADR 0016](../adr/0016-geometry-backend-and-tolerance-policy.md)) stays Python in the Python engine,
+  and the decision is written down. The engagement check carries the largest measured time in R2; the medial walk is about 1.1 s of a B2 build.
 - Because OD1 confirmed the SolidCraft in-app plugin (confirmed as `tangency-labs/solidcraft` under OD3), every phase 4
   crate is kept WebAssembly-clean from the start. Under OD2 `job.py` is not a priority front end; under OD8
   ([README.md](README.md#open-decisions)) `gcodile-py` and the Python fallback are kept for now as the Python engine
@@ -270,8 +282,9 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
   and V-carve jobs; in-process protocol v3 for Python hosts (and a browser engine if browser hosts are confirmed under
   OD1).
 - **Kill criterion** (derived from the exit gates): an operation kind whose pure-Rust version does not pass the hard
-  gates (accuracy no worse than Python, the same checker verdicts) after one fix round is not offered in WebAssembly
-  builds; `capabilities.ops` does not list it, and the decision is written down.
+  gates (accuracy no worse than Python, the same checker verdicts, the same G-code for the same toolpath, the whole
+  job within Q3; not the speed against GEOS, [ADR 0016](../adr/0016-geometry-backend-and-tolerance-policy.md)) after
+  one fix round is not offered in WebAssembly builds; `capabilities.ops` does not list it, and the decision is written down.
 
 ## Phase 6 (optional): inlay, plates and stacks in Rust (45-70 pd)
 
@@ -351,19 +364,22 @@ Python one). Its price: for a while two implementations of the same kernels must
 
 ## ADRs per phase
 
-ADR 0009 (the frame) is accepted. The others are planned; the numbers are proposals and may shift when they are
-written. Each is Proposed in its PR and Accepted on merge ([adr/README.md](../adr/README.md)).
+ADRs 0009 (the frame), 0010 and 0012 (phase 1a, built) are accepted. ADRs 0013-0016 are accepted ahead of phase 4,
+approved before its code is built; phase 4 itself is not built yet (no `native/` workspace on `main`), and each ADR's
+arc42 and hard-to-change changes land with the phase 4 PR named in its Consequences. The others are planned; their
+numbers are proposals and may shift when they are written. Each is Proposed in its PR and Accepted on merge
+([adr/README.md](../adr/README.md)).
 
 | # | ADR | Phase | Relation |
 |---|---|---|---|
 | 0009 | [Reusable core with thin host adapters](../adr/0009-reusable-core-with-thin-host-adapters.md) | 0 | accepted; the frame for the rest |
-| 0010 | Plain-data model package and the finding-code registry | 1a | new |
-| 0011 | Host protocol v3: JSON-RPC over NDJSON, families, versions, `engine.hello` as a superset, the error model, the staging folder | 2 | extends 0002 and 0006 and hard-to-change entry 3 |
-| 0012 | Profiles get a schema version and provenance fields | 1a | extends 0004 |
-| 0013 | Posts as data | 4 | new |
-| 0014 | Rust workspace and optional native wheel: the crate graph, the WebAssembly-clean rule, `cargo deny`, the Python fallback | 4 | amends 0003; PyO3 wheel kept for now under OD8 |
-| 0015 | Verifier independence across two languages: the parity rule, both checkers per rule | 4 | extends 0001 |
-| 0016 | Geometry backend and tolerance policy | 4-5a | new; hard-to-change entry 5 |
+| 0010 | [Plain-data model package and the finding-code registry](../adr/0010-plain-data-model-and-finding-codes.md) | 1a | accepted; built |
+| 0011 | Host protocol v3: JSON-RPC over NDJSON, families, versions, `engine.hello` as a superset, the error model, the staging folder | 2 | planned; extends 0002 and 0006 and hard-to-change entry 3 |
+| 0012 | [Profiles get a schema version and provenance fields](../adr/0012-profile-schema-and-provenance.md) | 1a | accepted; built; extends 0004 |
+| 0013 | [Posts as data](../adr/0013-posts-as-data.md) | 4 | accepted, not built; extends 0004 and 0005; goal entry T7 |
+| 0014 | [Rust workspace and optional native wheel](../adr/0014-rust-workspace-and-optional-native-wheel.md): the crate graph, the WebAssembly-clean rule, `cargo deny`, `scripts/check_rust_layers.py`, the CI jobs and when each lands, the Python fallback | 4 | accepted, not built; amends 0003; PyO3 wheel kept for now under OD8; phase 4's entry gate |
+| 0015 | [Verifier independence across two languages](../adr/0015-verifier-independence-across-two-languages.md): the parity rule, both checkers per rule | 4 | accepted, not built; extends 0001; goal entry T4 |
+| 0016 | [Geometry backend and tolerance policy](../adr/0016-geometry-backend-and-tolerance-policy.md): the frozen Python golden baseline, the gates for Rust | 4-5a | accepted, not built; hard-to-change entry 5; goal entry T5 |
 | 0017 | Plugin and extension model: data, an entry-point registry, nothing binary | 2 | new |
 | 0018 | Licence | when the owner answers OD6 | new |
 | 0019 | SolidCraft in-app component | 5b | new; SolidCraft (`tangency-labs/solidcraft`, OD3) in-app confirmed under OD1 |
@@ -381,11 +397,11 @@ written. Each is Proposed in its PR and Accepted on merge ([adr/README.md](../ad
 | K6 | Packaging: two wheels, a binary, WebAssembly | likely / high for beginners (Q2) | the native wheel is optional; one engine binary per system; the Python fallback keeps `pip install gcodile` working |
 | K7 | The user data home (D15) is not designed | certain / medium | planned ADR 0020 before phase 2 offers `settings.*` to new hosts |
 | K8 | **The strangler stalls half-way**: two implementations of the same kernels, kept in step forever | medium / high | port per kernel, each with a gate; delete a Python kernel only by ADR after a full release cycle; never start a kernel without its exit test written |
-| K9 | **Weaker independence in WebAssembly-only hosts** (Rust checker on Rust output) | certain there / medium | separate crates, the `cargo metadata` check, differential CI against the Python checker |
+| K9 | **Weaker independence where the Rust checker judges Rust output** (WebAssembly-only hosts; the Python engine once a Rust generator kernel and the Rust verifier are both on) | certain there / medium | separate crates, the `cargo metadata` check with a derived ban on shared crates, the checker cross product in CI against the Python checker, the Python reference verdict on request (`GCODILE_NATIVE_DISABLE`), the checker named on the setup sheet ([ADR 0015](../adr/0015-verifier-independence-across-two-languages.md)) |
 | K10 | **SolidCraft's plugin API**: `craft:plugin` is 0.x and may break (identity confirmed as `tangency-labs/solidcraft` under OD3) | medium / medium | phase 5a builds the host-agnostic milling core with zero `craft:plugin` ABI dependency; only phase 5b's `gcodile-component` waits on `craft:plugin` 1.0 or the owner's acceptance of 0.x breaks (and phase 3's external route has no plugin ABI dependency) |
 | K11 | **Capacity**: one maintainer, Rust plus Python plus four hosts | likely / high | phases run one after another and deliver alone; phase 5 splits into host-agnostic core (5a) and transports (5b), and phase 6 is optional; agents implement against written specs, and the one maintainer's review bounds how much runs at once |
 | K12 | **Protocol lock-in**: once third-party adapters ship, v3 is public | certain / medium | additive-only versions; the schemas in `gcodile/data/`; the golden fixtures as conformance tests for adapter authors |
-| K13 | **One random-number hook in WebAssembly builds**: boostvoronoi pulls in getrandom 0.3 (through cpp_map and rand). On `wasm32-unknown-unknown` it needs `getrandom_backend="custom"`, a global RUSTFLAGS setting, and only one crate in the build may define the hook | likely / medium | only leaf WebAssembly binaries (`gcodile-wasm`, the component smoke guest and later `gcodile-component`) define the hook, never a core crate; it is a deterministic PRNG, never zeros; the `wasm32` CI build checks it |
+| K13 | **One random-number hook in WebAssembly builds**: boostvoronoi pulls in getrandom 0.3 (through cpp_map and rand). On `wasm32-unknown-unknown` it needs `getrandom_backend="custom"`, a cfg for the whole build (set once in `native/.cargo/config.toml`), and only one crate in the build may define the hook | likely / medium | every `wasm32` build sets the cfg, core crates included; only leaf WebAssembly binaries (`gcodile-wasm`, `gcodile-component-smoke` and later `gcodile-component`) define the hook, never a core crate; it is a deterministic PRNG, never zeros; the zero-import check on the leaf artefacts catches a missing hook ([ADR 0014](../adr/0014-rust-workspace-and-optional-native-wheel.md)) |
 
 ## Hard-to-change entries the goal adds
 
@@ -398,7 +414,7 @@ them. Each joins it, with the next free number, in the PR that lands its phase. 
 | T1 | **Protocol v3 messages and the `engine.hello` keys** | phase 2 | adapters in other repos and hosts read them | a new protocol version; old ones stay readable |
 | T2 | **Finding codes** | phase 1a (registry), phase 2 (in the protocol) | adapters and users match on them | additive only; a rename only through an alias table |
 | T3 | **Model field names and units** | phase 1a | the schema, both languages and every adapter depend on them | a new document version |
-| T4 | **The crate graph's verifier boundary** | phase 4 | it is ADR 0001 in structure | an ADR superseding planned ADR 0015 |
-| T5 | **The tolerance policy** | phase 4 | every golden fixture and bench guard depends on it | an ADR superseding planned ADR 0016 |
+| T4 | **The crate graph's verifier boundary** | phase 4 | it is ADR 0001 in structure | an ADR superseding [ADR 0015](../adr/0015-verifier-independence-across-two-languages.md) |
+| T5 | **The tolerance policy** | phase 4 | every golden fixture and bench guard depends on it | an ADR superseding [ADR 0016](../adr/0016-geometry-backend-and-tolerance-policy.md) |
 | T6 | **The licence** | when the owner answers OD6 | everything published under it stays under it | the owner, with every contributor's consent |
-| T7 | **Dialect files** | phase 4 (posts as data) | machines in the field run what they produce | a byte-identical golden per dialect |
+| T7 | **Dialect files** | phase 4 (posts as data) | machines in the field run what they produce | a reviewed golden per dialect (byte-identical with arcs off), [ADR 0013](../adr/0013-posts-as-data.md) |
