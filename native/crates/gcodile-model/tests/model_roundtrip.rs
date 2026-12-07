@@ -144,6 +144,35 @@ fn parses_shipped_tools_and_materials_and_strips_metadata() {
 }
 
 #[test]
+fn mill_profile_without_dialect_is_grbl_in_toml_and_json() {
+    let (shapeoko, _) = parse_machine_toml("shapeoko-3-xxl", SHAPEOKO_TOML).unwrap();
+    assert_eq!(shapeoko.as_mill().unwrap().dialect, "grbl");
+
+    // TOML: the shipped profile without its `dialect` line (a profile older than ADR 0013)
+    assert!(SHAPEOKO_TOML.contains("\ndialect = \"grbl\""));
+    let older = SHAPEOKO_TOML.replacen("\ndialect = \"grbl\"", "\n# no dialect", 1);
+    let (machine, _) = parse_machine_toml("shapeoko-3-xxl", &older).unwrap();
+    assert_eq!(machine.as_mill().unwrap().dialect, "grbl");
+    assert_eq!(machine, shapeoko);
+
+    // JSON: a Machine whose `mill` object has no `dialect` key
+    let mut json = serde_json::to_value(&shapeoko).unwrap();
+    let mill = json["mill"].as_object_mut().expect("a mill object");
+    assert_eq!(
+        mill.remove("dialect"),
+        Some(Value::String("grbl".to_owned()))
+    );
+    let back: Machine = serde_json::from_value(json).unwrap();
+    assert_eq!(back.as_mill().unwrap().dialect, "grbl");
+    assert_eq!(back, shapeoko);
+    // a named dialect is kept as written
+    let mut named = serde_json::to_value(&shapeoko).unwrap();
+    named["mill"]["dialect"] = Value::String("other".to_owned());
+    let other: Machine = serde_json::from_value(named).unwrap();
+    assert_eq!(other.as_mill().unwrap().dialect, "other");
+}
+
+#[test]
 fn rejects_unsupported_schema_and_mismatched_machine_kind() {
     let bad_schema = SHAPEOKO_TOML.replace("schema = 1", "schema = 99");
     assert!(matches!(

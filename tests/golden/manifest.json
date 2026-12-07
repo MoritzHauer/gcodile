@@ -8,10 +8,10 @@
     "embedded_filename": false,
     "checksum_scope": "decompressed"
   },
-  "recorded_at_git_sha": "e9b0ea5664d1d2a733256c74886d53ac68de61a2",
+  "recorded_at_git_sha": "674ed81f072bfc2550792637db0d392f2463f2c4",
   "environment": {
-    "python": "3.12.3",
-    "numpy": "2.5.4",
+    "python": "3.13.5",
+    "numpy": "2.5.5",
     "shapely": "2.2.0",
     "geos": "3.14.1",
     "pyvoronoi": "installed"
@@ -119,9 +119,9 @@
       "compressed": false
     },
     "checker-adversarial/findings.json": {
-      "sha256": "010b02bea75eb8ea13e7dfa0dbcffe809ec2a2ef943669d3593f1a0455980da5",
-      "size_bytes": 43112,
-      "stored_bytes": 43112,
+      "sha256": "f83c8423c6b40af68f732689691bbce5a53866ae47ad9b4f6148fad8d6079417",
+      "size_bytes": 43176,
+      "stored_bytes": 43176,
       "compressed": false
     },
     "checker-adversarial/input.json": {

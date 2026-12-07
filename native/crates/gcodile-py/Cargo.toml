@@ -14,6 +14,7 @@ default = []
 parallel = []
 
 [dependencies]
+gcodile-dialect.workspace = true
 gcodile-model.workspace = true
 gcodile-vcarve.workspace = true
 pyo3.workspace = true

@@ -212,7 +212,7 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
     for f in plan.files:
         path = stage / f.name
         path.write_text(f.text, encoding="ascii", newline="\n")
-        prog = gcode.parse(path.read_text(encoding="ascii"), strict=True)
+        prog = gcode.parse(path.read_text(encoding="ascii"), strict=True, dialect=machine.as_mill().dialect)
         preset = f.tool.preset("wood")
         cutting = [s for s in prog.segments if not s.rapid]
         deepest = -min((min(s.start[2], s.end[2]) for s in cutting), default=0.0)

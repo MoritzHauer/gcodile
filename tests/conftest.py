@@ -11,6 +11,8 @@ import pytest
 SLOW = {
     "test_app.py": ["test_api_runs_the_workflow_and_shares_the_project_with_an_agent", "test_cli_drives_the_same_workflow"],
     "test_code.py": ["test_api_opens_code_projects"],
+    # plans the V-inlay pair of the L, as test_inlay_paths.py::test_files_pass_the_strict_check (slow there too)
+    "test_dialect.py": ["test_the_inlay_pair_is_written_without_arcs"],
     "test_goldens.py": [
         "test_golden_milling_case[sign-vengrave]",
         "test_golden_milling_case[b2-vcarve-plain]",
@@ -18,7 +20,6 @@ SLOW = {
         "test_golden_milling_case[star-clear]",
         "test_golden_notch_inlay_nc",
     ],
-    "test_native.py": ["test_installed_native_simplify_matches_python_on_b2_goldens"],  # both b2 toolpaths, 3 tolerances
     "test_inkscape_inlay.py": [
         "test_groups_fill_rules_holes_islands_and_metadata_are_resolved",
         "test_around_the_plug_and_facing[clear_board-False-True]",
@@ -68,6 +69,10 @@ SLOW = {
         "test_make_menu_end_to_end", "test_result_window_does_not_block_the_extension",
         "test_packaged_file_keeps_line_limit_and_stays_above_zero",
         "test_make_v_carve_end_to_end_with_progress_and_cancel",
+    ],
+    "test_native.py": [
+        "test_installed_native_simplify_matches_python_on_b2_goldens",  # both b2 toolpaths, 3 tolerances
+        "test_native_parse_matches_python_on_the_large_goldens",  # inlay, V-carves & star: up to 190 000 lines/file
     ],
     "test_parallel.py": ["test_side_by_side_is_the_same_as_one_after_the_other"],
     "test_pieces.py": ["test_stack_mills_and_shows_its_pieces"],

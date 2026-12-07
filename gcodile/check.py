@@ -9,7 +9,8 @@ import math
 import numpy as np
 
 from . import heightmap, sweep
-from .gcode import MAX_LINE, Program
+from .dialect import load_dialect
+from .gcode import Program
 from .model.types import Machine, Preset, StockData, Tool
 from .model.vprofile import vbit_usable_depth
 from .problems import Finding, InputError
@@ -113,11 +114,12 @@ def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None =
     if not m.arcs and prog.seen & {"G2", "G3"}:
         err(f"arcs (G2/G3) in the file, but the profile of {machine.id} does not say that its controller runs "
             f"them (arcs = true)", "check.gcode.arcs_unsupported")
-    long = next(((no, n) for no, n in enumerate(prog.lengths, 1) if n > MAX_LINE), None)
+    d = load_dialect(m.dialect)
+    long = next(((no, n) for no, n in enumerate(prog.lengths, 1) if n > d.format.max_line), None)
     if long:
-        err(f"line {long[0]} is {long[1]} characters long (limit {MAX_LINE}). Senders such as CNCjs only send a line "
-            f"once it fits in GRBL's 128-byte receive buffer: a long line can stall the job without an error message",
-            "check.gcode.line_too_long")
+        err(f"line {long[0]} is {long[1]} characters long (limit {d.format.max_line}). Senders such as CNCjs only "
+            f"send a line once it fits in the receive buffer of the controller ({d.title}): a long line can stall "
+            f"the job without an error message", "check.gcode.line_too_long")
     if "G21" not in prog.seen:
         err("G21 (millimetres) missing", "check.gcode.missing_g21")
     if "G20" in prog.seen:

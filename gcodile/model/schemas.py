@@ -86,6 +86,7 @@ def to_dict(obj: Any) -> Any:
             "z_acceleration": None if obj.z_acceleration is None else float(obj.z_acceleration),
             "junction_deviation": None if obj.junction_deviation is None else float(obj.junction_deviation),
             "arcs": bool(obj.arcs),
+            "dialect": str(obj.dialect),
         }
     if isinstance(obj, LaserSpec):
         return {
@@ -353,6 +354,7 @@ def from_dict(cls: type[T], data: dict[str, Any]) -> T:
             z_acceleration=_opt_float(data.get("z_acceleration")),
             junction_deviation=_opt_float(data.get("junction_deviation")),
             arcs=bool(data.get("arcs", False)),
+            dialect=str(data.get("dialect", "grbl")),
         )  # type: ignore[return-value]
     if cls is LaserSpec:
         return LaserSpec(
@@ -697,6 +699,7 @@ def model_schema() -> dict[str, Any]:
                     "z_acceleration": {"type": ["number", "null"]},
                     "junction_deviation": {"type": ["number", "null"]},
                     "arcs": {"type": "boolean"},
+                    "dialect": {"type": "string"},
                 },
             },
             "LaserSpec": {

@@ -707,7 +707,7 @@ def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
             text = a.nc.read_text(encoding="utf-8", errors="replace")
         except OSError as e:
             raise InputError(f"cannot read {a.nc}: {e.strerror or e}") from e
-        prog = gcode.parse(text)
+        prog = gcode.parse(text, dialect=machine.as_mill().dialect)
         findings = check(prog, machine, stock, tool, tool.presets.get(stock.preset))
         for f in findings:
             print(f)

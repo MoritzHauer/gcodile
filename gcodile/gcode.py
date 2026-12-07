@@ -2,16 +2,28 @@
 
 Understands G0/G1/G2/G3 (XY plane, I/J centres), G20/G21, G90/G91, F, S.
 Everything it does not understand is reported, never silently ignored.
+
+What a controller dialect allows (the strict lists, the G-words the lenient reading passes, the letters it drops)
+comes from its dialect file (`gcodile/dialect.py`, ADR 0013); what a word means for the checker stays here. With the
+optional native extension installed, `parse` runs the same reader in Rust (`gcodile-dialect`, kernel `parse`);
+`GCODILE_NATIVE=0` or `GCODILE_NATIVE_DISABLE=parse` keeps it in Python.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
-MAX_LINE = 70  # characters per line, comments included: gcodile writes no longer line, the checker flags one
-WORD = re.compile(r"([A-Z])\s*([-+]?\d*\.?\d+)")
+from . import _native
+from .dialect import WORD, Dialect, load_dialect
+
+_GRBL = load_dialect("grbl")    # gcodile/data/dialects/grbl.toml
+# characters per line, comments included: gcodile writes no longer line, the checker flags one (Grbl's limit)
+MAX_LINE = _GRBL.format.max_line
+STRICT_G = _GRBL.strict.g       # the strict reading of the grbl dialect
+STRICT_M = _GRBL.strict.m
 
 
 @dataclass
@@ -38,15 +50,12 @@ class Program:
         return np.array([self.segments[0].start] + [s.end for s in self.segments])
 
 
-STRICT_G = (0, 1, 4, 17, 21, 90, 94)
-STRICT_M = (2, 3, 5)
-
-
-def _strict(no: int, raw: str, line: str, words: list[tuple[str, str]], prog: Program, state: dict) -> None:
+def _strict(no: int, raw: str, line: str, words: list[tuple[str, str]], prog: Program, state: dict,
+            d: Dialect) -> None:
     """The extra rules of `parse(strict=True)` for one line."""
     bad = lambda why: prog.problems.append(f"line {no}: {why}: '{raw.strip()[:40]}'")
     if state["ended"]:
-        bad("command after the program end (M2)")
+        bad(f"command after the program end ({d.program.end})")
         return
     if line == "%":
         bad("not allowed here")
@@ -54,36 +63,60 @@ def _strict(no: int, raw: str, line: str, words: list[tuple[str, str]], prog: Pr
     codes = {(letter, float(val)) for letter, val in words}
     for letter, val in words:
         v = float(val)
-        if letter == "G" and v not in STRICT_G:
+        if letter == "G" and v not in d.strict.g:
             bad(f"G{v:g} is not allowed")
-        elif letter == "M" and v not in STRICT_M:
+        elif letter == "M" and v not in d.strict.m:
             bad(f"M{v:g} is not allowed")
         elif letter == "P" and ("G", 4.0) not in codes:
             bad("P is only allowed with G4")
-        elif letter not in "GMXYZFSP":
+        elif letter not in d.strict.letters:
             bad(f"word {letter}{val} is not allowed")
     for code, key in ((21.0, "G21"), (90.0, "G90")):
         if ("G", code) in codes:
             state[key] = True
     if any(letter in "XYZ" for letter, _ in words) and not (state.get("G21") and state.get("G90")):
         bad("move before G21 and G90 are set")
-    if ("M", 2.0) in codes:
+    if state["end"] in codes:
         state["ended"] = True
 
 
-def parse(text: str, strict: bool = False) -> Program:
-    """Read G-code. `strict` is for files that must be checkable to the last word (the V-inlay pair): only
-    G0 G1 G4 G17 G21 G90 G94, M2 M3 M5 and the words X Y Z F S (P with G4), G21 and G90 before the first move,
-    and exactly one M2 with nothing after it. Everything else becomes a problem."""
+def _dialect(dialect: str | Dialect | None) -> Dialect:
+    if dialect is None:
+        return _GRBL
+    return load_dialect(dialect) if isinstance(dialect, str) else dialect
+
+
+def parse(text: str, strict: bool = False, dialect: str | Dialect | None = None) -> Program:
+    """Read G-code. `strict` is for files that must be checkable to the last word (the V-inlay pair): only the
+    dialect's strict G and M codes (Grbl: G0 G1 G4 G17 G21 G90 G94, M2 M3 M5) and word letters (X Y Z F S, P with
+    G4), G21 and G90 before the first move, and exactly one end word (M2) with nothing after it. Everything else
+    becomes a problem. `dialect`: a shipped dialect's id or a `Dialect`; None is "grbl"."""
+    d = _dialect(dialect)
+    # a replaced `_arc` (a finer linearisation, tests and the bench) is only seen by the Python reader, and the
+    # native one needs the dialect's TOML text (a `Dialect` built by hand has none)
+    native = _native.kernel("parse") if _arc is _ARC and d.source else None
+    if native is not None:
+        return _from_native(native(text, strict, d.source))
+    return _parse(text, strict, d)
+
+
+def _from_native(raw: Any) -> Program:
+    """The native kernel's plain tuples as a `Program`."""
+    segments, problems, notes, seen, spindle, lengths = raw
+    return Program([Segment(a, b, rapid, feed, line) for a, b, rapid, feed, line in segments], list(problems),
+                   list(notes), set(seen), list(spindle), list(lengths))
+
+
+def _parse(text: str, strict: bool, d: Dialect) -> Program:
     prog = Program()
     pos = [0.0, 0.0, 0.0]
     motion, feed, absolute, metric = None, None, True, None
-    state: dict = {"ended": False}
+    state: dict = {"ended": False, "end": d.program.end_word}
     for no, raw in enumerate(text.splitlines(), 1):
         prog.lengths.append(len(raw))
         line = re.sub(r"\(.*?\)|;.*", "", raw).upper().strip()
         if strict and line:
-            _strict(no, raw, line, WORD.findall(line), prog, state)
+            _strict(no, raw, line, WORD.findall(line), prog, state, d)
         if not line or line == "%":
             continue
         words = WORD.findall(line)
@@ -107,7 +140,7 @@ def parse(text: str, strict: bool = False) -> Program:
                     absolute = True
                 elif v == 91:
                     absolute = False
-                elif v in (17, 94, 54, 40, 49, 80, 4):
+                elif v in d.lenient.pass_g:
                     pass
                 else:
                     prog.problems.append(f"line {no}: {code} is not supported by the checker")
@@ -123,7 +156,7 @@ def parse(text: str, strict: bool = False) -> Program:
                 prog.spindle.append(v)
             elif letter == "M":
                 prog.seen.add(f"M{v:g}")
-            elif letter in "NT":
+            elif letter in d.lenient.ignore_letters:
                 pass
             elif letter == "R":
                 prog.problems.append(f"line {no}: arcs with R are not supported")
@@ -144,7 +177,7 @@ def parse(text: str, strict: bool = False) -> Program:
                 prog.segments.append(Segment(a, b, False, feed, no))
         pos = target
     if strict and not state["ended"]:
-        prog.problems.append("the file does not end with M2: it may be cut short")
+        prog.problems.append(f"the file does not end with {d.program.end}: it may be cut short")
     return prog
 
 
@@ -177,3 +210,6 @@ def _arc(start, end, i, j, clockwise, step: float | None = None, tol: float = CH
             start[2] + (end[2] - start[2]) * k) for k in t]
     pts[-1] = tuple(end)
     return list(zip(pts[:-1], pts[1:]))
+
+
+_ARC = _arc  # the reader's own linearisation: the native kernel reproduces this one, not a replacement

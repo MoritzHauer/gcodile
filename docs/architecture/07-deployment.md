@@ -30,7 +30,7 @@ flowchart LR
 |---|---|---|
 | Engine | A source checkout and `pip install -e ".[dev]"` into a venv; or a wheel (`pip wheel .`), tested in CI without a Rust build dependency | [README](../../README.md) "Quick start" |
 | Optional native wheel | Separate `gcodile-native` wheel (`_gcodile_native`, PyO3 `abi3-py311`) built with `maturin` from `native/crates/gcodile-py/`; not required by `pip install` or `pip wheel .` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) | `native/crates/gcodile-py/pyproject.toml`, `gcodile/_native.py` |
-| Machine and tool data | Package data under `gcodile/data/`, read with `importlib.resources` (`config.DATA`, `MACHINES_DIR`, `TOOLS_DIR`); none found exits 2 ([ADR 0004](adr/0004-data-ships-as-package-data.md)) | `gcodile/config.py`, `pyproject.toml` package-data |
+| Machine, dialect and tool data | Package data under `gcodile/data/`, read with `importlib.resources` (`config.DATA`, `MACHINES_DIR`, `TOOLS_DIR`, `dialect.DIALECTS_DIR`); none found exits 2 ([ADR 0004](adr/0004-data-ships-as-package-data.md)) | `gcodile/config.py`, `gcodile/dialect.py`, `pyproject.toml` package-data |
 | Inkscape extension | `inkscape/install.sh` (POSIX shell) copies the extension files into Inkscape's user extension folder and writes `gcodile.conf` with the engine's path | `inkscape/install.sh`, [docs/inkscape.md](../inkscape.md) |
 | Engine lookup from the extension | `$GCODILE`, else the path in `gcodile.conf`, else `gcodile` on the `PATH`. The extension and the engine are updated separately: before it writes a `job.json` version 2, Make asks `gcodile engine` which versions it reads and asks the user to update gcodile when 2 is missing ([ADR 0006](adr/0006-job-json-v2-handshake-and-progress.md)); the Settings window opens only for an engine whose handshake names `settings` ([ADR 0008](adr/0008-settings-command-for-the-inkscape-settings-window.md)) | `inkscape/gcodile_common.program()`, `engine()` |
 | Web app | Part of the engine: `gcodile app`, bound to 127.0.0.1 | `gcodile/app.py` |
@@ -38,7 +38,8 @@ flowchart LR
 ## The wheel
 
 `pip wheel .` builds a pure-Python wheel (no Rust build dependency) with the packages `gcodile`, `gcodile.model`,
-`gcodile.laser` and `gcodile.workflow` and the package data `app.html` plus `gcodile/data/` (machine profiles, tool
+`gcodile.laser` and `gcodile.workflow` and the package data `app.html` plus `gcodile/data/` (machine profiles, the controller dialects `data/dialects/*.toml`
+([ADR 0013](adr/0013-posts-as-data.md)), tool
 and material libraries, fonts, motifs, icon sets, the `job.json` schema `data/job.schema.json` and the model/finding
 schemas `data/schemas/*.json`; `pyproject.toml`, `[tool.setuptools.package-data]`). Installed from the wheel it finds
 its data and builds projects; with the data missing it exits 2 with a message instead of listing nothing (R1,
@@ -48,8 +49,11 @@ install (D15).
 
 An optional native wheel (`gcodile-native`, extension module `_gcodile_native`) is built separately with maturin from
 `native/` (`maturin build --release -m crates/gcodile-py/Cargo.toml`; `abi3-py311`, one wheel per platform for Python
-3.11 and later; [ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)). So far it holds only
-`ABI_VERSION`, the model round-trip and the finding codes, no kernel. CI builds it on Linux x86_64 only, in the
+3.11 and later; [ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)). So far it holds
+`ABI_VERSION` (1), the model round-trip, the finding codes and two kernels: `parse` (`gcodile-dialect`'s G-code
+reader, which `gcode.parse` uses for a shipped dialect; `GCODILE_NATIVE_DISABLE=parse` turns it off) and `simplify`
+(`gcodile-vcarve`'s move simplifier, which `vcarve.simplify` uses; `GCODILE_NATIVE_DISABLE=simplify` turns it off). It reads the
+dialect from the TOML text Python hands it, so the wheel ships no data of its own. CI builds it on Linux x86_64 only, in the
 `test-native` job, which uploads it as the workflow artefact `gcodile-native-linux-x86_64` (kept 14 days, never
 published before OD6); the other three platforms of the matrix below follow with the first array kernels (R2). When
 installed and ABI-compatible, `gcodile/_native.py` loads it lazily (`GCODILE_NATIVE=auto`); `GCODILE_NATIVE=0` forces

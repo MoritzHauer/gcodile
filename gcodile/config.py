@@ -26,6 +26,8 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 
+# MissingData lives in dialect.py (the lowest module that reads package data) and is used from here as before
+from .dialect import MissingData, list_dialects
 from .model.errors import InputError, UnknownName
 from .model.types import LaserSpec, Machine, Material, MillSpec, Preset, Provenance, StockData, Tool
 
@@ -35,10 +37,6 @@ ROOT = Path(__file__).resolve().parent.parent   # the checkout: projects/ and pr
 DATA: Traversable = resources.files("gcodile").joinpath("data")
 MACHINES_DIR = DATA.joinpath("machines")
 TOOLS_DIR = DATA.joinpath("tools")
-
-
-class MissingData(RuntimeError):
-    """The shipped machine profiles or tool libraries are not there: a broken install, not a user mistake."""
 
 
 def _missing(what: str, folder: Traversable) -> MissingData:
@@ -166,6 +164,9 @@ def load_machine(name: str) -> Machine:
     if mill:
         spec: dict[str, Any] = {k: tuple(v) if isinstance(v, list) else v for k, v in mill.items()}
         mill = MillSpec(**spec)
+        if not isinstance(mill.dialect, str) or mill.dialect not in list_dialects():
+            raise UnknownName(f"{name}.toml: unknown mill.dialect {mill.dialect!r} "
+                              f"(shipped: {', '.join(list_dialects())})")
     if laser:
         laser = LaserSpec(**laser)
     if (data["kind"] == "mill") != (mill is not None):

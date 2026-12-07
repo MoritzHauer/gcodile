@@ -373,3 +373,137 @@ def test_installed_native_extension_roundtrips_every_python_model_type():
     assert json.loads(native_mod.model_roundtrip_json(json.dumps(legacy), "Finding")) == legacy
     with pytest.raises(ValueError, match="unknown finding code"):
         native_mod.model_roundtrip_json('{"level": "ERROR", "text": "x", "code": "NOT_A_CODE"}', "Finding")
+
+
+# ---------------------------------------------------------------- kernel `parse` (gcodile-dialect, ADR 0013)
+
+# golden cases whose G-code reads in well under a second both ways; the rest (the inlay pair, the V-carves, the
+# star) holds files of up to 190 000 lines and is compared in the `slow` test
+SMALL_GOLDENS = frozenset({"checker-adversarial", "heart-profile", "pocket-and-trace"})
+
+
+def _golden_gcode(small: bool) -> list[tuple[str, str, bool]]:
+    """(where, G-code, strict) of the frozen golden G-code of the small cases (`small`) or of all others: each
+    `expected*.nc.gz` read both ways, and every `checker-adversarial` sub-case (with its `before` files) as
+    recorded."""
+    out: list[tuple[str, str, bool]] = []
+    for p in sorted(GOLDEN_DIR.glob("*/expected*.nc.gz")):
+        if (p.parent.name in SMALL_GOLDENS) != small:
+            continue
+        text = gzip.decompress(p.read_bytes()).decode("ascii")
+        out += [(f"{p.parent.name}/{p.name}", text, False), (f"{p.parent.name}/{p.name} strict", text, True)]
+    if small:
+        cases = json.loads((GOLDEN_DIR / "checker-adversarial" / "cases.json").read_text(encoding="utf-8"))["cases"]
+        assert len(cases) == 25
+        for case in cases:
+            out.append((f"checker-adversarial/{case['name']}", case["nc"], case["strict"]))
+            out += [(f"checker-adversarial/{case['name']} before {i}", b["nc"], False)
+                    for i, b in enumerate(case.get("before") or [])]
+    return out
+
+
+def _native_matches_python(monkeypatch, files: list[tuple[str, str, bool]]) -> None:
+    from gcodile import gcode
+
+    for where, text, strict in files:
+        monkeypatch.setenv("GCODILE_NATIVE", "1")
+        native = gcode.parse(text, strict)
+        monkeypatch.setenv("GCODILE_NATIVE", "0")
+        _assert_same_program(native, gcode._parse(text, strict, gcode._GRBL), where)
+
+
+def _same(a: float, b: float) -> bool:
+    # arc points go through sin/cos: allow the last bits of a libm other than numpy's; everything else is exact
+    return float(a) == float(b) or abs(float(a) - float(b)) <= 1e-9
+
+
+def _assert_same_program(got: Any, want: Any, where: str) -> None:
+    assert got.problems == want.problems, where
+    assert got.notes == want.notes, where
+    assert got.seen == want.seen, where
+    assert got.spindle == want.spindle, where
+    assert got.lengths == want.lengths, where
+    assert len(got.segments) == len(want.segments), where
+    for s, t in zip(got.segments, want.segments):
+        assert (s.rapid, s.feed, s.line) == (t.rapid, t.feed, t.line), where
+        assert all(_same(a, b) for a, b in zip((*s.start, *s.end), (*t.start, *t.end))), (where, s, t)
+
+
+def test_native_parse_matches_python_on_the_small_goldens(monkeypatch):
+    """`gcode.parse` reads the small golden files (all 25 checker-adversarial sub-cases, two milling cases) the same
+    with the Rust kernel (GCODILE_NATIVE=1) as the Python reader; GCODILE_NATIVE_DISABLE=parse keeps it in Python.
+    The large golden files: `test_native_parse_matches_python_on_the_large_goldens` (slow)."""
+    from gcodile import gcode
+
+    native_mod = _installed_native()
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    assert _native.kernel("parse") is native_mod.parse
+    # the two tests together cover every golden case that holds G-code: six milling cases, the inlay pair and
+    # checker-adversarial (the ninth, medial-and-geos-edge, has none)
+    with_gcode = {p.parent.name for p in GOLDEN_DIR.glob("*/expected*.nc.gz")} | {"checker-adversarial"}
+    manifest = json.loads((GOLDEN_DIR / "manifest.json").read_text(encoding="utf-8"))
+    assert with_gcode == set(manifest["cases"]) - {"medial-and-geos-edge"}
+    assert with_gcode > SMALL_GOLDENS
+    _native_matches_python(monkeypatch, _golden_gcode(small=True))
+
+    # GCODILE_NATIVE_DISABLE=parse: the kernel is not called, the Python reader gives the same program
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", "parse")
+    assert _native.kernel("parse") is None
+    calls: list[tuple] = []
+    monkeypatch.setattr(native_mod, "parse", lambda *a: calls.append(a))
+    text = "G21 G90\nG0 Z5\nG1 X1 Y1 F100\nG2 X2 Y2 I1 J0\nM2\n"
+    _assert_same_program(gcode.parse(text, True), gcode._parse(text, True, gcode._GRBL), "disabled")
+    assert calls == []
+
+
+def test_native_parse_matches_python_on_the_large_goldens(monkeypatch):
+    """As `test_native_parse_matches_python_on_the_small_goldens`, on every other golden file (slow: the inlay
+    pair alone is 190 000 lines)."""
+    _installed_native()
+    files = _golden_gcode(small=False)
+    assert files
+    _native_matches_python(monkeypatch, files)
+
+
+def test_native_parse_reads_only_ascii_digits_like_python(monkeypatch):
+    """A Unicode decimal digit (Arabic-Indic, superscript, full-width) is no number to either reader: the word is
+    not understood, in the strict reading too, and the two readers agree to the last problem."""
+    from gcodile import gcode
+
+    _installed_native()
+    text = ("G21 G90\nG0 Z5\nG0 X١\nG1 X² F100\nG1 X1 Y３ F100\nG1 X1 F١٠٠\n"
+            "G4 P٣\nM2\n")
+    want = gcode._parse(text, False, gcode._GRBL)
+    assert "line 3: not understood: 'G0 X١'" in want.problems
+    assert all(s.end[1] == 0.0 for s in want.segments)         # Y３ never moved Y
+    _native_matches_python(monkeypatch, [("unicode digits", text, False), ("unicode digits strict", text, True)])
+
+
+def test_native_parse_kernel_shape_and_fallbacks(monkeypatch):
+    from dataclasses import replace
+
+    from gcodile import gcode
+    from gcodile.dialect import load_dialect
+
+    native_mod = _installed_native()
+    grbl = load_dialect("grbl")
+    segments, problems, notes, seen, spindle, lengths = native_mod.parse(
+        "G21 G90\nG0 Z5\nM3 S1000\nG1 X1 F100 A2\nG2 X2 R1\n", False, grbl.source)
+    assert segments[0] == ((0.0, 0.0, 0.0), (0.0, 0.0, 5.0), True, None, 2)
+    assert segments[1] == ((0.0, 0.0, 5.0), (1.0, 0.0, 5.0), False, 100.0, 4)
+    assert problems == ["line 5: arcs with R are not supported"]
+    assert notes == ["line 4: word A2 ignored"]
+    assert sorted(seen) == ["G0", "G1", "G2", "G21", "G90", "M3"] and spindle == [1000.0]
+    assert lengths == [7, 5, 8, 13, 8]
+    with pytest.raises(ValueError, match="schema"):
+        native_mod.parse("G0 X1\n", False, grbl.source.replace("schema = 1", "schema = 2"))
+
+    # a hand-built dialect (no TOML text) and a replaced `_arc` stay in Python, even with GCODILE_NATIVE=1
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    calls: list[tuple] = []
+    monkeypatch.setattr(native_mod, "parse", lambda *a: calls.append(a))
+    assert gcode.parse("G21 G90\nG0 X1\n", dialect=replace(grbl, source="")).segments
+    monkeypatch.setattr(gcode, "_arc", lambda *a, **kw: gcode._ARC(*a, **kw))
+    assert gcode.parse("G21 G90\nG0 X1\nG2 X2 I0.5\n").segments
+    assert calls == []

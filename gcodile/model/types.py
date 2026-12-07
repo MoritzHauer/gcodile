@@ -38,6 +38,8 @@ class MillSpec:
     # the controller runs G2/G3 arcs in the XY plane (G17) with I J centres; False = unknown or no, and then
     # gcodile writes no arcs and the checker rejects files that have them
     arcs: bool = False
+    # the controller dialect (gcodile/data/dialects/<id>.toml, ADR 0013): the words gcodile writes and reads
+    dialect: str = "grbl"
 
 
 @dataclass(frozen=True)

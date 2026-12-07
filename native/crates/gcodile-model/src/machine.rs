@@ -43,6 +43,13 @@ pub struct MillSpec {
     pub junction_deviation: Option<f64>,
     #[serde(default)]
     pub arcs: bool,
+    /// The controller dialect (`gcodile/data/dialects/<id>.toml`, ADR 0013); "grbl" when absent.
+    #[serde(default = "default_dialect")]
+    pub dialect: String,
+}
+
+fn default_dialect() -> String {
+    "grbl".to_owned()
 }
 
 /// Laser-specific settings of a `Machine` profile.
@@ -174,4 +181,38 @@ pub fn parse_machine_toml(
         });
     }
     Ok((machine, provenance))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MILL_JSON: &str = r#"{"tools": "mill", "clamp_area": [0, 0, 10, 10], "spindle": "router",
+        "spindle_rpm": [10000, 30000], "spindle_control": "manual", "collets": [6.35], "max_feed": 5000,
+        "rapid_feed": 5000, "max_spoilboard_cut": 1, "safe_z": 5"#;
+
+    #[test]
+    fn mill_spec_without_dialect_is_grbl() {
+        let spec: MillSpec =
+            serde_json::from_str(&format!("{MILL_JSON}}}")).expect("a MillSpec without dialect");
+        assert_eq!(spec.dialect, "grbl");
+        let named: MillSpec =
+            serde_json::from_str(&format!("{MILL_JSON}, \"dialect\": \"other\"}}"))
+                .expect("a MillSpec with dialect");
+        assert_eq!(named.dialect, "other");
+    }
+
+    #[test]
+    fn machine_toml_without_dialect_is_grbl() {
+        let toml_str = "title = \"t\"\nkind = \"mill\"\ncontroller = \"c\"\nsoftware = \"s\"\n\
+            [mill]\ntools = \"mill\"\nclamp_area = [0.0, 0.0, 10.0, 10.0]\nspindle = \"router\"\n\
+            spindle_rpm = [10000, 30000]\nspindle_control = \"manual\"\ncollets = [6.35]\nmax_feed = 5000.0\n\
+            rapid_feed = 5000.0\nmax_spoilboard_cut = 1.0\nsafe_z = 5.0\n";
+        let (machine, _) =
+            parse_machine_toml("m", toml_str).expect("a machine without mill.dialect");
+        assert_eq!(
+            machine.as_mill().map(|m| m.dialect.as_str()).ok(),
+            Some("grbl")
+        );
+    }
 }

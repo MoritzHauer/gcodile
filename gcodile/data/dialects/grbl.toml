@@ -1,0 +1,44 @@
+# Grbl controller dialect (ADR 0013): what tells Grbl's G-code from another controller's, as data.
+# Read by gcodile/dialect.py (post.py, gcode.py, check.py) and by the Rust crate gcodile-dialect, from this one file.
+# These values reproduce gcodile's Grbl output byte for byte. A change that changes any written byte re-records the
+# golden files (tests/golden/, scripts/record_goldens.py) in a PR that says why.
+
+schema = 1
+id = "grbl"
+title = "Grbl 1.1 and compatible (grblHAL, FluidNC in Grbl mode)"
+
+[format]
+decimals = 3                  # default decimals of every number; integer, at least 1
+max_line = 70                 # characters per line, comments included (today's MAX_LINE)
+comment = "paren"             # "paren": (text), wrapped to max_line; or "semicolon": ; text
+
+[program]
+preamble = ["G21 G90 G17 G94"]  # after the header comments, before the first G0 Z<safe>
+postamble = ["G0 X0 Y0"]        # before the spindle stop and the end word
+end = "M2"
+
+[dwell]
+word = "G4 P{t}"              # {t} = the dwell in the unit below
+unit = "s"                    # "s" or "ms"; the writer's dwells are seconds (FRAME_WAIT, spin-up 3 s)
+
+[spindle]                     # only written when the profile says spindle_control = "gcode"
+on = "M3 S{rpm}"
+off = "M5"
+spin_up_s = 3
+
+[arcs]
+expressible = true            # G2/G3 in G17 with I J centres; R is never written
+
+[read.strict]                 # gcodile's own files that must be checkable to the last word
+g = [0, 1, 4, 17, 21, 90, 94]
+m = [2, 3, 5]
+letters = "GMXYZFSP"          # P only with G4
+[read.lenient]                # files from other software
+pass_g = [4, 17, 94, 54, 40, 49, 80]
+ignore_letters = "NT"
+
+[provenance]                  # as in ADR 0012
+"format.max_line" = { note = "well inside Grbl's 128-byte receive buffer; a dialect may lower it, never raise it above 70 (ADR 0013)" }
+"dwell.unit" = { note = "Grbl 1.1 reads the P of G4 as seconds" }
+"spindle.spin_up_s" = { flag = "ESTIMATE", note = "seconds to wait after M3 before the first cut; today's value, not measured" }
+"arcs.expressible" = { note = "Grbl runs G2/G3 with I J in the XY plane (G17); a machine still needs arcs = true in its profile" }

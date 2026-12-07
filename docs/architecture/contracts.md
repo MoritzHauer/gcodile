@@ -16,7 +16,7 @@ only by the tests, and `inlay_model.read_inlay` refuses them (D25).
 | Output file names | `package.outputs`, `PER_CUTTER`, `_name` | the Make extension | in code, twice | no |
 | `pair.json` | `inkscape/gcodile_inlay_common.py` | `gcodile inlay` (`inlay_model.read_inlay`) | in code (`KEYS`) | `format`, `version` 1, exact match; no handshake |
 | `gcodile settings` | `__main__.py` (`settings.overview`, `change`) | the Inkscape Settings window, the app | in code | handshake key `settings: 1` |
-| G-code dialect | `post.to_gcode`, or any other software | `gcode.parse` → `check`; the machine's sender | in code | no; fixed by Grbl |
+| G-code dialect | `post.to_gcode`, or any other software | `gcode.parse` (or the native `parse` kernel, `gcodile-dialect`) → `check`; the machine's sender | `gcodile/data/dialects/<id>.toml`, read by `gcodile/dialect.py` and `gcodile-dialect` | `schema = 1`; the machine's `mill.dialect` names it ([ADR 0013](adr/0013-posts-as-data.md)) |
 | Machine, tool and material TOMLs | package data, plus the local overlay | `config`, `settings`, the skill `mill-project-create` | `gcodile/model/types.py`, `gcodile/data/schemas/model.schema.json` | yes: `schema = 1` on shipped files ([ADR 0012](adr/0012-profile-schema-and-provenance.md)); overlays unversioned |
 | Plain-data model & finding codes | `gcodile/model/` (`to_dict`, `check.py`, `vcarve.py`) | `gcodile/model/` (`from_dict`), `inlay_package`, `bench/metrics` | `gcodile/data/schemas/model.schema.json`, `findings.schema.json` | additive finding codes ([ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)) |
 | `project.json` | `workflow/state.py`, `plate.py` | the same, the app, the skill `image-workflow` | the dataclasses | no (`"kind": "plate"` only tells the two apart) |
@@ -96,17 +96,31 @@ written as a TOML file holding only the changed keys under `config.settings_dir(
 
 The writer is `post.to_gcode`; the reader is `gcode.parse`, then `check.check` with `sweep` and `sim`. The same
 reader and rules check files from other software ([ADR 0001](adr/0001-checker-independent-of-generators.md)).
-The dialect, all in code:
+The dialect is a data file ([ADR 0013](adr/0013-posts-as-data.md)): `gcodile/data/dialects/<id>.toml` with
+`schema = 1` and a `[provenance]` table, today only `grbl.toml`, which reproduces the earlier output byte for byte.
+A mill profile names it in `mill.dialect` (default `"grbl"`); `settings.change` refuses, and a hand-edited overlay
+fails to load with, an id that names no shipped dialect. `gcodile/dialect.py` loads and validates a file (cached per
+id); the Rust crate `gcodile-dialect` reads the same TOML text with the same rules and holds a reader in parity
+with `gcode.parse`, which `gcode.parse` uses through the native wheel's `parse` kernel when it is loaded
+(`tests/test_native.py` compares both on every golden G-code file). The file holds:
 
-- ASCII, `G21 G90 G17 G94`, the first move a vertical `G0 Z<safe>`; `G0` and `G1`.
-- `G2`/`G3` only with `arcs = true` in the profile, fitted within `ARC_TOL` = 0.002 mm (`post.py:83`); the parser
-  splits arcs into chords within `CHORD_TOL` = 0.005 mm (`gcode.py:151`)
+- `[format]`: the default decimals (at least 1), `max_line` (at most 70, at least the longest move line the writer
+  can form: 48, or 64 when arcs are expressible) and the comment style (`paren` or `semicolon`). `max_line` is also
+  the checker's limit for `check.gcode.line_too_long`, whose message names the dialect's title.
+- `[program]`: the preamble (must hold G21 and G90; `G21 G90 G17 G94` for Grbl), the postamble (`G0 X0 Y0`) and the
+  end word (`M2`).
+- `[dwell]` (`G4 P{t}`, unit `s` or `ms`) and `[spindle]` (`M3 S{rpm}`, `M5`, spin-up 3 s); spindle words are only
+  written for `spindle_control = "gcode"`; the air frame, when on, also ends with a dwell.
+- `[arcs] expressible`: G2/G3 are written only when this is true **and** the profile says `arcs = true`
   ([ADR 0005](adr/0005-optional-arc-output.md)).
-- `M3 S` with a spin-up `G4 P3`, and `M5`, only for `spindle_control = "gcode"` (`post.py:251, 281`); the air
-  frame, when on, also ends with `G4 P3` (`post.py:78`).
-- At most `MAX_LINE` = 70 characters a line (`gcode.py:13`); the strict subset is `STRICT_G = (0, 1, 4, 17, 21,
-  90, 94)` and `STRICT_M = (2, 3, 5)` (`gcode.py:41-42`).
-- One file per tool.
+- `[read.strict]` (`g = [0, 1, 4, 17, 21, 90, 94]`, `m = [2, 3, 5]`, letters `GMXYZFSP`, P only with G4; never
+  G2, G3, I or J) and `[read.lenient]` (`pass_g`, `ignore_letters = "NT"`, never any of G M X Y Z I J K R F S P).
+
+What stays in code in both languages: ASCII, G21/G90 and a vertical `G0 Z<safe>` as the first move; what a word
+means for the checker (G0-G3, G20/G21, G90/G91 recorded in `seen`; R arcs and unlisted G-codes are problems; an
+unknown letter is a note; `%` is skipped); the tolerances `ARC_TOL` = 0.002 mm (`post.py`) and `CHORD_TOL` =
+0.005 mm (`gcode.py`); and one file per tool. `gcode.MAX_LINE`, `STRICT_G` and `STRICT_M` stay as module names that
+read `grbl.toml`.
 
 The finding codes (`gcodile/model/findings.py`, `gcodile/data/schemas/findings.schema.json`) are the
 machine-readable part of the checker's answer; the finding texts are shown verbatim in Inkscape and asserted by
@@ -122,7 +136,9 @@ declares `schema = 1` and a top-level `[provenance]` table with quoted dotted ke
 (`VERIFY` or `ESTIMATE`). `config.machine_data()` and `tools_data()` strip `schema` and `provenance` so loaders and
 the Settings UI never see them; `config.machine_provenance()` and `tools_provenance()` expose them, and
 `settings.py` reads structured provenance first and falls back to inline TOML comments (`settings.notes()`) only
-when absent. Local overlays under `private/settings/` stay unversioned (D22).
+when absent. Local overlays under `private/settings/` stay unversioned (D22). A mill profile's `dialect` field
+(default `"grbl"`, additive in `model.schema.json`) names its G-code dialect (above); it is a machine setting like
+`mill.arcs`, editable in Machine Settings.
 
 ## project.json
 

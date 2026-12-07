@@ -8,8 +8,8 @@
 | Web app | The engine's process, `gcodile app`: `http.server` on 127.0.0.1 and `app.html` | `gcodile/app.py`, `gcodile/app.html` |
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/`: 10 modules and 4 `.inx` files |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
-| Machine and tool data | Package data, read by `gcodile/config.py` with `importlib.resources` | `gcodile/data/machines/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
-| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model` and `gcodile-vcarve` (WASM-clean; for now only the `simplify` kernel) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`) | `native/crates/gcodile-model/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
+| Machine, dialect and tool data | Package data, read with `importlib.resources` by `gcodile/config.py` (profiles, tools) and `gcodile/dialect.py` (controller dialects, ADR 0013) | `gcodile/data/machines/`, `gcodile/data/dialects/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
+| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, and `gcodile-vcarve` (WASM-clean; `gcodile-vcarve` holds only the `simplify` kernel so far) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`) | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
 | Benchmark | Its own processes, one per case | `bench/` |
 
 The engine's external contracts (file formats, the process protocol, the G-code dialect, the profiles) are in
@@ -40,7 +40,7 @@ flowchart TB
   ver["dialect and verifier: gcode, post, check, sweep, heightmap, sim, inlay_fit"]
   las["laser: laser/{build, burn, check, labels, layers, stack}"]
   io["io: laser/svg, drawing, motifs, raster, trace"]
-  model["model: model/*, problems, config, toolpath, params"]
+  model["model: model/*, problems, config, toolpath, params, dialect"]
   entry --> apps & eng & las & ver
   eng --> apps & build & gen & ver & model
   apps --> build & gen & ver & las & io & model & rev
@@ -82,11 +82,11 @@ The red edges, each with its import:
 | Application services | `workflow/*`, `code`, `plate`, `plate_layers`, `project`, `parallel`, `settings` | One function per step, shared by the CLI, the app and Python callers. `plate` and `plate_layers` import each other (D4). |
 | Build | `job`, `stack` | `job` holds both the `Job` type and `build_job` (generate, write, parse, simulate, check, review, setup sheet). `stack` holds both the layer-stack model types (`Layer`, `Piece`, `Stack`, `Rotary`, `Linear`, `PinTrack`, `Alignment`, `pose_matrix`) and `build_stack` (D16). |
 | Generators | `ops`, `passes`, `shapes`, `nest`, `plan`, `pieces`, `medial`, `vcarve`, `inlay`, `inlay_model`, `inlay_outline` | Operations implement `generate(job) -> Toolpath` (`Profile` in `ops.py` is the pattern). `vcarve` takes the canonical `VProfile` from `model.vprofile` (`vcarve.py:28`); `inlay_model.VProfile` subclasses it for inlay error translation and numpy `.kernel()`. |
-| Dialect and verifier | `post`, `gcode`; `check`, `sweep`, `heightmap`, `sim`, `inlay_fit` | `post` writes and `gcode` parses the dialect. `heightmap` is the pure-numpy simulation kernel (zero matplotlib); `sim` holds the matplotlib preview renderer and re-exports the kernel functions. The verifier works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)), except `inlay_fit` (D13). |
+| Dialect and verifier | `post`, `gcode`; `check`, `sweep`, `heightmap`, `sim`, `inlay_fit` | `post` writes and `gcode` parses the machine's dialect (`mill.dialect`, default `grbl`), read through `dialect`; `check` takes its line limit from it. `gcode.parse` runs the native `parse` kernel when the wheel is loaded, and pure Python otherwise. `heightmap` is the pure-numpy simulation kernel (zero matplotlib); `sim` holds the matplotlib preview renderer and re-exports the kernel functions. The verifier works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)), except `inlay_fit` (D13). |
 | Review and output | `milled`, `report`, `viewer`, `mpl` | The milled result, setup sheets and SVG, `viewer.html`; `mpl` selects matplotlib's Agg backend once for every renderer. |
 | Laser | `laser/{build, burn, check, labels, layers, stack}` | Laser files for LightBurn. `laser/build` uses the sheet planning of `plan` (`laser/build.py:26`). |
 | IO | `laser/svg`, `drawing`, `motifs`, `raster`, `trace` | `laser/svg` is the general SVG reader, also used by `drawing`, `motifs` and `settings` (D20). |
-| Model | `model/*`, `problems`, `config`, `toolpath`, `params`, `_native` | Stdlib-only `gcodile/model/` holds the plain-data types (`Machine`, `Tool`, `StockData`, `VProfile`, `Region`, `PathSet`, `OperationSpec`, `JobSpec`, `PostContext`, `LibraryData`, `Move`, `Toolpath`, `Finding`, `InputError`, `FINDING_CODES`, draft previews, JSON Schemas; [ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)). `problems`, `config` and `toolpath` re-export their existing types (`config.Stock` subclasses `StockData` for library-backed `.preset` lookup); `_native` holds the optional `_gcodile_native` dispatch/fallback hook (`GCODILE_NATIVE`, `GCODILE_NATIVE_DISABLE`). Internal modules import `Finding` from `problems` and `vbit_usable_depth` from `model.vprofile` (no longer re-exported from `check`). |
+| Model | `model/*`, `problems`, `config`, `toolpath`, `params`, `dialect`, `_native` | Stdlib-only `gcodile/model/` holds the plain-data types (`Machine`, `Tool`, `StockData`, `VProfile`, `Region`, `PathSet`, `OperationSpec`, `JobSpec`, `PostContext`, `LibraryData`, `Move`, `Toolpath`, `Finding`, `InputError`, `FINDING_CODES`, draft previews, JSON Schemas; [ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)). `problems`, `config` and `toolpath` re-export their existing types (`config.Stock` subclasses `StockData` for library-backed `.preset` lookup); `_native` holds the optional `_gcodile_native` dispatch/fallback hook (`GCODILE_NATIVE`, `GCODILE_NATIVE_DISABLE`). `dialect` loads and validates the controller dialects, `gcodile/data/dialects/<id>.toml` ([ADR 0013](adr/0013-posts-as-data.md)), and imports only `model`. Internal modules import `Finding` from `problems` and `vbit_usable_depth` from `model.vprofile` (no longer re-exported from `check`). |
 
 ### The knots that keep the core from being a separate package
 
@@ -119,7 +119,8 @@ These rules are `import-linter` contracts in `[tool.importlinter]` of `pyproject
 2. **Layers** (`layers`), four layers:
    `__main__`, `app` > `workflow`, `code`, `plate`, `plate_layers`, `stack`, `inlay_package`, `package` >
    `ops`, `passes`, `vcarve`, `medial`, `inlay`, `inlay_model`, `inlay_outline`, `pieces`, `nest`, `plan`, `laser.build` >
-   `model`, `problems`, `config`, `params`, `settings`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`, `raster`.
+   `model`, `problems`, `config`, `params`, `settings`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`, `raster`,
+   `dialect`.
 3. **No cycles** (`acyclic`) between the modules of a package.
 4. **Inkscape boundary** (`inkscape`): `inkscape/*` must not import `gcodile` (it runs in another Python).
 
@@ -132,12 +133,12 @@ The test fails when one of them goes away, so its entry goes with it:
 
 What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken):
 - Rule 1 holds in both the import graph and at runtime for `gcode`, `check`, `sweep`, `heightmap` and `sim`:
-  `gcode` imports nothing from gcodile; `heightmap` imports `gcode` and `model`; `check` imports `heightmap`,
-  `sweep`, `gcode`, `model` and `problems` (`tests/test_imports.py` asserts `import gcodile.check` loads none of
+  `gcode` imports only `dialect` (which imports only `model`) and `_native`; `heightmap` imports `gcode` and `model`; `check` imports `heightmap`,
+  `sweep`, `gcode`, `dialect`, `model` and `problems` (`tests/test_imports.py` asserts `import gcodile.check` loads none of
   shapely, PIL, contourpy or matplotlib); `sweep` imports `config`, `gcode` and `problems`; `sim` imports
   `heightmap`, `gcode`, `model` and `mpl`.
 - `inlay_fit` is not a source module of rule 1, so its imports of `inlay` and `medial` are not checked (D13).
-- Rule 2 names 30 modules. These are in no layer, so no layer rule checks their imports: `job`, `post`, `gcode`,
+- Rule 2 names 32 modules. These are in no layer, so no layer rule checks their imports: `job`, `post`, `gcode`,
   `check`, `sweep`, `heightmap`, `sim`, `milled`, `report`, `viewer`, `project`, `parallel`, `mpl`, `_native`,
   `inlay_fit` and `laser.{burn, check, cli, labels, layers, stack, svg}` (D17). That is why these imports pass
   unchecked: `inlay` → `post` and `job`, `plan` → `job` (generators into the build), `settings`, `drawing` and
@@ -149,13 +150,14 @@ What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken
 ### Rust crate graph rules
 
 The Rust workspace in `native/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) holds so far
-`gcodile-model` (core), `gcodile-vcarve` (core, depends only on `gcodile-model`; so far only `simplify`, the twin of
-`gcodile/vcarve.py:simplify`, with no third-party crate) and `gcodile-py` (leaf), whose `_gcodile_native` exports the
-kernel `simplify`: it takes `(x, y, z, feed)` per move, runs `gcodile_vcarve::simplify_indices` on them without the
-GIL and returns the indices of the moves that stay, so
-`vcarve.simplify` hands back the caller's own `Move` objects. `vcarve.simplify` reaches it through
-`_native.kernel("simplify")` and keeps the numpy code as the reference (`GCODILE_NATIVE=0`,
-`GCODILE_NATIVE_DISABLE=simplify`). Its rules are checked in CI, every cargo step running in `native/`:
+`gcodile-model` (core), `gcodile-dialect` (core: the dialect types, the TOML loader and the strict and lenient
+G-code reader, in parity with `gcode.parse`; [ADR 0013](adr/0013-posts-as-data.md)), `gcodile-vcarve` (core, depends
+only on `gcodile-model`; so far only `simplify`, the twin of `gcodile/vcarve.py:simplify`, with no third-party crate),
+and `gcodile-py` (leaf), whose `_gcodile_native` exports the kernels `parse` and `simplify` (both running without the
+GIL). `gcode.parse` reaches `parse` through `_native.kernel("parse")` (`GCODILE_NATIVE_DISABLE=parse`);
+`vcarve.simplify` reaches `simplify` through `_native.kernel("simplify")` (`GCODILE_NATIVE_DISABLE=simplify`) and
+keeps the numpy code as the reference (`GCODILE_NATIVE=0`). `gcodile-post` and the other crates named below do not
+exist yet. Its rules are checked in CI, every cargo step running in `native/`:
 
 - `scripts/check_rust_layers.py` (`rust-layers`) reads `cargo metadata` twice, unfiltered (every target) and with
   `--filter-platform wasm32-unknown-unknown`, following normal and build edges, never dev-dependencies. In both

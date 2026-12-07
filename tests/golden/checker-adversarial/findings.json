@@ -768,7 +768,7 @@
       "findings": [
         {
           "level": "ERROR",
-          "text": "line 3 is 71 characters long (limit 70). Senders such as CNCjs only send a line once it fits in GRBL's 128-byte receive buffer: a long line can stall the job without an error message",
+          "text": "line 3 is 71 characters long (limit 70). Senders such as CNCjs only send a line once it fits in the receive buffer of the controller (Grbl 1.1 and compatible (grblHAL, FluidNC in Grbl mode)): a long line can stall the job without an error message",
           "code": "check.gcode.line_too_long",
           "value": null
         },

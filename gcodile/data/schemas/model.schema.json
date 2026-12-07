@@ -190,6 +190,9 @@
         },
         "arcs": {
           "type": "boolean"
+        },
+        "dialect": {
+          "type": "string"
         }
       }
     },

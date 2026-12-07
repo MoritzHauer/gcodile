@@ -7,6 +7,8 @@ use gcodile_model::{
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 fn roundtrip_as<T>(json_str: &str) -> PyResult<String>
 where
@@ -83,6 +85,79 @@ fn all_finding_codes() -> Vec<(&'static str, &'static str)> {
     ALL_FINDING_CODES.to_vec()
 }
 
+type Point = (f64, f64, f64);
+/// One segment as `gcode.Segment`'s fields: (start, end, rapid, feed, line).
+type SegmentTuple = (Point, Point, bool, Option<f64>, usize);
+/// `gcode.Program`'s fields in order: (segments, problems, notes, seen, spindle, lengths).
+type ProgramTuple = (
+    Vec<SegmentTuple>,
+    Vec<String>,
+    Vec<String>,
+    Vec<String>,
+    Vec<f64>,
+    Vec<usize>,
+);
+
+/// The most distinct dialect texts kept read; a few ship, so more means a caller passing ever new texts.
+const DIALECT_CACHE_MAX: usize = 16;
+
+/// Dialects already read and checked, by their TOML text. Lives here, in the leaf crate, so `gcodile-dialect`
+/// stays free of state (and of `Mutex`, for wasm32).
+static DIALECTS: OnceLock<Mutex<HashMap<String, Arc<gcodile_dialect::Dialect>>>> = OnceLock::new();
+
+/// The dialect of a TOML text, read and checked once per text. A text that fails is not kept.
+fn cached_dialect(toml_text: &str) -> Result<Arc<gcodile_dialect::Dialect>, String> {
+    let cache = DIALECTS.get_or_init(|| Mutex::new(HashMap::new()));
+    // a poisoned lock only means another reader panicked; the map itself is whole
+    if let Some(d) = cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(toml_text)
+    {
+        return Ok(Arc::clone(d));
+    }
+    let dialect =
+        Arc::new(gcodile_dialect::Dialect::from_toml(toml_text).map_err(|e| e.to_string())?);
+    let mut map = cache.lock().unwrap_or_else(PoisonError::into_inner);
+    if map.len() >= DIALECT_CACHE_MAX {
+        map.clear();
+    }
+    map.insert(toml_text.to_owned(), Arc::clone(&dialect));
+    Ok(dialect)
+}
+
+/// Kernel `parse`: read G-code like `gcodile.gcode.parse` (`gcodile-dialect`), with the dialect given as its TOML
+/// text (read and checked once per text, then kept). Returns plain tuples and lists that `gcode._from_native`
+/// turns into a `Program`. The GIL is released while reading.
+#[pyfunction]
+#[pyo3(signature = (text, strict, dialect_toml))]
+fn parse(
+    py: Python<'_>,
+    text: String,
+    strict: bool,
+    dialect_toml: String,
+) -> PyResult<ProgramTuple> {
+    let read = py.detach(move || -> Result<ProgramTuple, String> {
+        let dialect = cached_dialect(&dialect_toml)?;
+        let prog = gcodile_dialect::parse(&text, strict, &dialect);
+        let point = |p: [f64; 3]| (p[0], p[1], p[2]);
+        let segments = prog
+            .segments
+            .into_iter()
+            .map(|s| (point(s.start), point(s.end), s.rapid, s.feed, s.line))
+            .collect();
+        Ok((
+            segments,
+            prog.problems,
+            prog.notes,
+            prog.seen.into_iter().collect(),
+            prog.spindle,
+            prog.lengths,
+        ))
+    });
+    read.map_err(PyValueError::new_err)
+}
+
 /// Kernel `simplify` (`gcodile/vcarve.py:simplify`): the ascending indices of the moves that stay.
 ///
 /// `moves` is an iterable of `(x, y, z, feed)` per move, `feed` `None` for a rapid; the caller keeps its own move
@@ -103,6 +178,7 @@ fn _gcodile_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ABI_VERSION", 1u32)?;
     m.add_function(wrap_pyfunction!(model_roundtrip_json, m)?)?;
     m.add_function(wrap_pyfunction!(all_finding_codes, m)?)?;
+    m.add_function(wrap_pyfunction!(parse, m)?)?;
     m.add_function(wrap_pyfunction!(simplify, m)?)?;
     Ok(())
 }

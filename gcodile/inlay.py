@@ -406,9 +406,9 @@ def _tool(config: PairConfig, tool_id: str, kind: str) -> tuple[Tool, Preset]:
 
 
 
-def _swept(text: str, depth: float, radius: float) -> BaseGeometry:
-    """Where the flat cutter of a file really was at the floor or below it."""
-    prog = gcode.parse(text, strict=True)
+def _swept(text: str, depth: float, radius: float, dialect: str = "grbl") -> BaseGeometry:
+    """Where the flat cutter of a file really was at the floor or below it (`dialect`: the one it is written in)."""
+    prog = gcode.parse(text, strict=True, dialect=dialect)
     low = -depth + 1e-4
     runs = [LineString([s.start[:2], s.end[:2]]) if math.dist(s.start[:2], s.end[:2]) > 0 else Point(s.start[:2])
             for s in prog.segments if not s.rapid and s.start[2] <= low and s.end[2] <= low]
@@ -579,10 +579,10 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
                         facing = Pocket(whole.buffer(flat.radius, join_style="mitre"), flat.id, raised,
                                         open_edges=False, label="Face the inlay board").generate(out_job)
                         paths = [facing, *(_lowered(p, raised) for p in paths)]
-                    text = to_gcode(out_job, paths, precision=PRECISION)
+                    text = to_gcode(out_job, paths, precision=PRECISION, arcs=False)
                     files.append(PlannedFile(number, role, flat, f"{spec.name}_{number:02}_{role}_{flat.id}.nc",
                                              text, paths, stock=out_job.stock, raised=raised))
-                    cut = placed(_swept(text, depth + raised, flat.radius))
+                    cut = placed(_swept(text, depth + raised, flat.radius, mill.dialect))
             rest = v_cap if cut.is_empty else v_cap.difference(cut).buffer(OVERLAP, quad_segs=16).intersection(v_cap)
             if keep is not None:
                 rest = rest.intersection(whole)
@@ -595,7 +595,8 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
                               [Move(w - m.x, m.y, m.z, m.feed) for m in moves] if flip else moves, label)
                      for label, moves in parts]
             files.append(PlannedFile(number + 1, role, vbit, f"{spec.name}_{number + 1:02}_{role}_{vbit.id}.nc",
-                                     to_gcode(job, paths, precision=PRECISION), paths, descent, stock=stock))
+                                     to_gcode(job, paths, precision=PRECISION, arcs=False), paths, descent,
+                                     stock=stock))
     except EngineMissing as e:
         raise InlayProblem("INLAY_ENGINE_MISSING") from e
     reach = (r0 + D * t) * 1.5

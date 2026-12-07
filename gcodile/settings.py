@@ -30,6 +30,7 @@ from .config import (
     tools_data,
     tools_provenance,
 )
+from .dialect import list_dialects
 from .laser.svg import CUT, ENGRAVE
 from .model.types import Provenance
 from .model.vprofile import vbit_usable_depth
@@ -49,6 +50,7 @@ LABELS = {
     "plunge": ("Plunge feed", "mm/min"), "stepdown": ("Stepdown", "mm"), "thicknesses": ("Thicknesses", "mm"),
     "sheet": ("Board size", "mm"), "title": ("Name", ""), "preset": ("Speeds preset", ""), "color": ("Colour", ""),
     "verify": ("Still to check", ""), "owned": ("Owned", ""), "type": ("Type", ""),
+    "dialect": ("Controller dialect", ""),
 }
 # The range a cutter's or a material's value must be in, by its last key: (lowest, highest, lowest allowed itself,
 # whole numbers only). A value outside is refused; a machine's numbers only need to be 0 or more.
@@ -344,6 +346,9 @@ def change(scope: str, name: str, key: str, value=None, reset: bool = False) -> 
     parts = key.split(".")
     if not reset:
         v = _coerce(flat[key], value, key, scope)
+        # a machine that names no shipped dialect would fail to load on the next run (config.load_machine)
+        if scope == "machine" and key == "mill.dialect" and v not in (known := list_dialects()):
+            raise SettingsError(f"Controller dialect must be one of {', '.join(known)}; not {v!r}.")
         if scope != "machine":
             _whole(scope, name, _flat_set(merge(base, entry), parts, v))
         if v == flat[key]:

@@ -28,6 +28,7 @@ max_spoilboard_cut = 1.0       # mm, deepest allowed cut into the spoilboard
 safe_z = 5.0                   # mm above stock top for rapid moves
 arcs = true                    # Grbl runs G2/G3 with I J in the XY plane (G17); it splits them into chords itself
                                # ($12 arc tolerance, Grbl's default 0.002 mm: VERIFY with $$ on the machine)
+dialect = "grbl"               # controller dialect: gcodile/data/dialects/grbl.toml
 
 [provenance]
 "work_area" = { note = "mm X Y Z" }
@@ -44,3 +45,4 @@ arcs = true                    # Grbl runs G2/G3 with I J in the XY plane (G17);
 "mill.max_spoilboard_cut" = { note = "mm, deepest allowed cut into the spoilboard" }
 "mill.safe_z" = { note = "mm above stock top for rapid moves" }
 "mill.arcs" = { flag = "VERIFY", note = "Grbl runs G2/G3 with I J in the XY plane (G17); it splits them into chords itself ($12 arc tolerance, Grbl's default 0.002 mm: VERIFY with $$ on the machine)" }
+"mill.dialect" = { note = "controller dialect: gcodile/data/dialects/grbl.toml" }

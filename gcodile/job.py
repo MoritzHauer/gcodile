@@ -124,7 +124,8 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress |
         suffix = f"_{n}_{tool_id}" if len(by_tool) > 1 else ""
         nc = out_dir / f"{job.name}{suffix}.nc"
         nc.write_text(to_gcode(job, tps), encoding="ascii")
-        files.append((nc, suffix, job.tool(tool_id), tps[0].rpm, gcode.parse(nc.read_text(encoding="ascii"))))
+        prog = gcode.parse(nc.read_text(encoding="ascii"), dialect=job.machine.as_mill().dialect)
+        files.append((nc, suffix, job.tool(tool_id), tps[0].rpm, prog))
     # the files run one after the other on the same stock: each preview shows the stock after its file
     if files:
         tell("Simulating the board", None)

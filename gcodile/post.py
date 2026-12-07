@@ -1,4 +1,10 @@
-"""Grbl post-processor: Toolpaths -> G-code text (ASCII only, mm, absolute)."""
+"""Post-processor: Toolpaths -> G-code text (ASCII only, mm, absolute) in the machine's controller dialect.
+
+The words that tell one controller from another (preamble, postamble, end word, dwell, spindle commands, comment
+style, default decimals, line limit, whether arcs can be written) come from the dialect file the machine profile
+names (`mill.dialect`, `gcodile/dialect.py`, ADR 0013). What the writer decides stays here: the tolerances, the
+arc fit, the air frame and the number format.
+"""
 from __future__ import annotations
 
 import math
@@ -8,12 +14,14 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .gcode import MAX_LINE
+from .dialect import Dialect, load_dialect
 from .problems import InputError
 from .toolpath import Move, Toolpath
 
 if TYPE_CHECKING:
     from .job import Job
+
+_GRBL = load_dialect("grbl")
 
 
 def _num(v: float, places: int = 3) -> str:
@@ -21,26 +29,38 @@ def _num(v: float, places: int = 3) -> str:
     return "0" if s == "-0" else s
 
 
-def _short(line: str) -> list[str]:
-    """A comment longer than MAX_LINE wrapped at word boundaries onto several comment lines, each in its own
-    parentheses (a single longer word is split). Parentheses inside a comment would end it early: brackets
+def _short(line: str, d: Dialect = _GRBL) -> list[str]:
+    """A comment longer than the dialect's line limit wrapped at word boundaries onto several comment lines, each
+    its own comment (a single longer word is split). Lines are built with parenthesised comments; a dialect with
+    `comment = "semicolon"` gets `; text` instead. Parentheses inside a comment would end it early: brackets
     instead. Other lines as they are."""
     if not (line.startswith("(") and line.endswith(")")):
         return [line]
     text = line[1:-1].replace("(", "[").replace(")", "]")
-    if len(text) + 2 <= MAX_LINE:
+    if d.format.comment == "semicolon":
+        if len(text) + 2 <= d.format.max_line:
+            return [f"; {text}"]
+        return [f"; {part}" for part in textwrap.wrap(text, d.format.max_line - 2, break_on_hyphens=False)]
+    if len(text) + 2 <= d.format.max_line:
         return [f"({text})"]
-    return [f"({part})" for part in textwrap.wrap(text, MAX_LINE - 2, break_on_hyphens=False)]
+    return [f"({part})" for part in textwrap.wrap(text, d.format.max_line - 2, break_on_hyphens=False)]
+
+
+def _dwell(d: Dialect, seconds: float) -> str:
+    """The dialect's dwell word for `seconds`, in its unit (`G4 P3` on Grbl, `G4 P3000` with unit = "ms")."""
+    return d.dwell.word.replace("{t}", _num(d.dwell.seconds(seconds), d.format.decimals))
 
 
 FRAME_Z = 3.0     # mm above the stock top: the air frame cuts nothing
 FRAME_WAIT = 3    # s after the air frame, to press stop before the job starts
 
 
-def air_frame(toolpaths: list[Toolpath], safe_z: float, spindle_by_gcode: bool = False) -> list[str]:
+def air_frame(toolpaths: list[Toolpath], safe_z: float, spindle_by_gcode: bool = False,
+              dialect: Dialect = _GRBL) -> list[str]:
     """One pass around the XY bounding rectangle of the cutting moves (tool centre), FRAME_Z above the stock,
     then back to safe Z and a FRAME_WAIT s pause. Empty when nothing is cut. With G-code spindle control the
     spindle starts after the frame; switched by hand, it may already run during it."""
+    places = dialect.format.decimals
     xs: list[float] = []
     ys: list[float] = []
     feed = first = None
@@ -60,22 +80,23 @@ def air_frame(toolpaths: list[Toolpath], safe_z: float, spindle_by_gcode: bool =
     feed = feed or first
     if not xs or feed is None:
         return []
-    x0, y0, x1, y1 = _num(min(xs)), _num(min(ys)), _num(max(xs)), _num(max(ys))
+    x0, y0 = _num(min(xs), places), _num(min(ys), places)
+    x1, y1 = _num(max(xs), places), _num(max(ys), places)
     spindle = ("spindle off (it starts after the frame)" if spindle_by_gcode else
                "the spindle runs if it was switched on, the tip stays above the stock")
     return [
-        f"(AIR FRAME: one pass around the outer bound of this file's cuts, {_num(FRAME_Z)} mm above the stock, "
-        f"{spindle}.)",
+        f"(AIR FRAME: one pass around the outer bound of this file's cuts, {_num(FRAME_Z, places)} mm above the "
+        f"stock, {spindle}.)",
         f"(Watch that it stays on the stock and clear of the clamps. If not: press STOP now, the job starts "
         f"{FRAME_WAIT} s after the frame.)",
         f"G0 X{x0} Y{y0}",
-        f"G0 Z{_num(FRAME_Z)}",
-        f"G1 X{x1} F{_num(feed)}",
+        f"G0 Z{_num(FRAME_Z, places)}",
+        f"G1 X{x1} F{_num(feed, places)}",
         f"G1 Y{y1}",
         f"G1 X{x0}",
         f"G1 Y{y0}",
-        f"G0 Z{_num(safe_z)}",
-        f"G4 P{FRAME_WAIT}",
+        f"G0 Z{_num(safe_z, places)}",
+        _dwell(dialect, FRAME_WAIT),
         "(AIR FRAME done: the job starts)",
     ]
 
@@ -188,7 +209,7 @@ def fit_arcs(start: Move | None, moves: list[Move], tol: float = ARC_TOL) -> lis
     return out
 
 
-def _arc_words(arc: Arc, state: dict[str, float | None], precision: int) -> str | None:
+def _arc_words(arc: Arc, state: dict[str, float | None], precision: int, decimals: int = 3) -> str | None:
     """The G2/G3 line of `arc` from where the machine is (`state`, updated), or None when it does not hold as
     written: the start unknown, start and end too close (ARC_MIN_CHORD), their radii apart by more than
     ARC_RADIUS_MISMATCH once rounded, or the turn not the fitted one."""
@@ -213,49 +234,62 @@ def _arc_words(arc: Arc, state: dict[str, float | None], precision: int) -> str 
         state["Z"] = e.z
     words += [f"I{_num(i, precision)}", f"J{_num(j, precision)}"]
     if e.feed is not None and state["F"] != e.feed:
-        words.append(f"F{_num(e.feed)}")
+        words.append(f"F{_num(e.feed, decimals)}")
         state["F"] = e.feed
     return " ".join(words)
 
 
-def to_gcode(job: Job, toolpaths: list[Toolpath], precision: int = 3, arcs: bool | None = None) -> str:
-    """`precision` = decimals of X, Y and Z (3 = 1 um; the V-inlay pair writes 5). `arcs` (default: the job's
-    `arcs`) writes runs of short cutting moves that lie on an arc as G2/G3 (`fit_arcs`); only for a machine
-    whose profile says its controller runs them."""
+def to_gcode(job: Job, toolpaths: list[Toolpath], precision: int | None = None, arcs: bool | None = None) -> str:
+    """`precision` = decimals of X, Y and Z (default: the dialect's `decimals`, 3 = 1 um on Grbl; the V-inlay pair
+    writes 5). `arcs` (default: the job's `arcs`) writes runs of short cutting moves that lie on an arc as G2/G3
+    (`fit_arcs`); only for a machine whose profile says its controller runs them and whose dialect can write
+    them. The controller's words come from the dialect the profile names (`mill.dialect`)."""
     arcs = job.arcs if arcs is None else arcs
     tool_ids = {tp.tool_id for tp in toolpaths}
     if len(tool_ids) != 1:
         raise ValueError("one G-code file per tool (tool changes are manual)")
     tool = job.tool(toolpaths[0].tool_id)
     st, mill, rpm = job.stock, job.machine.as_mill(), toolpaths[0].rpm
+    d = load_dialect(mill.dialect)
+    places = d.format.decimals
+    precision = places if precision is None else precision
+    if precision < 1:
+        raise InputError(f"G-code precision: {precision} decimals, at least 1 are needed")
     by_gcode = mill.spindle_control == "gcode"
     if arcs and not mill.arcs:
         raise InputError(f"arc output: the profile of {job.machine.id} does not say that its controller runs "
                          f"G2/G3 (arcs = true)")
+    if arcs and not d.arcs.expressible:
+        raise InputError(f"arc output: the dialect {d.id} of {job.machine.id} cannot write G2/G3 "
+                         f"(arcs.expressible = false)")
     lines = [
         f"(Job: {job.name})",
-        f"(Material: {st.material}, {_num(st.size_x)} x {_num(st.size_y)} x {_num(st.thickness)} mm)",
-        f"(Tool: {tool.id}, D={_num(tool.diameter)} mm)",
+        f"(Material: {st.material}, {_num(st.size_x, places)} x {_num(st.size_y, places)} x "
+        f"{_num(st.thickness, places)} mm)",
+        f"(Tool: {tool.id}, D={_num(tool.diameter, places)} mm)",
         f"(Spindle: {rpm} rpm, set by G-code)" if by_gcode else f"(Switch spindle on BY HAND: {rpm} rpm)",
         f"(Zero: X0 Y0 = {st.zero}, Z0 = stock top)",
-        "G21 G90 G17 G94",
+        *d.program.preamble,
         # the tool may still sit on Z0 after zeroing: lift straight up before any XY move
-        f"G0 Z{_num(mill.safe_z)}",
+        f"G0 Z{_num(mill.safe_z, places)}",
     ]
     state: dict[str, float | None] = {"X": None, "Y": None, "Z": mill.safe_z, "F": None}
-    frame = air_frame(toolpaths, mill.safe_z, by_gcode) if job.air_frame else []
+    frame = air_frame(toolpaths, mill.safe_z, by_gcode, d) if job.air_frame else []
     if frame:
         lines += frame
         state.update(X=None, Y=None, F=None)  # the next move names every axis and its feed again
     if by_gcode:
-        lines += [f"M3 S{rpm}", "G4 P3"]  # spin up before the first cut
+        # spin up before the first cut (no dwell at all for a controller that waits by itself: spin_up_s = 0)
+        lines.append(d.spindle.on.replace("{rpm}", f"{rpm}"))
+        if d.spindle.spin_up_s > 0:
+            lines.append(_dwell(d, d.spindle.spin_up_s))
     half = 0.5 * 10.0 ** -precision
     last: Move | None = None
     for tp in toolpaths:
         lines.append(f"({tp.label})")
         for m in fit_arcs(last, tp.moves) if arcs else tp.moves:
             if isinstance(m, Arc):
-                arc = _arc_words(m, state, precision)
+                arc = _arc_words(m, state, precision, places)
                 if arc is not None:
                     lines.append(arc)
                     last = m.end
@@ -275,8 +309,14 @@ def to_gcode(job: Job, toolpaths: list[Toolpath], precision: int = 3, arcs: bool
                 if not words:
                     continue
                 if mv.feed is not None and state["F"] != mv.feed:
-                    words.append(f"F{_num(mv.feed)}")
+                    words.append(f"F{_num(mv.feed, places)}")
                     state["F"] = mv.feed
                 lines.append(f"G{g} " + " ".join(words))
-    lines += ["G0 X0 Y0", *(["M5"] if by_gcode else []), "M2", ""]
-    return "\n".join(part for line in lines for part in _short(line))
+    lines += [*d.program.postamble, *([d.spindle.off] if by_gcode else []), d.program.end, ""]
+    out = [part for line in lines for part in _short(line, d)]
+    # comments are wrapped to the limit; a longer command line would overrun the controller's buffer
+    for no, line in enumerate(out, 1):
+        if len(line) > d.format.max_line:
+            raise InputError(f"G-code line {no} is {len(line)} characters long, the {d.id} dialect allows "
+                             f"{d.format.max_line}: '{line[:40]}'")
+    return "\n".join(out)
