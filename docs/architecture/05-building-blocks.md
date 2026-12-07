@@ -8,7 +8,8 @@
 | Web app | The engine's process, `gcodile app`: `http.server` on 127.0.0.1 and `app.html` | `gcodile/app.py`, `gcodile/app.html` |
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/`: 10 modules and 4 `.inx` files |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
-| Machine and tool data | Package data, read by `gcodile/config.py` with `importlib.resources` | `gcodile/data/machines/`, `gcodile/data/tools/` |
+| Machine and tool data | Package data, read by `gcodile/config.py` with `importlib.resources` | `gcodile/data/machines/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
+| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); `gcodile-model` (WASM-clean) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`) | `native/crates/gcodile-model/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
 | Benchmark | Its own processes, one per case | `bench/` |
 
 The engine's external contracts (file formats, the process protocol, the G-code dialect, the profiles) are in
@@ -144,3 +145,31 @@ What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken
 - Rule 4 is enforced by the `inkscape` contract. Besides, the extension's tests run it in a separate Python that
   has inkex but not gcodile's dependencies (`INKEX_PYTHON` in `.github/workflows/ci.yml`, `tests/test_package.py`),
   so such an import would fail there too.
+
+### Rust crate graph rules
+
+The Rust workspace in `native/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) holds so far
+`gcodile-model` (core) and the `gcodile-py` skeleton (leaf). Its rules are checked in CI, every cargo step running in
+`native/`:
+
+- `scripts/check_rust_layers.py` (`rust-layers`) reads `cargo metadata` twice, unfiltered (every target) and with
+  `--filter-platform wasm32-unknown-unknown`, following normal and build edges, never dev-dependencies. In both
+  passes: verifier independence of `gcodile-verify` from `gcodile-post`, the generators, the geometry deny-list and
+  any third-party crate it shares with a generator outside the shared base
+  ([ADR 0015](adr/0015-verifier-independence-across-two-languages.md)); `gcodile-model` on no workspace crate,
+  `gcodile-dialect` only on `gcodile-model`, `gcodile-plan` not on `gcodile-verify`; no path dependency outside the
+  workspace; and every workspace crate not listed as a leaf (`gcodile-py`, `gcodile-wasm`, `gcodile-engine`,
+  `gcodile-component`, `gcodile-component-smoke`) is a core crate whose closure holds no leaf crate, no `*-sys`
+  crate, `cc`, `cmake`, `bindgen`, `links` key, `wasm-bindgen`, `js-sys`, `web-sys`, `tokio`, `pyo3`, or `rayon`
+  under its own default features (the unfiltered pass catches such a crate behind a host-only
+  `[target.'cfg(...)'.dependencies]` table). In the wasm32 pass only: no `wasi`/`wasi-*` and no getrandom with
+  `wasm_js`/`js` (getrandom 0.3 lists `wasi` for the `wasi` target, which the WebAssembly build never links). The
+  crates named there that do not exist yet are fenced the moment they appear. Tests: `tests/test_check_rust_layers.py`.
+- `native/clippy.toml` bans `std::fs`, `std::net`, `std::process`, `std::thread`, `Instant` and `SystemTime`
+  (`disallowed-types`, `disallowed-methods`; `rust-check` runs clippy with `--all-targets -D warnings`). Only a
+  host integration test that reads `tests/golden/` opts out, in its own file.
+- `native/deny.toml` (`rust-deny`): permissive licences only, crates.io only, no git sources, no wildcard versions,
+  no known advisories or yanked crates.
+- `rust-wasm` builds every workspace crate but `gcodile-py` for `wasm32-unknown-unknown`; `rust-msrv` checks them
+  with Rust 1.90. Every cargo, `cargo deny` and maturin step that resolves the
+  graph passes `--locked`, so CI builds exactly `native/Cargo.lock`.

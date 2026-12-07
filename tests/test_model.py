@@ -125,10 +125,11 @@ def test_shipped_schemas_match_builders_and_are_valid_draft_2020_12():
     assert fs == findings_schema()
 
 
-def test_every_model_type_validates_and_roundtrips() -> None:
-    ms = load_model_schema()
-    fs = load_findings_schema()
+def model_samples() -> tuple[list[tuple[str, type, object]], JobSpec, Finding]:
+    """One instance of every model type as `(schema $def, class, instance)`, plus the job and the finding.
 
+    Shared with `tests/test_native.py`, which sends the same `to_dict()` payloads through the Rust model.
+    """
     ring = Ring2D(((0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)))
     hole = Ring2D(((10.0, 10.0), (20.0, 10.0), (20.0, 20.0), (10.0, 20.0)))
     poly = Polygon2D(outer=ring, holes=(hole,))
@@ -190,6 +191,14 @@ def test_every_model_type_validates_and_roundtrips() -> None:
         ("DrawingPreview", DrawingPreview, draw_prev),
         ("ToolpathPreview", ToolpathPreview, tp_prev),
     ]
+    return cases, job, finding
+
+
+def test_every_model_type_validates_and_roundtrips() -> None:
+    ms = load_model_schema()
+    fs = load_findings_schema()
+    cases, job, finding = model_samples()
+    ops = job.operations
 
     for def_name, cls, inst in cases:
         raw = json.loads(json.dumps(to_dict(inst)))

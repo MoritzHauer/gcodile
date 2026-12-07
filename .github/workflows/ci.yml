@@ -14,8 +14,8 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - name: Lint
-        run: ruff check gcodile tests projects bench
-      - name: Types
+        run: ruff check gcodile tests projects bench scripts/check_rust_layers.py
+      - name: Types (files from pyproject.toml, scripts/check_rust_layers.py included)
         run: mypy
       - name: inkex 1.2 for the Inkscape extension tests (Inkscape's own library, without its GUI dependencies)
         run: |
@@ -57,3 +57,129 @@ jobs:
           "$RUNNER_TEMP/env/bin/gcodile" machines
           "$RUNNER_TEMP/env/bin/gcodile" build heart
           test -s heart/out/heart.nc && test -s heart/out/SETUP.md
+
+  # Rust jobs (ADR 0014). Every cargo, cargo deny and maturin step runs with `working-directory: native`, so cargo
+  # reads native/.cargo/config.toml and cargo deny finds native/deny.toml (`--manifest-path` from the repo root
+  # does neither). Every step that resolves the graph passes --locked, so CI builds exactly native/Cargo.lock.
+  # All of them run on every PR and every push, unfiltered.
+  rust-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "native -> target"
+      - name: Format check
+        run: cargo fmt --all -- --check
+      - name: Clippy (core crates, native/clippy.toml bans I/O, threads and clocks)
+        run: cargo clippy --workspace --exclude gcodile-py --all-targets --locked -- -D warnings
+      - name: Tests (core crates)
+        run: cargo test --workspace --exclude gcodile-py --locked
+
+  rust-msrv:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.90.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "native -> target"
+      - name: MSRV 1.90 check (core crates)
+        run: cargo +1.90.0 check --workspace --exclude gcodile-py --locked
+
+  rust-wasm:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "native -> target"
+      - name: Build every workspace crate but gcodile-py for wasm32-unknown-unknown (new core crates join by default)
+        run: cargo build --target wasm32-unknown-unknown --release --workspace --exclude gcodile-py --locked
+
+  rust-deny:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Check licences, sources, advisories and bans (native/deny.toml)
+        run: cargo deny --locked check
+
+  rust-layers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Enforce Rust crate graph rules (both cargo metadata passes; the script runs cargo in native/)
+        run: python scripts/check_rust_layers.py
+
+  test-native:
+    # The optional native wheel next to gcodile (ADR 0014): the Python suite (goldens included), the project builds
+    # and the cheap bench guards with GCODILE_NATIVE=1, so a missing or broken wheel fails instead of falling back.
+    # The pure-Python fallback is the `test` job (no wheel installed). The Inkscape extension tests skip here (no
+    # INKEX_PYTHON): they run in `test` and never touch the wheel.
+    runs-on: ubuntu-latest
+    env:
+      GCODILE_NATIVE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "native -> target"
+      - name: Install maturin
+        run: pip install "maturin>=1.8,<2.0"
+      - name: Clippy (gcodile-py)
+        working-directory: native
+        run: cargo clippy -p gcodile-py --all-targets --locked -- -D warnings
+      - name: Build the gcodile-native wheel
+        working-directory: native
+        run: maturin build --release -m crates/gcodile-py/Cargo.toml --locked --out "$RUNNER_TEMP/wheels"
+      - name: Keep the wheel as a CI artefact (Linux x86_64 only until R2; not published before OD6)
+        uses: actions/upload-artifact@v4
+        with:
+          name: gcodile-native-linux-x86_64
+          path: ${{ runner.temp }}/wheels/gcodile_native-*.whl
+          if-no-files-found: error
+          retention-days: 14
+      - name: Install gcodile and the native wheel
+        run: pip install -e ".[dev]" "$RUNNER_TEMP"/wheels/gcodile_native-*.whl
+      - name: Wheel import and ABI_VERSION
+        run: python -c "import _gcodile_native as m; from gcodile import _native; assert m.ABI_VERSION == _native.EXPECTED_ABI, m.ABI_VERSION"
+      - name: Tests without the slow ones, the wheel required
+        run: python -m pytest -q -rs
+      - name: Build all projects, the wheel required
+        run: for p in projects/*/; do gcodile build "$p"; done
+      - name: Bench, cheap part, the wheel required
+        run: python -m pytest -q -rs -m "bench and cheap" bench
+        env:
+          GCODILE_WORKERS: "1"

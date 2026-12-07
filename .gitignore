@@ -17,3 +17,8 @@ private/
 # benchmark results and fetched comparison engines (bench/README.md)
 bench/results/
 bench/.cache/
+
+# Rust build artifacts (scoped under native/ so docs/architecture/target/ stays tracked)
+native/target/
+native/tools/component-smoke/target/
+

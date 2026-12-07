@@ -1,0 +1,40 @@
+[advisories]
+yanked = "deny"
+
+[licenses]
+confidence-threshold = 0.93
+# the list names the licences of the phase 4 crates ahead of the crates themselves (ADR 0014)
+unused-allowed-license = "allow"
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",  # wit-bindgen
+    "BSD-2-Clause",
+    "BSD-3-Clause",                    # tiny-skia
+    "BSL-1.0",                         # Boost Software License 1.0 (boostvoronoi)
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",                     # unicode-ident / ICU tables
+]
+
+[licenses.private]
+ignore = true  # workspace crates set publish = false and omit license until OD6 is answered
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+skip = [
+    # proc-macro only, host build: pyo3-macros 0.29 is on syn 2 while serde_derive and thiserror-impl moved to syn 3.
+    # Deliberate trade-off: this also silences the (non-fatal, multiple-versions = "warn") duplicate warning should a
+    # core crate pull in syn 2 later. Nothing is lost in enforcement, since the warning never failed CI; what a core
+    # crate may depend on is enforced by scripts/check_rust_layers.py, not by this duplicate check.
+    { crate = "syn@2", reason = "pyo3-macros 0.29 has not moved to syn 3 yet; drop when it does" },
+]
+
+[sources]
+# crates.io only, no git sources (ADR 0014); path dependencies outside the workspace are caught by
+# scripts/check_rust_layers.py, which cargo deny does not check.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
