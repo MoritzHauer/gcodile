@@ -15,6 +15,7 @@ parallel = []
 
 [dependencies]
 gcodile-model.workspace = true
+gcodile-vcarve.workspace = true
 pyo3.workspace = true
 serde.workspace = true
 serde_json.workspace = true

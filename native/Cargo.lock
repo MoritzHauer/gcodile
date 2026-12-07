@@ -23,9 +23,17 @@ name = "gcodile-py"
 version = "0.1.0"
 dependencies = [
  "gcodile-model",
+ "gcodile-vcarve",
  "pyo3",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "gcodile-vcarve"
+version = "0.1.0"
+dependencies = [
+ "gcodile-model",
 ]
 
 [[package]]

@@ -18,6 +18,7 @@ SLOW = {
         "test_golden_milling_case[star-clear]",
         "test_golden_notch_inlay_nc",
     ],
+    "test_native.py": ["test_installed_native_simplify_matches_python_on_b2_goldens"],  # both b2 toolpaths, 3 tolerances
     "test_inkscape_inlay.py": [
         "test_groups_fill_rules_holes_islands_and_metadata_are_resolved",
         "test_around_the_plug_and_facing[clear_board-False-True]",

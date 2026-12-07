@@ -1,4 +1,5 @@
 """The V-carve operation (gcodile/vcarve.py), proven through the exact sweep of its parsed G-code."""
+import math
 import random
 
 import numpy as np
@@ -12,6 +13,7 @@ from gcodile.config import load_machine, load_tools
 from gcodile.inlay_model import VProfile
 from gcodile.post import to_gcode
 from gcodile.problems import InputError
+from gcodile.toolpath import Move
 from gcodile.vcarve import (
     OUTLINE,
     QUAD,
@@ -210,6 +212,61 @@ def test_simplify_keeps_the_cut_within_its_tolerance():
     assert [m for m in out if m.rapid] == [m for m in c.moves if m.rapid]
     corner = [m for m in out if (m.x, m.y) == (10.0, 0.0)]
     assert corner and abs(corner[0].z + 1.0) < 0.0001
+
+
+def _pts(*spec):
+    """Moves from (x, y, z, feed) tuples; feed None is a rapid."""
+    return [Move(float(x), float(y), float(z), None if f is None else float(f)) for x, y, z, f in spec]
+
+
+# The same cases, with the same expected indices, are unit tests of the native kernel
+# (native/crates/gcodile-vcarve/src/lib.rs): whichever implementation runs here must give them.
+SIMPLIFY_CASES: dict[str, tuple[list[Move], float, float, list[int]]] = {
+    "empty": ([], 1.0, 1e-4, []),
+    "single feed": (_pts((1, 2, -0.5, 300)), 1.0, 1e-4, [0]),
+    "rapids only": (_pts(*((k, 0, 5, None) for k in range(5))), 1.0, 1e-4, [0, 1, 2, 3, 4]),
+    "leading feed": (_pts((0, 0, 0, 100), (1, 0, 0, 100), (2, 0, 0, 100)), 1.0, 1e-4, [0, 2]),
+    "collinear": (_pts((0, 0, 0, None), (1, 0, -1, 100), (2, 0, -2, 100), (3, 0, -3, 100)), 1.0, 1e-4, [0, 3]),
+    "corner": (_pts((0, 0, 0, None), (1, 0, 0, 100), (2, 0, 0, 100), (2, 1, 0, 100), (2, 2, 0, 100)),
+               1.0, 1e-4, [0, 2, 4]),
+    "feed change": (_pts((0, 0, 0, None), (1, 0, 0, 100), (2, 0, 0, 100), (3, 0, 0, 200), (4, 0, 0, 200)),
+                    1.0, 1e-4, [0, 2, 4]),
+    "rapid between runs": (_pts((0, 0, 5, None), (0, 0, 0, 100), (1, 0, 0, 100), (2, 0, 0, 100), (2, 0, 5, None),
+                                (5, 0, 5, None), (5, 0, 0, 100), (6, 0, 0, 100), (7, 0, 0, 100)),
+                           1.0, 1e-4, [0, 1, 3, 4, 5, 6, 8]),
+    "zero-length out and back": (_pts((0, 0, 0, None), (1, 0, 0, 100), (0, 0, 0, 100)), 1.0, 1e-4, [0, 1, 2]),
+    "zero-length standing": (_pts((0, 0, 0, None), (0, 0, 0, 100), (0, 0, 0, 100)), 1.0, 1e-4, [0, 2]),
+    "tie keeps earliest": (_pts((0, 0, 0, None), (1, 1, 0, 100), (2, 1, 0, 100), (3, 0, 0, 100)), 1.0, 0.5,
+                           [0, 1, 3]),
+    "tan 1 keeps sideways bump": (_pts((0, 0, 0, None), (1, 0.00015, 0, 100), (2, 0, 0, 100)), 1.0, 1e-4,
+                                  [0, 1, 2]),
+    "tan 2 drops sideways bump": (_pts((0, 0, 0, None), (1, 0.00015, 0, 100), (2, 0, 0, 100)), 2.0, 1e-4, [0, 2]),
+    "height bump not scaled": (_pts((0, 0, 0, None), (1, 0, -0.00015, 100), (2, 0, 0, 100)), 10.0, 1e-4,
+                               [0, 1, 2]),
+    "one bump": (_pts((0, 0, 0, None), *((k, 0, -1.0 if k == 10 else 0.0, 100) for k in range(1, 21))),
+                 1.0, 1e-4, [0, 9, 10, 11, 20]),
+    # float edge cases: a NaN error wins over an earlier, larger one (as np.argmax) and never splits
+    "NaN wins over a bump": (_pts((0, 0, 0, None), (1, 0, 5, 100), (2, math.nan, 0, 100), (3, 0, 0, 100)),
+                             1.0, 1e-4, [0, 3]),
+    "inf mid-run": (_pts((0, 0, 0, None), (1, 1, 1, 100), (2, math.inf, 2, 100), (3, 3, 3, 100)), 1.0, 1e-4,
+                    [0, 2, 3]),
+    "tol 0 drops points on the line": (_pts((0, 0, 0, None), (1, 0, 0, 100), (2, 0, 0, 100), (4, 0, 0, 100)),
+                                       1.0, 0.0, [0, 3]),
+    "negative tol keeps all": (_pts((0, 0, 0, None), (1, 0, 0, 100), (2, 0, 0, 100), (4, 0, 0, 100)), 1.0, -1.0,
+                               [0, 1, 2, 3]),
+    "NaN tol keeps the ends": (_pts((0, 0, 0, None), (1, 0, 5, 100), (2, 0, 0, 100), (4, 0, 0, 100)), 1.0,
+                               math.nan, [0, 3]),
+    "inf tol keeps the ends": (_pts((0, 0, 0, None), (1, 0, 5, 100), (2, 0, 0, 100), (4, 0, 0, 100)), 1.0,
+                               math.inf, [0, 3]),
+}
+
+
+@pytest.mark.parametrize("name", list(SIMPLIFY_CASES))
+def test_simplify_reference_cases(name):
+    moves, tan, tol, expected = SIMPLIFY_CASES[name]
+    out = simplify(moves, tan, tol)
+    assert out == [moves[k] for k in expected]
+    assert all(any(o is m for m in moves) for o in out)          # the caller's own move objects come back
 
 
 def test_descents_through_cut_space_are_counted():

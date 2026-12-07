@@ -9,7 +9,7 @@
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/`: 10 modules and 4 `.inx` files |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
 | Machine and tool data | Package data, read by `gcodile/config.py` with `importlib.resources` | `gcodile/data/machines/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
-| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); `gcodile-model` (WASM-clean) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`) | `native/crates/gcodile-model/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
+| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model` and `gcodile-vcarve` (WASM-clean; for now only the `simplify` kernel) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`) | `native/crates/gcodile-model/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
 | Benchmark | Its own processes, one per case | `bench/` |
 
 The engine's external contracts (file formats, the process protocol, the G-code dialect, the profiles) are in
@@ -81,7 +81,7 @@ The red edges, each with its import:
 | Engine adapters | `package` (job.json), `inlay_package` (pair.json) | The process protocol for the Inkscape extension ([contracts.md](contracts.md)). |
 | Application services | `workflow/*`, `code`, `plate`, `plate_layers`, `project`, `parallel`, `settings` | One function per step, shared by the CLI, the app and Python callers. `plate` and `plate_layers` import each other (D4). |
 | Build | `job`, `stack` | `job` holds both the `Job` type and `build_job` (generate, write, parse, simulate, check, review, setup sheet). `stack` holds both the layer-stack model types (`Layer`, `Piece`, `Stack`, `Rotary`, `Linear`, `PinTrack`, `Alignment`, `pose_matrix`) and `build_stack` (D16). |
-| Generators | `ops`, `passes`, `shapes`, `nest`, `plan`, `pieces`, `medial`, `vcarve`, `inlay`, `inlay_model`, `inlay_outline` | Operations implement `generate(job) -> Toolpath` (`Profile` in `ops.py` is the pattern). `vcarve` takes the canonical `VProfile` from `model.vprofile` (`vcarve.py:27`); `inlay_model.VProfile` subclasses it for inlay error translation and numpy `.kernel()`. |
+| Generators | `ops`, `passes`, `shapes`, `nest`, `plan`, `pieces`, `medial`, `vcarve`, `inlay`, `inlay_model`, `inlay_outline` | Operations implement `generate(job) -> Toolpath` (`Profile` in `ops.py` is the pattern). `vcarve` takes the canonical `VProfile` from `model.vprofile` (`vcarve.py:28`); `inlay_model.VProfile` subclasses it for inlay error translation and numpy `.kernel()`. |
 | Dialect and verifier | `post`, `gcode`; `check`, `sweep`, `heightmap`, `sim`, `inlay_fit` | `post` writes and `gcode` parses the dialect. `heightmap` is the pure-numpy simulation kernel (zero matplotlib); `sim` holds the matplotlib preview renderer and re-exports the kernel functions. The verifier works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)), except `inlay_fit` (D13). |
 | Review and output | `milled`, `report`, `viewer`, `mpl` | The milled result, setup sheets and SVG, `viewer.html`; `mpl` selects matplotlib's Agg backend once for every renderer. |
 | Laser | `laser/{build, burn, check, labels, layers, stack}` | Laser files for LightBurn. `laser/build` uses the sheet planning of `plan` (`laser/build.py:26`). |
@@ -149,8 +149,13 @@ What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken
 ### Rust crate graph rules
 
 The Rust workspace in `native/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) holds so far
-`gcodile-model` (core) and the `gcodile-py` skeleton (leaf). Its rules are checked in CI, every cargo step running in
-`native/`:
+`gcodile-model` (core), `gcodile-vcarve` (core, depends only on `gcodile-model`; so far only `simplify`, the twin of
+`gcodile/vcarve.py:simplify`, with no third-party crate) and `gcodile-py` (leaf), whose `_gcodile_native` exports the
+kernel `simplify`: it takes `(x, y, z, feed)` per move, runs `gcodile_vcarve::simplify_indices` on them without the
+GIL and returns the indices of the moves that stay, so
+`vcarve.simplify` hands back the caller's own `Move` objects. `vcarve.simplify` reaches it through
+`_native.kernel("simplify")` and keeps the numpy code as the reference (`GCODILE_NATIVE=0`,
+`GCODILE_NATIVE_DISABLE=simplify`). Its rules are checked in CI, every cargo step running in `native/`:
 
 - `scripts/check_rust_layers.py` (`rust-layers`) reads `cargo metadata` twice, unfiltered (every target) and with
   `--filter-platform wasm32-unknown-unknown`, following normal and build edges, never dev-dependencies. In both

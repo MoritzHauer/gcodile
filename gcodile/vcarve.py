@@ -23,6 +23,7 @@ from shapely.geometry import LineString, MultiLineString, MultiPoint, MultiPolyg
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from . import _native
 from .medial import clip, medial_paths, polygons
 from .model.vprofile import DEPTH_RESERVE, MIN_BASE_FLOOR, VProfile
 from .ops import Pocket
@@ -56,7 +57,15 @@ ARC16 = 1 - math.cos(math.pi / 64)          # the same for the end mills' offset
 def simplify(moves: list[Move], tan: float, tol: float = SIMPLIFY) -> list[Move]:
     """Leave out points of straight or nearly straight runs of feed moves. A point may go when the path
     without it stays within `tol` mm of height: sideways that is tol * tan, as a V wall turns a sideways
-    error into a height error."""
+    error into a height error.
+
+    Uses the native kernel `simplify` when `_gcodile_native` provides it (same result, `gcodile-vcarve`); a tan that
+    is not finite and positive always takes the Python path, so its edge-case behaviour and errors stay Python's
+    (a tan of 0 with feed moves raises ZeroDivisionError, a negative or infinite one runs as Python computes it)."""
+    fn = _native.kernel("simplify") if moves and 0 < tan < math.inf else None
+    if fn is not None:
+        kept = fn([(m.x, m.y, m.z, m.feed) for m in moves], float(tan), float(tol))
+        return [moves[k] for k in kept]
     out: list[Move] = []
     i = 0
     while i < len(moves):

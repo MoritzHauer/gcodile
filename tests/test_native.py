@@ -1,17 +1,22 @@
 """Native dispatch and pure-Python fallback hook (`gcodile/_native.py`)."""
 from __future__ import annotations
 
+import gzip
 import importlib
+import itertools
 import json
+import math
 import os
 import sys
 import types
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
-from gcodile import _native
+from gcodile import _native, vcarve
+from gcodile.toolpath import Move
 
 ROOT = Path(__file__).resolve().parent.parent
 GOLDEN_DIR = ROOT / "tests" / "golden"
@@ -121,13 +126,7 @@ def test_installed_native_extension_roundtrips_goldens_and_finding_codes(monkeyp
 
     from gcodile.model import FINDING_CODES, load_model_schema
 
-    try:
-        native_mod: Any = importlib.import_module("_gcodile_native")
-    except ImportError:
-        if NATIVE_REQUIRED:
-            pytest.fail("GCODILE_NATIVE=1 is set but '_gcodile_native' is not installed")
-        pytest.skip("_gcodile_native wheel is not installed in this pure-Python environment")
-
+    native_mod = _installed_native()
     assert native_mod.ABI_VERSION == _native.EXPECTED_ABI
     assert _native.load() is native_mod
     assert _native.available()
@@ -167,6 +166,176 @@ def test_installed_native_extension_roundtrips_goldens_and_finding_codes(monkeyp
                                         ' "flute_length": 5}', "Tool")
     with pytest.raises(ValueError, match="unknown model kind"):
         native_mod.model_roundtrip_json("{}", "NotAType")
+
+
+def _moves(*spec: tuple[float, float, float, float | None]) -> list[Move]:
+    return [Move(float(x), float(y), float(z), None if f is None else float(f)) for x, y, z, f in spec]
+
+
+def test_simplify_dispatches_to_the_kernel_and_picks_the_callers_moves(monkeypatch):
+    calls: list[tuple[Any, ...]] = []
+
+    def fake_simplify(points, tan, tol):
+        calls.append((points, tan, tol))
+        return [0, 2]
+
+    monkeypatch.setitem(sys.modules, "_gcodile_native", _fake_module(simplify=fake_simplify))
+    moves = _moves((0, 0, 5, None), (1, 0, 0, 100), (2, 0, 0, 100), (3, 0, 0, 100))
+    out = vcarve.simplify(moves, 0.5)
+    assert out == [moves[0], moves[2]] and out[1] is moves[2]
+    assert calls == [([(0.0, 0.0, 5.0, None), (1.0, 0.0, 0.0, 100.0), (2.0, 0.0, 0.0, 100.0),
+                       (3.0, 0.0, 0.0, 100.0)], 0.5, vcarve.SIMPLIFY)]
+    assert all(type(v) is float for v in calls[0][1:])
+
+    # no moves, a tan Python would reject, or the kernel switched off: the Python code runs
+    assert vcarve.simplify([], 0.5) == []
+    rapids = _moves((0, 0, 5, None), (1, 0, 5, None))
+    for tan in (0.0, -0.0, -1.0, math.nan, math.inf, -math.inf):
+        assert vcarve.simplify(rapids, tan) == rapids
+    with pytest.raises(ZeroDivisionError):
+        vcarve.simplify(moves, 0.0)
+    python = [moves[0], moves[1], moves[3]]     # the plunge's corner stays, the point on the straight line goes
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", "simplify")
+    assert vcarve.simplify(moves, 0.5) == python
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", "")
+    monkeypatch.setenv("GCODILE_NATIVE", "0")
+    assert vcarve.simplify(moves, 0.5) == python
+    assert len(calls) == 1
+
+
+def _assert_simplify_parity(native_mod: Any, monkeypatch: pytest.MonkeyPatch, moves: list[Move], tan: float,
+                            tol: float, exact: bool = True) -> list[Move]:
+    """The kernel's kept indices pick the moves the Python code keeps, and `vcarve.simplify` dispatches to it.
+
+    `exact=False` (real, curved toolpaths) also accepts a Douglas-Peucker tie that went the other way, by ADR 0016:
+    numpy's BLAS `@` may fuse multiply-adds and differ from the kernel by an ULP, which on a symmetric arc can pick
+    the other of two points that are off the chord by the same amount. Synthetic cases stay exact."""
+    monkeypatch.setenv("GCODILE_NATIVE", "0")
+    ref = vcarve.simplify(moves, tan, tol)
+    kept = native_mod.simplify([(m.x, m.y, m.z, m.feed) for m in moves], tan, tol)
+    assert kept == sorted(set(kept))
+    got = [moves[k] for k in kept]
+    if exact:
+        assert got == ref
+    elif got != ref:
+        _assert_tie_shift_only(moves, kept, ref, tan, tol)
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    assert vcarve.simplify(moves, tan, tol) == got
+    return ref
+
+
+def _assert_tie_shift_only(moves: list[Move], kept: list[int], ref: list[Move], tan: float, tol: float) -> None:
+    """ADR 0016's rule for a run a tie shifted: the same rapids, ends and feeds, a move count within max(2, 1 %),
+    and the kernel's result still a valid simplification, every left-out move within `tol` of its chord."""
+    got = [moves[k] for k in kept]
+    assert got[0] == ref[0] and got[-1] == ref[-1]
+    assert [m for m in got if m.feed is None] == [m for m in ref if m.feed is None]
+    assert {m.feed for m in got} == {m.feed for m in ref}
+    assert abs(len(got) - len(ref)) <= max(2, len(ref) // 100)
+    a = np.array([(m.x / tan, m.y / tan, m.z) for m in moves])
+    for lo, hi in itertools.pairwise(kept):
+        if hi - lo < 2:
+            continue
+        assert all(moves[k].feed is not None and moves[k].feed == moves[hi].feed for k in range(lo + 1, hi + 1))
+        delta = a[hi] - a[lo]
+        den = float(delta @ delta)
+        u = np.clip((a[lo + 1:hi] - a[lo]) @ delta / den, 0, 1) if den > 0 else np.zeros(hi - lo - 1)
+        err = np.linalg.norm(a[lo + 1:hi] - (a[lo] + u[:, None] * delta), axis=1)
+        assert float(err.max()) <= tol * (1 + 1e-9) + 1e-15
+
+
+def _noisy_moves(seed: int, n: int = 600) -> list[Move]:
+    """Runs of nearly straight feed moves with ripples around the tolerance, feed changes and rapids between."""
+    rng = np.random.default_rng(seed)
+    out: list[Move] = []
+    x = y = 0.0
+    for _ in range(n):
+        r = rng.random()
+        if r < 0.03:
+            out.append(Move(x, y, 5.0))
+            x, y = float(rng.uniform(0, 50)), float(rng.uniform(0, 50))
+            out.append(Move(x, y, 5.0))
+            continue
+        x += float(rng.uniform(0.0, 0.2))
+        y += float(rng.choice([0.0, 0.0, 1e-5, -1e-5, 1e-4, 0.05]))
+        z = -1.0 + float(rng.choice([0.0, 0.0, 5e-5, -5e-5, 2e-4, -0.3]))
+        feed = 400.0 if r < 0.9 else 250.0
+        out.append(Move(x, y, z, feed))
+    return out
+
+
+def test_installed_native_simplify_matches_python_on_synthetic_moves(monkeypatch):
+    from test_vcarve import SIMPLIFY_CASES
+
+    native_mod = _installed_native()
+    for moves, tan, tol, expected in SIMPLIFY_CASES.values():
+        want = [moves[k] for k in expected]
+        assert _assert_simplify_parity(native_mod, monkeypatch, moves, tan, tol) == want
+        # the per-kernel switch, against the real wheel: GCODILE_NATIVE=1 is still set, simplify alone runs in Python
+        monkeypatch.setenv("GCODILE_NATIVE_DISABLE", "simplify")
+        assert _native.kernel("simplify") is None
+        assert vcarve.simplify(moves, tan, tol) == want
+        monkeypatch.delenv("GCODILE_NATIVE_DISABLE")
+    for seed in range(8):
+        moves = _noisy_moves(seed)
+        for tan in (0.2679491924311227, 0.5773502691896257, 1.0):     # tan of 15, 30 and 45 degrees
+            for tol in (vcarve.SIMPLIFY, 0.001, 0.05):
+                _assert_simplify_parity(native_mod, monkeypatch, moves, tan, tol)
+
+    for tan in (0.0, -1.0, math.nan, math.inf):
+        with pytest.raises(ValueError, match="tan must be finite"):
+            native_mod.simplify([(0.0, 0.0, 0.0, None)], tan, vcarve.SIMPLIFY)
+    assert native_mod.simplify([], 1.0, vcarve.SIMPLIFY) == []
+
+
+def test_installed_native_simplify_matches_python_on_a_real_v_carve(monkeypatch):
+    """The moves the V-carve hands to `simplify` (captured while it carves a notched plate) and star-clear's recorded
+    toolpaths, simplified again with coarser tolerances so that points really go."""
+    from test_vcarve import MACHINE, NOTCH, STOCK, TOOLS
+
+    from gcodile import Job
+
+    native_mod = _installed_native()
+    captured: list[tuple[list[Move], float]] = []
+    original = vcarve.simplify
+
+    def recording(moves, tan, tol=vcarve.SIMPLIFY):
+        captured.append((list(moves), tan))
+        return original(moves, tan, tol)
+
+    monkeypatch.setattr(vcarve, "simplify", recording)
+    monkeypatch.setenv("GCODILE_NATIVE", "0")
+    vcarve.VCarve(NOTCH, "v-60deg-1f", 1.72).generate(Job("carve", MACHINE, STOCK, tools=TOOLS))
+    monkeypatch.setattr(vcarve, "simplify", original)
+    total = sum(len(m) for m, _ in captured)
+    assert captured and total > 100
+    kept = 0
+    for moves, tan in captured:
+        for tol in (vcarve.SIMPLIFY, 0.002):
+            kept += len(_assert_simplify_parity(native_mod, monkeypatch, moves, tan, tol, exact=False))
+    assert kept < 2 * total
+
+    _assert_recorded_goldens_parity(native_mod, monkeypatch, "star-clear")
+
+
+def _assert_recorded_goldens_parity(native_mod: Any, monkeypatch: pytest.MonkeyPatch, case: str) -> None:
+    from gcodile.model import Toolpath, from_dict
+
+    doc = json.loads(gzip.decompress((GOLDEN_DIR / case / "toolpaths.json.gz").read_bytes()))
+    n = 0
+    for entry in doc["files"]:
+        for tp_dict in entry["toolpaths"]:
+            moves = from_dict(Toolpath, tp_dict).moves
+            n += len(moves)
+            for tol in (vcarve.SIMPLIFY, 0.001, 0.01):
+                _assert_simplify_parity(native_mod, monkeypatch, moves, 0.5773502691896257, tol, exact=False)
+    assert n > 1000
+
+
+def test_installed_native_simplify_matches_python_on_b2_goldens(monkeypatch):
+    native_mod = _installed_native()
+    for case in ("b2-vcarve-plain", "b2-vcarve-clear"):
+        _assert_recorded_goldens_parity(native_mod, monkeypatch, case)
 
 
 def _installed_native() -> Any:

@@ -83,10 +83,26 @@ fn all_finding_codes() -> Vec<(&'static str, &'static str)> {
     ALL_FINDING_CODES.to_vec()
 }
 
+/// Kernel `simplify` (`gcodile/vcarve.py:simplify`): the ascending indices of the moves that stay.
+///
+/// `moves` is an iterable of `(x, y, z, feed)` per move, `feed` `None` for a rapid; the caller keeps its own move
+/// objects and picks them by index, so nothing is rebuilt on the way back. The kernel runs without the GIL.
+#[pyfunction]
+fn simplify(py: Python<'_>, moves: &Bound<'_, PyAny>, tan: f64, tol: f64) -> PyResult<Vec<usize>> {
+    let mut parsed: Vec<Move> = Vec::with_capacity(moves.len().unwrap_or(0));
+    for item in moves.try_iter()? {
+        let (x, y, z, feed): (f64, f64, f64, Option<f64>) = item?.extract()?;
+        parsed.push(Move { x, y, z, feed });
+    }
+    py.detach(|| gcodile_vcarve::simplify_indices(&parsed, tan, tol))
+        .map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
 #[pymodule]
 fn _gcodile_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ABI_VERSION", 1u32)?;
     m.add_function(wrap_pyfunction!(model_roundtrip_json, m)?)?;
     m.add_function(wrap_pyfunction!(all_finding_codes, m)?)?;
+    m.add_function(wrap_pyfunction!(simplify, m)?)?;
     Ok(())
 }
