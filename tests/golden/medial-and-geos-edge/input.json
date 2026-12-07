@@ -1,0 +1,119 @@
+{
+  "name": "medial-and-geos-edge",
+  "machine_id": "shapeoko-3-xxl",
+  "stock": {
+    "size_x": 80.0,
+    "size_y": 62.0,
+    "thickness": 10.0,
+    "material": "wood",
+    "origin": [
+      0.0,
+      0.0
+    ]
+  },
+  "operations": [
+    {
+      "kind": "vcarve",
+      "region": {
+        "polygons": [
+          {
+            "outer": {
+              "points": [
+                [
+                  20.0,
+                  20.0
+                ],
+                [
+                  50.0,
+                  20.0
+                ],
+                [
+                  50.0,
+                  28.0
+                ],
+                [
+                  54.0,
+                  28.0
+                ],
+                [
+                  54.0,
+                  29.0
+                ],
+                [
+                  50.0,
+                  29.0
+                ],
+                [
+                  50.0,
+                  42.0
+                ],
+                [
+                  43.0,
+                  42.0
+                ],
+                [
+                  43.0,
+                  36.0
+                ],
+                [
+                  38.0,
+                  36.0
+                ],
+                [
+                  38.0,
+                  42.0
+                ],
+                [
+                  20.0,
+                  42.0
+                ]
+              ]
+            },
+            "holes": [
+              {
+                "points": [
+                  [
+                    28.0,
+                    27.0
+                  ],
+                  [
+                    34.0,
+                    27.0
+                  ],
+                  [
+                    34.0,
+                    33.0
+                  ],
+                  [
+                    28.0,
+                    33.0
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "open_lines": {
+        "lines": []
+      },
+      "tool": "v-60deg-1f",
+      "max_depth": 1.72,
+      "reference_z": 0.0,
+      "stepdown": null,
+      "feed": null,
+      "plunge": null,
+      "rpm": null,
+      "label": "medial and GEOS edge reference",
+      "clearing": [],
+      "ridge": 0.05,
+      "clear_floor": false
+    }
+  ],
+  "notes": [
+    "Plain-data medial-axis and GEOS-edge-case oracle shapes."
+  ],
+  "air_frame": false,
+  "arcs": false,
+  "tool_order": []
+}

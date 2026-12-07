@@ -1,0 +1,262 @@
+{
+  "files": {
+    "expected_01_pocket_flat-4mm-2f.nc.gz": {
+      "board": "pocket",
+      "original_name": "notch_01_pocket_flat-4mm-2f.nc",
+      "stock": {
+        "size_x": 80.0,
+        "size_y": 62.0,
+        "thickness": 10.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict_inlay": true,
+      "before": [],
+      "faced": 0.0,
+      "rpm": null,
+      "op_findings": [],
+      "findings": [
+        {
+          "level": "INFO",
+          "text": "Extents X 0.0..47.2  Y 0.0..39.2  Z -3.00..5.00 mm",
+          "code": "check.info.extents",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "not cut through: deepest point -3.00 mm, stock 10.0 mm",
+          "code": "check.info.not_through",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Feeds 300..1000 mm/min",
+          "code": "check.info.feeds",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Deepest cut per pass 3.00 mm (recommended max 4 mm)",
+          "code": "check.info.cut_depth",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Estimated run time 0.4 min (ESTIMATE, with acceleration)",
+          "code": "check.info.runtime",
+          "value": null
+        }
+      ],
+      "minutes": 0.377941781,
+      "worst_bite": 3.0,
+      "doc_line": 75,
+      "heightmap": {
+        "res": 0.5,
+        "shape": [
+          148,
+          184
+        ],
+        "extent": [
+          -6.0,
+          86.0,
+          -6.0,
+          68.0
+        ],
+        "min_z": -10.0,
+        "max_z": 0.0,
+        "mean_z": -2.820652174,
+        "below_zero_cells": 9021
+      }
+    },
+    "expected_02_pocket_v-30deg-1f.nc.gz": {
+      "board": "pocket",
+      "original_name": "notch_02_pocket_v-30deg-1f.nc",
+      "stock": {
+        "size_x": 80.0,
+        "size_y": 62.0,
+        "thickness": 10.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "v-30deg-1f",
+      "preset_material": "wood",
+      "strict_inlay": true,
+      "before": [
+        "expected_01_pocket_flat-4mm-2f.nc.gz"
+      ],
+      "faced": 0.0,
+      "rpm": null,
+      "op_findings": [],
+      "findings": [
+        {
+          "level": "INFO",
+          "text": "Extents X 0.0..53.9  Y 0.0..41.9  Z -3.00..5.00 mm",
+          "code": "check.info.extents",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "not cut through: deepest point -3.00 mm, stock 10.0 mm",
+          "code": "check.info.not_through",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Feeds 50..180 mm/min",
+          "code": "check.info.feeds",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Deepest V-bit cut per pass 0.50 mm (max 0.5 mm)",
+          "code": "check.info.vbit_cut_depth",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Estimated run time 12.0 min (ESTIMATE, with acceleration)",
+          "code": "check.info.runtime",
+          "value": null
+        }
+      ],
+      "minutes": 11.967762299,
+      "worst_bite": 0.5,
+      "doc_line": 942,
+      "heightmap": null
+    },
+    "expected_03_plug_flat-4mm-2f.nc.gz": {
+      "board": "plug",
+      "original_name": "notch_03_plug_flat-4mm-2f.nc",
+      "stock": {
+        "size_x": 80.0,
+        "size_y": 62.0,
+        "thickness": 10.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict_inlay": true,
+      "before": [],
+      "faced": 0.0,
+      "rpm": null,
+      "op_findings": [],
+      "findings": [
+        {
+          "level": "INFO",
+          "text": "Extents X 0.0..68.0  Y 0.0..50.0  Z -10.80..5.00 mm",
+          "code": "check.info.extents",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Feeds 300..1000 mm/min",
+          "code": "check.info.feeds",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Deepest cut per pass 3.80 mm (recommended max 4 mm)",
+          "code": "check.info.cut_depth",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Estimated run time 1.7 min (ESTIMATE, with acceleration)",
+          "code": "check.info.runtime",
+          "value": null
+        }
+      ],
+      "minutes": 1.725939441,
+      "worst_bite": 3.8,
+      "doc_line": 170,
+      "heightmap": {
+        "res": 0.5,
+        "shape": [
+          148,
+          184
+        ],
+        "extent": [
+          -6.0,
+          86.0,
+          -6.0,
+          68.0
+        ],
+        "min_z": -10.8,
+        "max_z": 0.0,
+        "mean_z": -4.270923913,
+        "below_zero_cells": 13700
+      }
+    },
+    "expected_04_plug_v-30deg-1f.nc.gz": {
+      "board": "plug",
+      "original_name": "notch_04_plug_v-30deg-1f.nc",
+      "stock": {
+        "size_x": 80.0,
+        "size_y": 62.0,
+        "thickness": 10.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "v-30deg-1f",
+      "preset_material": "wood",
+      "strict_inlay": true,
+      "before": [
+        "expected_03_plug_flat-4mm-2f.nc.gz"
+      ],
+      "faced": 0.0,
+      "rpm": null,
+      "op_findings": [],
+      "findings": [
+        {
+          "level": "INFO",
+          "text": "Extents X 0.0..70.0  Y 0.0..52.0  Z -3.80..5.00 mm",
+          "code": "check.info.extents",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "not cut through: deepest point -3.80 mm, stock 10.0 mm",
+          "code": "check.info.not_through",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Feeds 50..180 mm/min",
+          "code": "check.info.feeds",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Deepest V-bit cut per pass 0.50 mm (max 0.5 mm)",
+          "code": "check.info.vbit_cut_depth",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Estimated run time 36.9 min (ESTIMATE, with acceleration)",
+          "code": "check.info.runtime",
+          "value": null
+        }
+      ],
+      "minutes": 36.935523635,
+      "worst_bite": 0.5,
+      "doc_line": 106,
+      "heightmap": null
+    }
+  }
+}

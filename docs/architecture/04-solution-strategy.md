@@ -45,3 +45,13 @@ design (shapely) -> operations -> toolpath -> G-code -> parse -> check -> simula
   the FLKA Shapeoko checklist ([docs/reference/](../reference/)).
 - **Performance fitness functions.** `bench/` (B1-B7, G1): line counts and accuracy guards on every push, time
   budgets nightly (`.github/workflows/bench.yml`).
+- **Golden fixtures.** `tests/golden/` holds 9 frozen reference cases recorded from committed repo inputs by
+  `scripts/record_goldens.py` (with `GCODILE_SETTINGS` isolated to an empty temporary directory and `private/`
+  inputs refused). `expected*.nc.gz`, `toolpaths.json.gz`, and `medial_paths.json.gz` use deterministic gzip
+  (`mtime=0`, no embedded filename, compression level 9), while `input.json`, `parsed.json`, `findings.json`,
+  `metrics.json`, and `manifest.json` stay plain JSON. `tests/golden/manifest.json` records SHA-256 checksums
+  over each file's decompressed bytes (plus stored size). `tests/test_goldens.py` splits verification into two
+  checks: posting recorded toolpaths must produce byte-identical G-code against `expected*.nc.gz` with exact
+  finding levels, codes, and texts on the recorded G-code (numeric values within `1e-6`), while regenerated
+  toolpaths and medial paths from frozen inputs must match structure and counts exactly with every coordinate,
+  `rho`, and feed within `1e-6 mm` (no exact float equality or hashes of float bytes).

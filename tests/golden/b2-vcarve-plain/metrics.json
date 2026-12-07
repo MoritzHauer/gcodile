@@ -1,0 +1,23 @@
+{
+  "cell": 0.05,
+  "wall_rms": 0.0033,
+  "max_gouge": 0.0013,
+  "max_left": 2.5,
+  "floor_mm2": 1377.02,
+  "floor_uncut_mm2": 1212.48,
+  "outside_cut_mm2": 0.0,
+  "area_symdiff_mm2": 306.13,
+  "parts": 5,
+  "parts_lost": 0,
+  "efficiency": {
+    "files": 1,
+    "bytes": 898174,
+    "lines": 44936,
+    "arcs": 0,
+    "cut_m": 9.335,
+    "rapid_m": 0.425,
+    "entries": 492,
+    "minutes": 71.17
+  },
+  "worst_bite": 0.501683875
+}

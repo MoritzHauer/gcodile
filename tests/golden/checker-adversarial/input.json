@@ -1,0 +1,21 @@
+{
+  "name": "checker-adversarial",
+  "machine_id": "shapeoko-3-xxl",
+  "stock": {
+    "size_x": 100.0,
+    "size_y": 100.0,
+    "thickness": 6.0,
+    "material": "wood",
+    "origin": [
+      0.0,
+      0.0
+    ]
+  },
+  "operations": [],
+  "notes": [
+    "Adversarial raw G-code snippets for parser and safety checker parity."
+  ],
+  "air_frame": false,
+  "arcs": false,
+  "tool_order": []
+}

@@ -1,0 +1,122 @@
+{
+  "name": "notch",
+  "machine_id": "shapeoko-3-xxl",
+  "stock": {
+    "size_x": 80.0,
+    "size_y": 62.0,
+    "thickness": 10.0,
+    "material": "wood",
+    "origin": [
+      0.0,
+      0.0
+    ]
+  },
+  "operations": [
+    {
+      "kind": "vcarve",
+      "region": {
+        "polygons": [
+          {
+            "outer": {
+              "points": [
+                [
+                  20.0,
+                  20.0
+                ],
+                [
+                  50.0,
+                  20.0
+                ],
+                [
+                  50.0,
+                  28.0
+                ],
+                [
+                  54.0,
+                  28.0
+                ],
+                [
+                  54.0,
+                  29.0
+                ],
+                [
+                  50.0,
+                  29.0
+                ],
+                [
+                  50.0,
+                  42.0
+                ],
+                [
+                  43.0,
+                  42.0
+                ],
+                [
+                  43.0,
+                  36.0
+                ],
+                [
+                  38.0,
+                  36.0
+                ],
+                [
+                  38.0,
+                  42.0
+                ],
+                [
+                  20.0,
+                  42.0
+                ]
+              ]
+            },
+            "holes": [
+              {
+                "points": [
+                  [
+                    28.0,
+                    27.0
+                  ],
+                  [
+                    34.0,
+                    27.0
+                  ],
+                  [
+                    34.0,
+                    33.0
+                  ],
+                  [
+                    28.0,
+                    33.0
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "open_lines": {
+        "lines": []
+      },
+      "tool": "v-30deg-1f",
+      "max_depth": 3.0,
+      "reference_z": 0.0,
+      "stepdown": null,
+      "feed": null,
+      "plunge": null,
+      "rpm": null,
+      "label": "notch inlay base region",
+      "clearing": [
+        "flat-4mm-2f"
+      ],
+      "ridge": 0.05,
+      "clear_floor": true
+    }
+  ],
+  "notes": [
+    "Recorded from tests/fixtures/inlay-notch.json unmodified (v-30deg-1f).",
+    "Exercises precision-5 posting, strict=True parsing, and check(strict_inlay=True)."
+  ],
+  "air_frame": false,
+  "arcs": false,
+  "tool_order": []
+}

@@ -1,0 +1,136 @@
+{
+  "files": {
+    "expected_01_pocket_flat-4mm-2f.nc.gz": {
+      "strict": true,
+      "segment_count": 381,
+      "rapid_count": 9,
+      "cut_count": 372,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -3.0
+        ],
+        "max": [
+          47.24118,
+          39.19615,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G17",
+        "G21",
+        "G90",
+        "G94",
+        "M2"
+      ],
+      "spindle": [],
+      "line_count": 389,
+      "max_line_length": 55,
+      "lengths_sha256": "30b6e05caae219c32a9dfdabd60a17953c1b17156c5f6a866a03589bf53caccf",
+      "problems": [],
+      "notes": []
+    },
+    "expected_02_pocket_v-30deg-1f.nc.gz": {
+      "strict": true,
+      "segment_count": 28562,
+      "rapid_count": 140,
+      "cut_count": 28422,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -3.0
+        ],
+        "max": [
+          53.9,
+          41.9,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G17",
+        "G21",
+        "G90",
+        "G94",
+        "M2"
+      ],
+      "spindle": [],
+      "line_count": 28572,
+      "max_line_length": 55,
+      "lengths_sha256": "e6750ba98d335870698e4abfea3a04fc4ee4877df1bb53bbaf1720429a1df2ff",
+      "problems": [],
+      "notes": []
+    },
+    "expected_03_plug_flat-4mm-2f.nc.gz": {
+      "strict": true,
+      "segment_count": 1234,
+      "rapid_count": 15,
+      "cut_count": 1219,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -10.8
+        ],
+        "max": [
+          68.0,
+          50.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G17",
+        "G21",
+        "G90",
+        "G94",
+        "M2"
+      ],
+      "spindle": [],
+      "line_count": 1243,
+      "max_line_length": 55,
+      "lengths_sha256": "4b21a1138651f6f45ac6f473201b4eeb600f7ef608e1f6b24988797b356b53c4",
+      "problems": [],
+      "notes": []
+    },
+    "expected_04_plug_v-30deg-1f.nc.gz": {
+      "strict": true,
+      "segment_count": 190315,
+      "rapid_count": 227,
+      "cut_count": 190088,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -3.8
+        ],
+        "max": [
+          70.0,
+          52.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G17",
+        "G21",
+        "G90",
+        "G94",
+        "M2"
+      ],
+      "spindle": [],
+      "line_count": 190326,
+      "max_line_length": 55,
+      "lengths_sha256": "7c4f4bd3421b49c9a47151aba79b23aae3b4e2f1f2f0cd292caa007a1aa23475",
+      "problems": [],
+      "notes": []
+    }
+  }
+}

@@ -1,0 +1,374 @@
+{
+  "format": "gcodile-golden-manifest",
+  "version": 1,
+  "compression": {
+    "algorithm": "gzip",
+    "level": 9,
+    "mtime": 0,
+    "embedded_filename": false,
+    "checksum_scope": "decompressed"
+  },
+  "recorded_at_git_sha": "e9b0ea5664d1d2a733256c74886d53ac68de61a2",
+  "environment": {
+    "python": "3.12.3",
+    "numpy": "2.5.4",
+    "shapely": "2.2.0",
+    "geos": "3.14.1",
+    "pyvoronoi": "installed"
+  },
+  "cases": [
+    "heart-profile",
+    "sign-vengrave",
+    "pocket-and-trace",
+    "b2-vcarve-plain",
+    "b2-vcarve-clear",
+    "star-clear",
+    "notch-inlay-nc",
+    "checker-adversarial",
+    "medial-and-geos-edge"
+  ],
+  "files": {
+    "b2-vcarve-clear/expected_01_flat-4mm-2f.nc.gz": {
+      "sha256": "e87d1a33989e39dab6fb67f26a3e80caf79ed64b41c60b079f041c2695679008",
+      "size_bytes": 19600,
+      "stored_bytes": 6287,
+      "compressed": true
+    },
+    "b2-vcarve-clear/expected_02_v-60deg-1f.nc.gz": {
+      "sha256": "8827f6b66f8fbbdb5a236daa0ec114ac28aa27740a8008f3632c2e65012ea082",
+      "size_bytes": 953415,
+      "stored_bytes": 196252,
+      "compressed": true
+    },
+    "b2-vcarve-clear/findings.json": {
+      "sha256": "2d192d42e22504cda79b680f4b07012e9340ac0948feef390d19145cee7ca54a",
+      "size_bytes": 2893,
+      "stored_bytes": 2893,
+      "compressed": false
+    },
+    "b2-vcarve-clear/input.json": {
+      "sha256": "404f72b7f6eb0aa5cabf77b703521394316b6c0b9039d0a82388e0bad70b36db",
+      "size_bytes": 191690,
+      "stored_bytes": 191690,
+      "compressed": false
+    },
+    "b2-vcarve-clear/metrics.json": {
+      "sha256": "6f1f7b84a6a9678bac5530fdc31cbb0977e3d9a58d4bb94cc3f0fedd058a28f8",
+      "size_bytes": 433,
+      "stored_bytes": 433,
+      "compressed": false
+    },
+    "b2-vcarve-clear/parsed.json": {
+      "sha256": "6993a953314ec7d6f782013f39116cd09c37bc8eab1605d6db682393f0f3e3b2",
+      "size_bytes": 1339,
+      "stored_bytes": 1339,
+      "compressed": false
+    },
+    "b2-vcarve-clear/toolpaths.json.gz": {
+      "sha256": "131f76b6bfeca92b3873d4a690da9027a2cdcdf988d62956904168e9472d441b",
+      "size_bytes": 3444158,
+      "stored_bytes": 787451,
+      "compressed": true
+    },
+    "b2-vcarve-plain/expected.nc.gz": {
+      "sha256": "4516c2c601d2128c77ad7dab45bd5c2e6f886b88d002ca2d5e3c40575b42b4f5",
+      "size_bytes": 898174,
+      "stored_bytes": 185933,
+      "compressed": true
+    },
+    "b2-vcarve-plain/expected_arcs.nc.gz": {
+      "sha256": "67165bcd2e3d125cd1c20f514fd90de046175bd89bd60b3a4f3de80bcf2d0964",
+      "size_bytes": 378108,
+      "stored_bytes": 53401,
+      "compressed": true
+    },
+    "b2-vcarve-plain/findings.json": {
+      "sha256": "ced649278ff78ecfe6668157c0b1dd1bcbf3ad7dc548a23b3960ac4b95b1dd10",
+      "size_bytes": 2540,
+      "stored_bytes": 2540,
+      "compressed": false
+    },
+    "b2-vcarve-plain/input.json": {
+      "sha256": "39600fa4f087156d199e9ae5645760b695081f44215481e32e7fdbde6822b6c7",
+      "size_bytes": 191678,
+      "stored_bytes": 191678,
+      "compressed": false
+    },
+    "b2-vcarve-plain/metrics.json": {
+      "sha256": "3123b4af0daac29da27d4631dac63b0adc598eb2f9894d286c999695cf34843c",
+      "size_bytes": 433,
+      "stored_bytes": 433,
+      "compressed": false
+    },
+    "b2-vcarve-plain/parsed.json": {
+      "sha256": "8ab4a73dcc66443815710c9b9124212a607f4231d2e06fe4296c54daa0b5bc98",
+      "size_bytes": 1347,
+      "stored_bytes": 1347,
+      "compressed": false
+    },
+    "b2-vcarve-plain/toolpaths.json.gz": {
+      "sha256": "0775a6cc1b8a99377f1091bf1f7518d4c37b1fb31ccb6c4fe8fd864d50cff603",
+      "size_bytes": 3107032,
+      "stored_bytes": 736589,
+      "compressed": true
+    },
+    "checker-adversarial/cases.json": {
+      "sha256": "b9f3742571c50b9b1d7620e09a6d8872f0c47a859b61805b00ae96a7fecf1d96",
+      "size_bytes": 14060,
+      "stored_bytes": 14060,
+      "compressed": false
+    },
+    "checker-adversarial/findings.json": {
+      "sha256": "010b02bea75eb8ea13e7dfa0dbcffe809ec2a2ef943669d3593f1a0455980da5",
+      "size_bytes": 43112,
+      "stored_bytes": 43112,
+      "compressed": false
+    },
+    "checker-adversarial/input.json": {
+      "sha256": "6033dc02f4ce545dddbe6ba0f63015448bdf16b1d95cb80fea74555410189b60",
+      "size_bytes": 392,
+      "stored_bytes": 392,
+      "compressed": false
+    },
+    "checker-adversarial/parsed.json": {
+      "sha256": "567c14e60c099ec2432922288dec406989a0162d75952faa6a341271389647cc",
+      "size_bytes": 17860,
+      "stored_bytes": 17860,
+      "compressed": false
+    },
+    "heart-profile/expected.nc.gz": {
+      "sha256": "0bab4350f19b454429e62fb26c6085966113da05f42b98eccfc171d78d423af0",
+      "size_bytes": 43016,
+      "stored_bytes": 5342,
+      "compressed": true
+    },
+    "heart-profile/expected_arcs.nc.gz": {
+      "sha256": "bb5da4b6c5fc216b48cdd2bb6a341048d519ad1dd092f5341aae50a4f654a223",
+      "size_bytes": 10356,
+      "stored_bytes": 2357,
+      "compressed": true
+    },
+    "heart-profile/findings.json": {
+      "sha256": "8d80611fcd0b0a27d31f5a9e1f26243aff69a579ffc1af1100a152e919697d1d",
+      "size_bytes": 2714,
+      "stored_bytes": 2714,
+      "compressed": false
+    },
+    "heart-profile/input.json": {
+      "sha256": "ef00a2b4502678cb2ae30c788944dd250011c9db3965d3c1e8534963c52e1be7",
+      "size_bytes": 107984,
+      "stored_bytes": 107984,
+      "compressed": false
+    },
+    "heart-profile/parsed.json": {
+      "sha256": "00051a7a0f3cb5bef0cd9bac742f81962e80f75d42e1159fe07d11106bfcefb5",
+      "size_bytes": 1356,
+      "stored_bytes": 1356,
+      "compressed": false
+    },
+    "heart-profile/toolpaths.json.gz": {
+      "sha256": "36b886e2b252b6d0eb22a3c3fe7803ae0569d3ea78f718294b56756e45cff148",
+      "size_bytes": 161662,
+      "stored_bytes": 45956,
+      "compressed": true
+    },
+    "medial-and-geos-edge/geos.json": {
+      "sha256": "b828042423590d5bed44dc419dce1ef070a5a4e7582619b577d5a3c20c4bfdda",
+      "size_bytes": 40919,
+      "stored_bytes": 40919,
+      "compressed": false
+    },
+    "medial-and-geos-edge/input.json": {
+      "sha256": "1816192e5700fd67a5ee8330e8d7c62ffdc0b2b63c8d6a2b6f54692052cf202b",
+      "size_bytes": 2404,
+      "stored_bytes": 2404,
+      "compressed": false
+    },
+    "medial-and-geos-edge/medial.json": {
+      "sha256": "3cd5fffc625c9401977fc4fc48efd80c6fbd9a54d29f19ae694d2e0d39b66ce7",
+      "size_bytes": 53227,
+      "stored_bytes": 53227,
+      "compressed": false
+    },
+    "medial-and-geos-edge/medial_paths.json.gz": {
+      "sha256": "39c5b4a55902d49c9ed9ba65406d5a9a5083bf269ca5cbad60256b15ffce9147",
+      "size_bytes": 690059,
+      "stored_bytes": 226557,
+      "compressed": true
+    },
+    "notch-inlay-nc/expected_01_pocket_flat-4mm-2f.nc.gz": {
+      "sha256": "45b5110eb15a323e95a3a2cad64855a5333a789bc97c3e69f033f1e2f79623bd",
+      "size_bytes": 8951,
+      "stored_bytes": 3084,
+      "compressed": true
+    },
+    "notch-inlay-nc/expected_02_pocket_v-30deg-1f.nc.gz": {
+      "sha256": "aa5a765d1e72495c41c532bec71a5f003fe0ff4fc28b2ca438356ceab672d832",
+      "size_bytes": 642122,
+      "stored_bytes": 156059,
+      "compressed": true
+    },
+    "notch-inlay-nc/expected_03_plug_flat-4mm-2f.nc.gz": {
+      "sha256": "eaf0de6fb451fe02167d2db0aeb562c7fef1d753191d08ec04769f932db4bc34",
+      "size_bytes": 27404,
+      "stored_bytes": 7757,
+      "compressed": true
+    },
+    "notch-inlay-nc/expected_04_plug_v-30deg-1f.nc.gz": {
+      "sha256": "d7cb8cdd9be3f7f2a24b20d7fe484db69f2b587608221f143f879e74f64fcf5a",
+      "size_bytes": 4295492,
+      "stored_bytes": 1078372,
+      "compressed": true
+    },
+    "notch-inlay-nc/findings.json": {
+      "sha256": "dfc0d54d365f74641daf940fc035f5ecfca8165c2224af7e7678d4fa74e62777",
+      "size_bytes": 6645,
+      "stored_bytes": 6645,
+      "compressed": false
+    },
+    "notch-inlay-nc/inlay_spec.json": {
+      "sha256": "6f001ec26e33531c8942d667b81de1194e407f3f66e3bbc195ee9d317a3f4f06",
+      "size_bytes": 1757,
+      "stored_bytes": 1757,
+      "compressed": false
+    },
+    "notch-inlay-nc/input.json": {
+      "sha256": "f53294b7d21f38ef5078fbc8cabf9428d90a6c5f6afbfecc9657a15a458b523c",
+      "size_bytes": 2512,
+      "stored_bytes": 2512,
+      "compressed": false
+    },
+    "notch-inlay-nc/parsed.json": {
+      "sha256": "0475cd4704a5882e5712a8d25b108cfb2b7cf1afe5920ecb414349944d4ed9de",
+      "size_bytes": 2674,
+      "stored_bytes": 2674,
+      "compressed": false
+    },
+    "notch-inlay-nc/toolpaths.json.gz": {
+      "sha256": "302e626a79059d253e43e67dffa4ec3eab50031c367faa8e08f4add2fbd97a19",
+      "size_bytes": 15685617,
+      "stored_bytes": 3453534,
+      "compressed": true
+    },
+    "pocket-and-trace/expected_01_flat-4mm-2f.nc.gz": {
+      "sha256": "563e206f76b9875d5bb7f4c696e0b011301ce75579e932030a9fbe93ca12c21a",
+      "size_bytes": 80763,
+      "stored_bytes": 17595,
+      "compressed": true
+    },
+    "pocket-and-trace/expected_02_flat-2mm-2f.nc.gz": {
+      "sha256": "0e711f373f65c77314050d892eb08474dc614c5671a3785b7c938e64808d5b76",
+      "size_bytes": 380,
+      "stored_bytes": 269,
+      "compressed": true
+    },
+    "pocket-and-trace/findings.json": {
+      "sha256": "58ac2d993a65e39d057e23152196668348078ab223a121b45d5da0118797234d",
+      "size_bytes": 3149,
+      "stored_bytes": 3149,
+      "compressed": false
+    },
+    "pocket-and-trace/input.json": {
+      "sha256": "02cdfa40101a7b5c716da9f6a58dcab0fc981052a63328fcd023014400f62e8d",
+      "size_bytes": 95702,
+      "stored_bytes": 95702,
+      "compressed": false
+    },
+    "pocket-and-trace/parsed.json": {
+      "sha256": "7f31bbe06751cb9a5a151f56d268fd84f0ad78d137a4f3c5956936ddbab03825",
+      "size_bytes": 1324,
+      "stored_bytes": 1324,
+      "compressed": false
+    },
+    "pocket-and-trace/prepared.json": {
+      "sha256": "83333d3304e890c61e50565147b467bb725cac0cbdb41c23c65bcebce7e6beec",
+      "size_bytes": 8690,
+      "stored_bytes": 8690,
+      "compressed": false
+    },
+    "pocket-and-trace/toolpaths.json.gz": {
+      "sha256": "37baee5700b2a4296b45cafab945aad9e605151b8705d6d2b7815ae073103260",
+      "size_bytes": 293817,
+      "stored_bytes": 28942,
+      "compressed": true
+    },
+    "sign-vengrave/expected.nc.gz": {
+      "sha256": "286cfe549a99abb9b29fb9fdef63b3219e9a5a5f0f15bfe5784d4087dec11ff2",
+      "size_bytes": 443487,
+      "stored_bytes": 67695,
+      "compressed": true
+    },
+    "sign-vengrave/findings.json": {
+      "sha256": "670a1649b812ae024cd9474fe092a9c658689de113437451d4e4566f69a4bad5",
+      "size_bytes": 1276,
+      "stored_bytes": 1276,
+      "compressed": false
+    },
+    "sign-vengrave/input.json": {
+      "sha256": "916cbcfd8d134dedda29bc2e4acb8599ca46e2ff7fde5214da38ac3d78106552",
+      "size_bytes": 63437,
+      "stored_bytes": 63437,
+      "compressed": false
+    },
+    "sign-vengrave/metrics.json": {
+      "sha256": "56d7d3a378f5101777c2f0eec48c4ba553f7e67d767833eaaf7592bb9f4436e5",
+      "size_bytes": 425,
+      "stored_bytes": 425,
+      "compressed": false
+    },
+    "sign-vengrave/parsed.json": {
+      "sha256": "4e15b1e849260170a85a65d02d731ae7cec20284bf5bc41e3e9f1e6c0f3e0cd0",
+      "size_bytes": 669,
+      "stored_bytes": 669,
+      "compressed": false
+    },
+    "sign-vengrave/toolpaths.json.gz": {
+      "sha256": "2ee1d291b909ee9b267bfbf8a3d0f61eb608f0dd3e073135e15f3afb652d02e4",
+      "size_bytes": 1467870,
+      "stored_bytes": 262426,
+      "compressed": true
+    },
+    "star-clear/expected_01_flat-4mm-2f.nc.gz": {
+      "sha256": "21ac5d562dba4060315df86b76409faff81f810dff441ba3d31c3631310ac367",
+      "size_bytes": 7765,
+      "stored_bytes": 2488,
+      "compressed": true
+    },
+    "star-clear/expected_02_v-60deg-1f.nc.gz": {
+      "sha256": "f97fcfa585165e112a283f4e6b278b59d56a89bec936cd110d1a7804a9080899",
+      "size_bytes": 141567,
+      "stored_bytes": 13829,
+      "compressed": true
+    },
+    "star-clear/findings.json": {
+      "sha256": "13da9cd09166ad48edb8ba9d23d41b25f16b9eb38da15d08b77cd71d7ce1d90a",
+      "size_bytes": 2887,
+      "stored_bytes": 2887,
+      "compressed": false
+    },
+    "star-clear/input.json": {
+      "sha256": "fc1d6cd06db5c34b88476f29107eb416cd52b2a61abc03bf08d3767aee4916a6",
+      "size_bytes": 3448,
+      "stored_bytes": 3448,
+      "compressed": false
+    },
+    "star-clear/metrics.json": {
+      "sha256": "794565981caccd27635746282514fb0f3ed633e5e3b055cd80c5d2c298b1290a",
+      "size_bytes": 429,
+      "stored_bytes": 429,
+      "compressed": false
+    },
+    "star-clear/parsed.json": {
+      "sha256": "a75b9f90bf99443f245dd613aeffcd8064c303631abf1cf6b2630b7b26b6a14e",
+      "size_bytes": 1334,
+      "stored_bytes": 1334,
+      "compressed": false
+    },
+    "star-clear/toolpaths.json.gz": {
+      "sha256": "bcc63a19fe3d5fed7bd6f53a6c6b947407aebe95e7a053502fb925cba213c36e",
+      "size_bytes": 567392,
+      "stored_bytes": 88622,
+      "compressed": true
+    }
+  }
+}

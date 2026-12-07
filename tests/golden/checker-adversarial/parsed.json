@@ -1,0 +1,985 @@
+{
+  "cases": {
+    "catches-01-spoilboard": {
+      "strict": false,
+      "segment_count": 4,
+      "rapid_count": 2,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -7.5
+        ],
+        "max": [
+          10.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 5,
+      "max_line_length": 15,
+      "lengths_sha256": "ee0dd27e8c2937a0c390f885b8de2a74f0e235ec40fb8613785d300c1c81b456",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        15,
+        8,
+        5
+      ]
+    },
+    "catches-02-rapid-plunge": {
+      "strict": false,
+      "segment_count": 3,
+      "rapid_count": 3,
+      "cut_count": 0,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          10.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 4,
+      "max_line_length": 10,
+      "lengths_sha256": "898dc49931a07c35c8021207fd40d18167121910d6a14af75e1a5969b6d579e3",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        6
+      ]
+    },
+    "catches-03-rapid-xy-in-material": {
+      "strict": false,
+      "segment_count": 3,
+      "rapid_count": 2,
+      "cut_count": 1,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          20.0,
+          0.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 4,
+      "max_line_length": 11,
+      "lengths_sha256": "610238f349fa276f6230c5f8b2e90df750a73ef4673aa444ac859f3a49aafeaa",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        11,
+        6
+      ]
+    },
+    "catches-04-missing-g21": {
+      "strict": false,
+      "segment_count": 2,
+      "rapid_count": 1,
+      "cut_count": 1,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "max": [
+          10.0,
+          0.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 3,
+      "max_line_length": 11,
+      "lengths_sha256": "c71339193a635a93474492b70030eb696202a5c8ec63fdc26cae21f683d8b8db",
+      "problems": [
+        "line 2: move before G21 (mm) is set"
+      ],
+      "notes": [],
+      "lengths": [
+        3,
+        5,
+        11
+      ]
+    },
+    "catches-05-feed-above-machine": {
+      "strict": false,
+      "segment_count": 3,
+      "rapid_count": 2,
+      "cut_count": 1,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          10.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 4,
+      "max_line_length": 20,
+      "lengths_sha256": "63dda543873b339141a0e078134652d7a33c7b26e969335b2ef6d44549e352ab",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        20,
+        5
+      ]
+    },
+    "catches-06-outside-stock": {
+      "strict": false,
+      "segment_count": 4,
+      "rapid_count": 3,
+      "cut_count": 1,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          150.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 5,
+      "max_line_length": 11,
+      "lengths_sha256": "ab521c51705539c31442c8c5f3d1ce815b893346ae173cac7149556e4ffa72a4",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        11,
+        11,
+        5
+      ]
+    },
+    "catches-07-flute-length": {
+      "strict": false,
+      "segment_count": 3,
+      "rapid_count": 2,
+      "cut_count": 1,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -23.0
+        ],
+        "max": [
+          10.0,
+          0.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 4,
+      "max_line_length": 16,
+      "lengths_sha256": "ce5221082cdc99d46518c1b8b40377252d62ca487997f4f11aa9fc55765852c6",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        16,
+        5
+      ]
+    },
+    "catches-08-thin-floor": {
+      "strict": false,
+      "segment_count": 7,
+      "rapid_count": 3,
+      "cut_count": 4,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -5.7
+        ],
+        "max": [
+          60.0,
+          20.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 8,
+      "max_line_length": 13,
+      "lengths_sha256": "5e1d3b3e8400717165083b999d80c3e1bae3832ebce32f9316754306009f1843",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        13,
+        11,
+        13,
+        11,
+        5
+      ]
+    },
+    "catches-09-below-zero-x": {
+      "strict": false,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          -3.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          20.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 6,
+      "max_line_length": 11,
+      "lengths_sha256": "510259faf159034874365b6d1cd8d3583e2cd1debac5508e8a6373d6cf1ecab7",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        11,
+        11,
+        5
+      ]
+    },
+    "catches-10-below-zero-y": {
+      "strict": false,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          -0.5,
+          -1.0
+        ],
+        "max": [
+          10.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 6,
+      "max_line_length": 13,
+      "lengths_sha256": "a8d52aded32b2933fd1035ece88e5a613ade0c126156afb9f91fafff242da300",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        11,
+        13,
+        5
+      ]
+    },
+    "catches-11-below-zero-arc-bulge": {
+      "strict": false,
+      "segment_count": 54,
+      "rapid_count": 3,
+      "cut_count": 51,
+      "bounds": {
+        "min": [
+          0.0,
+          -5.0,
+          -1.0
+        ],
+        "max": [
+          30.0,
+          5.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G3",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 6,
+      "max_line_length": 21,
+      "lengths_sha256": "fc371838d4a45715e758d35972794ce1f55d19ef46d222fd0fd33737597fd7d2",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        9,
+        11,
+        21,
+        5
+      ]
+    },
+    "catches-12-line-too-long": {
+      "strict": false,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          20.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 7,
+      "max_line_length": 71,
+      "lengths_sha256": "52757ab1e88591b572bd14bd9bfbf38e82ca03009e8016fa6e4a97f834bdd426",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        71,
+        10,
+        11,
+        11,
+        5
+      ]
+    },
+    "catches-13-vbit-too-deep": {
+      "strict": false,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.2
+        ],
+        "max": [
+          30.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 6,
+      "max_line_length": 12,
+      "lengths_sha256": "71df42cefd7c47f7ab0c78a64dd36d5267099769a8577beb65f78f459111ff55",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        12,
+        11,
+        5
+      ]
+    },
+    "catches-14-vbit-usable-depth": {
+      "strict": false,
+      "segment_count": 4,
+      "rapid_count": 3,
+      "cut_count": 1,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -5.9
+        ],
+        "max": [
+          10.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 5,
+      "max_line_length": 12,
+      "lengths_sha256": "e460a9c3961de64ad408a0b6623cf579454aeb29b859ecb3f5ada44e69f59dfe",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        12,
+        5
+      ]
+    },
+    "arcs-unsupported": {
+      "strict": false,
+      "segment_count": 34,
+      "rapid_count": 3,
+      "cut_count": 31,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          30.0,
+          5.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G3",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 6,
+      "max_line_length": 22,
+      "lengths_sha256": "da1909f7ae61763de572c9582fcd3e5816e1ab96587133cad72f8f154d55d518",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        9,
+        11,
+        22,
+        5
+      ]
+    },
+    "g20-inches": {
+      "strict": false,
+      "segment_count": 4,
+      "rapid_count": 3,
+      "cut_count": 1,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -0.1
+        ],
+        "max": [
+          1.0,
+          1.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G20",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 5,
+      "max_line_length": 13,
+      "lengths_sha256": "7be06acd7978682940327b2b5ba8f9b27602d6032eb24a73d76093e4bdaa17d7",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        8,
+        13,
+        5
+      ]
+    },
+    "g91-incremental": {
+      "strict": false,
+      "segment_count": 4,
+      "rapid_count": 3,
+      "cut_count": 1,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "max": [
+          10.0,
+          10.0,
+          9.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90",
+        "G91"
+      ],
+      "spindle": [],
+      "line_count": 6,
+      "max_line_length": 11,
+      "lengths_sha256": "0ac00a84079cd4551f554ac1b4305c42e6875733cb1e845edf198dca2b7aa04c",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        3,
+        10,
+        11,
+        5
+      ]
+    },
+    "r-arc-unsupported": {
+      "strict": false,
+      "segment_count": 8,
+      "rapid_count": 3,
+      "cut_count": 5,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          20.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G2",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 6,
+      "max_line_length": 18,
+      "lengths_sha256": "855fe82ea8dfbf4ecffacb51516995882c90d1e66000e58a2760f1670f63a001",
+      "problems": [
+        "line 5: arcs with R are not supported"
+      ],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        11,
+        18,
+        5
+      ]
+    },
+    "gcode-spindle-missing-s": {
+      "strict": false,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          20.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 6,
+      "max_line_length": 11,
+      "lengths_sha256": "510259faf159034874365b6d1cd8d3583e2cd1debac5508e8a6373d6cf1ecab7",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        11,
+        11,
+        5
+      ]
+    },
+    "gcode-spindle-out-of-range": {
+      "strict": false,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          20.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90",
+        "M3"
+      ],
+      "spindle": [
+        30000.0
+      ],
+      "line_count": 7,
+      "max_line_length": 11,
+      "lengths_sha256": "569427bebe717433440e70164935fc1be522f2a5c0148bc46ebfc9e8372704ec",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        9,
+        10,
+        11,
+        11,
+        5
+      ]
+    },
+    "manual-spindle-rpm-violation": {
+      "strict": false,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "max": [
+          20.0,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90"
+      ],
+      "spindle": [],
+      "line_count": 6,
+      "max_line_length": 11,
+      "lengths_sha256": "510259faf159034874365b6d1cd8d3583e2cd1debac5508e8a6373d6cf1ecab7",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        11,
+        11,
+        5
+      ]
+    },
+    "strict-post-m2": {
+      "strict": true,
+      "segment_count": 6,
+      "rapid_count": 4,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -0.5
+        ],
+        "max": [
+          20.12345,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G17",
+        "G21",
+        "G4",
+        "G90",
+        "G94",
+        "M2",
+        "M3",
+        "M5"
+      ],
+      "spindle": [
+        18000.0
+      ],
+      "line_count": 11,
+      "max_line_length": 17,
+      "lengths_sha256": "d42a399752555832bc5013fa792867a7ffdb1d79dcb8d5fc7ecab75f516ab7fb",
+      "problems": [
+        "line 11: command after the program end (M2): 'G0 X0 Y0'"
+      ],
+      "notes": [
+        "line 4: word P3 ignored"
+      ],
+      "lengths": [
+        15,
+        5,
+        9,
+        5,
+        10,
+        12,
+        17,
+        5,
+        2,
+        2,
+        8
+      ]
+    },
+    "strict-missing-m2": {
+      "strict": true,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -0.5
+        ],
+        "max": [
+          20.12345,
+          10.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G17",
+        "G21",
+        "G4",
+        "G90",
+        "G94",
+        "M3"
+      ],
+      "spindle": [
+        18000.0
+      ],
+      "line_count": 8,
+      "max_line_length": 17,
+      "lengths_sha256": "3377a1a2926fd7b9139be4721693768735f22943258945738deb30f68ce435d0",
+      "problems": [
+        "the file does not end with M2: it may be cut short"
+      ],
+      "notes": [
+        "line 4: word P3 ignored"
+      ],
+      "lengths": [
+        15,
+        5,
+        9,
+        5,
+        10,
+        12,
+        17,
+        5
+      ]
+    },
+    "before-vbit-credited": {
+      "strict": false,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -3.2
+        ],
+        "max": [
+          40.0,
+          30.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90",
+        "M2"
+      ],
+      "spindle": [],
+      "line_count": 7,
+      "max_line_length": 12,
+      "lengths_sha256": "67ed607794118d114a4f1b33dd2580ec9cb2bd5fb6513e98cf07782858059092",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        12,
+        11,
+        5,
+        2
+      ]
+    },
+    "before-vbit-uncredited": {
+      "strict": false,
+      "segment_count": 5,
+      "rapid_count": 3,
+      "cut_count": 2,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -3.2
+        ],
+        "max": [
+          40.0,
+          30.0,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G21",
+        "G90",
+        "M2"
+      ],
+      "spindle": [],
+      "line_count": 7,
+      "max_line_length": 12,
+      "lengths_sha256": "67ed607794118d114a4f1b33dd2580ec9cb2bd5fb6513e98cf07782858059092",
+      "problems": [],
+      "notes": [],
+      "lengths": [
+        7,
+        5,
+        10,
+        12,
+        11,
+        5,
+        2
+      ]
+    }
+  }
+}

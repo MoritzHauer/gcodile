@@ -1,0 +1,72 @@
+{
+  "files": {
+    "expected.nc.gz": {
+      "strict": false,
+      "segment_count": 44928,
+      "rapid_count": 23,
+      "cut_count": 44905,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -2.5
+        ],
+        "max": [
+          177.98,
+          45.455,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G17",
+        "G21",
+        "G90",
+        "G94",
+        "M2"
+      ],
+      "spindle": [],
+      "line_count": 44936,
+      "max_line_length": 55,
+      "lengths_sha256": "19c86eb72da25949fd3bc548d6e5b856772b3ad66ec2067b499253db0a56136d",
+      "problems": [],
+      "notes": []
+    },
+    "expected_arcs.nc.gz": {
+      "strict": false,
+      "segment_count": 19452,
+      "rapid_count": 23,
+      "cut_count": 19429,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -2.5
+        ],
+        "max": [
+          177.98,
+          45.455,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G17",
+        "G2",
+        "G21",
+        "G3",
+        "G90",
+        "G94",
+        "M2"
+      ],
+      "spindle": [],
+      "line_count": 15632,
+      "max_line_length": 55,
+      "lengths_sha256": "1c003e537bbd1d9a37e1fc5a61768f7491f0e16be856836fc07c2c73dd7564c5",
+      "problems": [],
+      "notes": []
+    }
+  }
+}

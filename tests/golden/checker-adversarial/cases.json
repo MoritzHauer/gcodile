@@ -1,0 +1,570 @@
+{
+  "cases": [
+    {
+      "name": "catches-01-spoilboard",
+      "nc": "G21 G90\nG0 Z5\nG1 X10 Y10 F500\nG1 Z-7.5\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-02-rapid-plunge",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y10\nG0 Z-1\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-03-rapid-xy-in-material",
+      "nc": "G21 G90\nG0 Z5\nG1 Z-1 F500\nG0 X20\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-04-missing-g21",
+      "nc": "G90\nG0 Z5\nG1 X10 F500\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-05-feed-above-machine",
+      "nc": "G21 G90\nG0 Z5\nG1 X10 Y10 Z-1 F5000\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-06-outside-stock",
+      "nc": "G21 G90\nG0 Z5\nG0 X150 Y10\nG1 Z-1 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-07-flute-length",
+      "nc": "G21 G90\nG0 Z5\nG1 X10 Z-23 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 30.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-08-thin-floor",
+      "nc": "G21 G90\nG0 Z5\nG0 X20 Y20\nG1 Z-2.9 F300\nG1 X60 F500\nG1 Z-5.7 F300\nG1 X20 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-09-below-zero-x",
+      "nc": "G21 G90\nG0 Z5\nG0 X-3 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-10-below-zero-y",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y10\nG1 Z-1 F300\nG1 Y-0.5 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-11-below-zero-arc-bulge",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y5\nG1 Z-1 F300\nG3 X30 Y5 I10 J0 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-12-line-too-long",
+      "nc": "G21 G90\nG0 Z5\n(xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-13-vbit-too-deep",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y10\nG1 Z-1.2 F50\nG1 X30 F180\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "v-30deg-1f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "catches-14-vbit-usable-depth",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y10\nG1 Z-5.9 F50\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "v-30deg-1f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "arcs-unsupported",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y5\nG1 Z-1 F300\nG3 X30 Y5 I10 J10 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {
+        "arcs": false
+      },
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "g20-inches",
+      "nc": "G20 G90\nG0 Z5\nG0 X1 Y1\nG1 Z-0.1 F100\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "g91-incremental",
+      "nc": "G21 G90\nG0 Z5\nG91\nG0 X10 Y10\nG1 Z-1 F300\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "r-arc-unsupported",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y10\nG1 Z-1 F300\nG2 X20 Y10 R5 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "gcode-spindle-missing-s",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {
+        "spindle_control": "gcode"
+      },
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "gcode-spindle-out-of-range",
+      "nc": "G21 G90\nG0 Z5\nM3 S30000\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {
+        "spindle_control": "gcode"
+      },
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": 30000,
+      "before": []
+    },
+    {
+      "name": "manual-spindle-rpm-violation",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20 F500\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": 30000,
+      "before": []
+    },
+    {
+      "name": "strict-post-m2",
+      "nc": "G21 G90 G17 G94\nG0 Z5\nM3 S18000\nG4 P3\nG0 X10 Y10\nG1 Z-0.5 F50\nG1 X20.12345 F180\nG0 Z5\nM5\nM2\nG0 X0 Y0\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "v-30deg-1f",
+      "preset_material": "wood",
+      "strict": true,
+      "strict_inlay": true,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "strict-missing-m2",
+      "nc": "G21 G90 G17 G94\nG0 Z5\nM3 S18000\nG4 P3\nG0 X10 Y10\nG1 Z-0.5 F50\nG1 X20.12345 F180\nG0 Z5\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 100.0,
+        "size_y": 100.0,
+        "thickness": 6.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "v-30deg-1f",
+      "preset_material": "wood",
+      "strict": true,
+      "strict_inlay": true,
+      "rpm": null,
+      "before": []
+    },
+    {
+      "name": "before-vbit-credited",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y30\nG1 Z-3.2 F50\nG1 X40 F180\nG0 Z5\nM2\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 60.0,
+        "size_y": 60.0,
+        "thickness": 10.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "v-30deg-1f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": [
+        {
+          "tool_id": "flat-4mm-2f",
+          "nc": "G21 G90\nG0 Z5\nG0 X10 Y30\nG1 Z-3 F300\nG1 X40 F1000\nG0 Z5\nM2\n"
+        }
+      ]
+    },
+    {
+      "name": "before-vbit-uncredited",
+      "nc": "G21 G90\nG0 Z5\nG0 X10 Y30\nG1 Z-3.2 F50\nG1 X40 F180\nG0 Z5\nM2\n",
+      "machine_id": "shapeoko-3-xxl",
+      "machine_overrides": {},
+      "stock": {
+        "size_x": 60.0,
+        "size_y": 60.0,
+        "thickness": 10.0,
+        "material": "wood",
+        "origin": [
+          0.0,
+          0.0
+        ]
+      },
+      "tool_id": "v-30deg-1f",
+      "preset_material": "wood",
+      "strict": false,
+      "strict_inlay": false,
+      "rpm": null,
+      "before": [
+        {
+          "tool_id": "flat-4mm-2f",
+          "nc": "G21 G90\nG0 Z5\nG0 X10 Y40\nG1 Z-3 F300\nG1 X40 F1000\nG0 Z5\nM2\n"
+        }
+      ]
+    }
+  ]
+}

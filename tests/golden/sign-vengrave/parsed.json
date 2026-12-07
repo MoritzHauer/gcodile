@@ -1,0 +1,37 @@
+{
+  "files": {
+    "expected.nc.gz": {
+      "strict": false,
+      "segment_count": 20116,
+      "rapid_count": 71,
+      "cut_count": 20045,
+      "bounds": {
+        "min": [
+          0.0,
+          0.0,
+          -2.087
+        ],
+        "max": [
+          92.493,
+          36.493,
+          5.0
+        ]
+      },
+      "seen": [
+        "G0",
+        "G1",
+        "G17",
+        "G21",
+        "G90",
+        "G94",
+        "M2"
+      ],
+      "spindle": [],
+      "line_count": 20125,
+      "max_line_length": 55,
+      "lengths_sha256": "6903c986287bff242612acbbc7c09e1e779b6ca0cbaf6119ea76214789e85446",
+      "problems": [],
+      "notes": []
+    }
+  }
+}

@@ -11,6 +11,13 @@ import pytest
 SLOW = {
     "test_app.py": ["test_api_runs_the_workflow_and_shares_the_project_with_an_agent", "test_cli_drives_the_same_workflow"],
     "test_code.py": ["test_api_opens_code_projects"],
+    "test_goldens.py": [
+        "test_golden_milling_case[sign-vengrave]",
+        "test_golden_milling_case[b2-vcarve-plain]",
+        "test_golden_milling_case[b2-vcarve-clear]",
+        "test_golden_milling_case[star-clear]",
+        "test_golden_notch_inlay_nc",
+    ],
     "test_inkscape_inlay.py": [
         "test_groups_fill_rules_holes_islands_and_metadata_are_resolved",
         "test_around_the_plug_and_facing[clear_board-False-True]",

@@ -1,0 +1,114 @@
+{
+  "files": {
+    "expected.nc.gz": {
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict_inlay": false,
+      "before": [],
+      "faced": 0.0,
+      "rpm": 24000,
+      "op_findings": [],
+      "findings": [
+        {
+          "level": "INFO",
+          "text": "Extents X 0.0..89.0  Y 0.0..80.9  Z -8.80..5.00 mm",
+          "code": "check.info.extents",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Feeds 300..800 mm/min",
+          "code": "check.info.feeds",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Deepest cut per pass 2.20 mm (recommended max 4 mm)",
+          "code": "check.info.cut_depth",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Estimated run time 1.5 min (ESTIMATE, with acceleration)",
+          "code": "check.info.runtime",
+          "value": null
+        }
+      ],
+      "minutes": 1.469483255,
+      "worst_bite": 2.2,
+      "doc_line": 1707,
+      "heightmap": {
+        "res": 0.5,
+        "shape": [
+          206,
+          222
+        ],
+        "extent": [
+          -6.0,
+          105.0,
+          -6.0,
+          97.0
+        ],
+        "min_z": -8.8,
+        "max_z": 0.0,
+        "mean_z": -2.393076254,
+        "below_zero_cells": 13414
+      }
+    },
+    "expected_arcs.nc.gz": {
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict_inlay": false,
+      "before": [],
+      "faced": 0.0,
+      "rpm": 24000,
+      "op_findings": [],
+      "findings": [
+        {
+          "level": "INFO",
+          "text": "Extents X 0.0..89.0  Y 0.0..80.9  Z -8.80..5.00 mm",
+          "code": "check.info.extents",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Feeds 300..800 mm/min",
+          "code": "check.info.feeds",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Deepest cut per pass 2.20 mm (recommended max 4 mm)",
+          "code": "check.info.cut_depth",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Estimated run time 1.5 min (ESTIMATE, with acceleration)",
+          "code": "check.info.runtime",
+          "value": null
+        }
+      ],
+      "minutes": 1.469409204,
+      "worst_bite": 2.2,
+      "doc_line": 290,
+      "heightmap": {
+        "res": 0.5,
+        "shape": [
+          206,
+          222
+        ],
+        "extent": [
+          -6.0,
+          105.0,
+          -6.0,
+          97.0
+        ],
+        "min_z": -8.8,
+        "max_z": 0.0,
+        "mean_z": -2.394314703,
+        "below_zero_cells": 13425
+      }
+    }
+  }
+}

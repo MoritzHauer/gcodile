@@ -1,0 +1,128 @@
+{
+  "files": {
+    "expected_01_flat-4mm-2f.nc.gz": {
+      "tool_id": "flat-4mm-2f",
+      "preset_material": "wood",
+      "strict_inlay": false,
+      "before": [],
+      "faced": 0.0,
+      "rpm": 24000,
+      "op_findings": [],
+      "findings": [
+        {
+          "level": "INFO",
+          "text": "Extents X 0.0..202.0  Y 0.0..83.0  Z -6.80..5.00 mm",
+          "code": "check.info.extents",
+          "value": null
+        },
+        {
+          "level": "WARNING",
+          "text": "toolpath reaches the stock edge",
+          "code": "check.bounds.stock_edge",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Feeds 300..1000 mm/min",
+          "code": "check.info.feeds",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Deepest cut per pass 2.00 mm (recommended max 4 mm)",
+          "code": "check.info.cut_depth",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Estimated run time 3.7 min (ESTIMATE, with acceleration)",
+          "code": "check.info.runtime",
+          "value": null
+        }
+      ],
+      "minutes": 3.72958024,
+      "worst_bite": 2.0,
+      "doc_line": 17,
+      "heightmap": {
+        "res": 0.5,
+        "shape": [
+          214,
+          424
+        ],
+        "extent": [
+          -6.0,
+          206.0,
+          -6.0,
+          101.0
+        ],
+        "min_z": -6.8,
+        "max_z": 0.0,
+        "mean_z": -1.456504585,
+        "below_zero_cells": 31404
+      }
+    },
+    "expected_02_flat-2mm-2f.nc.gz": {
+      "tool_id": "flat-2mm-2f",
+      "preset_material": "wood",
+      "strict_inlay": false,
+      "before": [
+        "expected_01_flat-4mm-2f.nc.gz"
+      ],
+      "faced": 0.0,
+      "rpm": 24000,
+      "op_findings": [],
+      "findings": [
+        {
+          "level": "INFO",
+          "text": "Extents X 0.0..185.0  Y 0.0..23.0  Z -1.00..5.00 mm",
+          "code": "check.info.extents",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "not cut through: deepest point -1.00 mm, stock 6.0 mm",
+          "code": "check.info.not_through",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Feeds 200..500 mm/min",
+          "code": "check.info.feeds",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Deepest cut per pass 1.00 mm (recommended max 2 mm)",
+          "code": "check.info.cut_depth",
+          "value": null
+        },
+        {
+          "level": "INFO",
+          "text": "Estimated run time 0.3 min (ESTIMATE, with acceleration)",
+          "code": "check.info.runtime",
+          "value": null
+        }
+      ],
+      "minutes": 0.262653922,
+      "worst_bite": 1.0,
+      "doc_line": 12,
+      "heightmap": {
+        "res": 0.5,
+        "shape": [
+          206,
+          416
+        ],
+        "extent": [
+          -4.0,
+          204.0,
+          -4.0,
+          99.0
+        ],
+        "min_z": -6.0,
+        "max_z": 0.0,
+        "mean_z": -0.645199309,
+        "below_zero_cells": 9766
+      }
+    }
+  }
+}
