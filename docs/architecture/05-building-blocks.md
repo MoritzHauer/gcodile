@@ -224,8 +224,9 @@ returns 0 with the JSON answer or 1 with the refusal's message, both read with `
 `heightmap` and `vbit_engagement` (the verify heightmap and exact-sweep kernels, as `check` calls them), `post`
 (`gcodile-post`), `simplify` and `medial_paths` (`gcodile-vcarve`). It defines the build's one
 `__getrandom_v03_custom` (risk K13): boostvoronoi's `ahash` seeds itself through getrandom, so without the hook the
-module would import `env.__getrandom_v03_custom`. The hook is a SplitMix64 stream from a fixed seed, the same bytes
-on every run and host, never all zeros. No core crate defines it.
+module would import `env.__getrandom_v03_custom`. The hook is a SplitMix64 stream from a fixed seed, deterministic per
+instance and call order (a fresh instance making the same calls in the same order gets the same bytes on any host),
+never all zeros. No core crate defines it.
 
 The Node run (`run_goldens.mjs <wasm> [--all]`, `node:fs`, `node:zlib` and `node:crypto` only) compares as
 `tests/test_goldens.py` and `tests/test_native.py` do: `post` with arcs off byte-equal to `expected*.nc.gz`; the

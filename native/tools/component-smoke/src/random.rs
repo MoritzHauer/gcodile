@@ -2,8 +2,9 @@
 //! boostvoronoi's `ahash`) calls it under the custom backend, and without it the core module would import
 //! `env.__getrandom_v03_custom`. Only leaf crates define it, never a core crate.
 //!
-//! A SplitMix64 stream from a fixed seed: the same bytes in every run and every host, so hash seeds (and with them
-//! any order that follows from them) never depend on the run. The bytes are never all zeros.
+//! A SplitMix64 stream from a fixed seed, deterministic per instance and call order: a fresh instance that makes the
+//! same calls in the same order gets the same bytes, on any host, so hash seeds (and any order that follows from
+//! them) do not depend on the clock or the host. The bytes are never all zeros.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 

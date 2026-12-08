@@ -10,7 +10,7 @@
 //!   `gcodile_wasm_abi_version()`. No wasm-bindgen, no JS glue, no WASI: the linked `.wasm` imports nothing
 //!   (`scripts/check_wasm_imports.py`).
 //! - The build's one `getrandom` hook (`__getrandom_v03_custom`, wasm32 only, risk K13): a fixed-seed PRNG, never
-//!   all zeros, so a run never depends on the host. Only leaf crates define it, never a core crate.
+//!   all zeros, deterministic per instance and call order. Only leaf crates define it, never a core crate.
 //!
 //! A panic aborts: in a WebAssembly host it is a trap (`unreachable`), never a wrong answer.
 
