@@ -1124,7 +1124,7 @@ def _farthest(points: np.ndarray, segs: np.ndarray, reach: float) -> float:
     segment within `reach` in XY."""
     import shapely
 
-    tree = shapely.STRtree(shapely.linestrings(segs[:, :, :2]))
+    tree = shapely.STRtree(np.atleast_1d(shapely.linestrings(segs[:, :, :2])))
     pi, si = tree.query(shapely.points(points[:, :2]), predicate="dwithin", distance=reach)
     a, d, p = segs[si, 0], segs[si, 1] - segs[si, 0], points[pi]
     den = np.einsum("ij,ij->i", d, d)
