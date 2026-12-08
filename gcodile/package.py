@@ -38,7 +38,7 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from . import settings
+from . import medial, settings
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
 from .job import Built, Job, Progress, build_job
 from .model.vprofile import VProfile
@@ -79,6 +79,7 @@ class Result:
     minutes: float | None = None
     files: dict[str, str] = field(default_factory=dict)
     router: list[dict] | None = None   # version 2: every router file in the order to run it, with its cutter and time
+    backends: dict[str, str] | None = None   # ADR 0016: the geometry and Voronoi engines the job used
 
     def as_dict(self) -> dict:
         d = {"ok": self.ok, "errors": [p.as_dict() for p in self.errors],
@@ -86,6 +87,8 @@ class Result:
              "minutes": None if self.minutes is None else round(self.minutes, 1), "files": self.files}
         if self.router is not None:
             d["router"] = self.router
+        if self.backends is not None:
+            d["backends"] = self.backends
         return d
 
 
@@ -350,6 +353,8 @@ def package(path: Path, out: Path, progress: Progress | None = None) -> Result:
         clear(out, name)
         return Result(False, errors=[_labelled(e.finding().text, carved)])
     res = Result(True, minutes=built.minutes)
+    if carved:   # ADR 0016: which engines drew the V-carving
+        res.backends = medial.backends()
     for o in built.outputs:
         for f in o.findings:
             if f.level == "ERROR":
@@ -405,6 +410,7 @@ def setup_sheet(data: dict, built: Built, res: Result) -> str:
         "**Status:** all checks passed",
         "",
         f"**Machine:** {job.machine.title}",
+        *engine_lines(res.backends),
         "",
         "## Board",
         f"- **{st.size_x:g} x {st.size_y:g} mm** (the Inkscape page), thickness **{st.thickness:g} mm**: measure it. "
@@ -457,6 +463,13 @@ def setup_sheet(data: dict, built: Built, res: Result) -> str:
 REZERO = "Re-zero Z on an untouched part of this board's original top, never on a pocket or carved floor."
 
 
+def engine_lines(backends: dict[str, str] | None) -> list[str]:
+    """The setup sheet's line naming the geometry and Voronoi engines (ADR 0016), empty when none were used."""
+    if not backends:
+        return []
+    return ["", f"**Engines:** geometry {backends['geometry']}, Voronoi {backends['voronoi']}"]
+
+
 def cutter_text(t: Tool) -> str:
     """The cutter in words, for the setup sheet."""
     if t.type == "vbit":
@@ -507,6 +520,7 @@ def setup_sheets(data: dict, built: Built, res: Result) -> str:
         "**Status:** all checks passed",
         "",
         f"**Machine:** {job.machine.title}",
+        *engine_lines(res.backends),
         "",
         "## Board",
         f"- **{st.size_x:g} x {st.size_y:g} mm** (the Inkscape page), thickness **{st.thickness:g} mm**: measure it. "
