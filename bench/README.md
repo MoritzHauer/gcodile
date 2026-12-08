@@ -59,9 +59,9 @@ GCODILE_NATIVE=0 .venv/bin/python -m bench.run --repeat 3 --out bench/baseline.j
 ```
 
 The baseline stays a pure-Python measurement (`GCODILE_NATIVE=0`): the nightly bench installs no native wheel.
-Since 2026-12-08 it is measured on an Intel Core i5-6200U (calibration 0.354 s); time budgets are seconds on
-that machine. Then tighten the budgets in `test_budgets.py` towards the review's targets where the new numbers
-allow it.
+Measure it on the same machine as the previous baseline, or on one at least as fast: the calibration only ever
+loosens budgets, so a baseline from a slower machine would loosen the nightly budgets in CI. Then tighten the
+budgets in `test_budgets.py` towards the review's targets where the new numbers allow it.
 
 ## The engine comparison (opt-in, slow)
 
