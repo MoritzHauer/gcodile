@@ -169,6 +169,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcodile-wasm"
+version = "0.1.0"
+dependencies = [
+ "gcodile-dialect",
+ "gcodile-model",
+ "gcodile-post",
+ "gcodile-vcarve",
+ "gcodile-verify",
+ "getrandom",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
