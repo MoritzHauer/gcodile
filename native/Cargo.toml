@@ -10,6 +10,7 @@ members = [
     "crates/gcodile-wasm",
 ]
 exclude = [
+    "tools/component-host",
     "tools/component-smoke",
 ]
 
