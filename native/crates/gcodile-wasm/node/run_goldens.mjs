@@ -14,8 +14,11 @@
 // - medial_paths: on every shape of medial.json the line and junction counts exactly, the point count within
 //   max(2, 1 %), min and max rho within 1e-6, the Hausdorff distance (x, y, rho) to the recorded Python lines within
 //   max(1e-4, xy_error), and the refusals' messages;
-// - simplify: the recorded V-carve toolpaths simplified again at three tolerances: every rapid, both ends and every
-//   feed stay, and each left-out move lies within the tolerance of its chord (ADR 0016's rule for a simplification).
+// - simplify: the recorded toolpaths of star-clear (and with --all both B2 V-carves) simplified again at three
+//   tolerances, held to tests/test_native.py:_assert_tie_shift_only: every rapid, both ends and the set of feeds
+//   stay, the kept count is within max(2, ref // 100) of the Python reference's (simplify_counts.json, written by
+//   record_simplify_counts.py with GCODILE_NATIVE=0), and each left-out move shares its run's feed and lies within the
+//   tolerance of its chord in (x / tan, y / tan, z).
 //
 // The default set covers every kernel in well under a minute: checker-adversarial, heart-profile, pocket-and-trace,
 // star-clear and medial-and-geos-edge. --all adds the large cases: sign-vengrave, the two B2 V-carves and the
@@ -27,7 +30,8 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, "..", "..", "..", "..");
 const GOLDEN = join(ROOT, "tests", "golden");
 const DATA = join(ROOT, "gcodile", "data");
 
@@ -35,6 +39,7 @@ const GEOM_TOL = 1e-6;
 const SIMPLIFY = 0.0001; // gcodile/vcarve.py SIMPLIFY
 const ENGAGE_TOL = 0.02; // gcodile/check.py ENGAGE_TOL
 const TAN_30 = 0.5773502691896257;
+const SIMPLIFY_TOLS = [SIMPLIFY, 0.001, 0.01]; // record_simplify_counts.py TOLS
 
 const DEFAULT_CASES = ["checker-adversarial", "heart-profile", "pocket-and-trace", "star-clear", "medial-and-geos-edge"];
 const LARGE_CASES = ["sign-vengrave", "b2-vcarve-plain", "b2-vcarve-clear", "notch-inlay-nc"];
@@ -291,9 +296,9 @@ function milling(ctx, name) {
   return `${doc.files.length} posted, ${files} checked`;
 }
 
-// ADR 0016's rule for a simplification, on the kernel's own result: what tests/test_native.py's
-// _assert_tie_shift_only holds the kernel to, without the Python reference
-function assertSimplified(moves, kept, tan, tol, where) {
+// ADR 0016's rule for a simplification, as tests/test_native.py:_assert_tie_shift_only holds the kernel to it;
+// `ref` is the number of moves the Python reference keeps (simplify_counts.json)
+function assertSimplified(moves, kept, ref, tan, tol, where) {
   expect(kept.every((k, i) => Number.isInteger(k) && (i === 0 || k > kept[i - 1])), `${where}: indices not ascending`);
   if (moves.length === 0) return expect(kept.length === 0, `${where}: kept moves of nothing`);
   expect(kept[0] === 0 && kept[kept.length - 1] === moves.length - 1, `${where}: an end left out`);
@@ -301,6 +306,8 @@ function assertSimplified(moves, kept, tan, tol, where) {
   moves.forEach((m, i) => expect(m.feed !== null || keptSet.has(i), `${where}: rapid ${i} left out`));
   const feeds = (ms) => [...new Set(ms.map((m) => m.feed))].sort().join(",");
   expect(feeds(kept.map((k) => moves[k])) === feeds(moves), `${where}: the feeds changed`);
+  expect(Math.abs(kept.length - ref) <= Math.max(2, Math.floor(ref / 100)),
+    `${where}: ${kept.length} moves kept, the Python reference keeps ${ref}`);
   const a = moves.map((m) => [m.x / tan, m.y / tan, m.z]);
   for (let j = 1; j < kept.length; j++) {
     const [lo, hi] = [kept[j - 1], kept[j]];
@@ -319,15 +326,19 @@ function assertSimplified(moves, kept, tan, tol, where) {
 
 function simplifyRecorded(ctx, name) {
   const doc = readJson(join(GOLDEN, name, "toolpaths.json.gz"));
+  const refs = readJson(join(HERE, "simplify_counts.json"));
+  expect(refs.tan === TAN_30 && same(refs.tols, SIMPLIFY_TOLS), "simplify_counts.json: another tan or tolerances");
   let n = 0;
   let kept = 0;
   for (const entry of doc.files) {
     for (const [t, tp] of entry.toolpaths.entries()) {
       const moves = tp.moves;
+      const counts = refs.counts[`${name}/${entry.nc_file}/${t}`];
+      expect(counts !== undefined, `${name}/${entry.nc_file} toolpath ${t}: no reference count`);
       n += moves.length;
-      for (const tol of [SIMPLIFY, 0.001, 0.01]) {
+      for (const [i, tol] of SIMPLIFY_TOLS.entries()) {
         const k = ctx.wasm.call("simplify", { moves: moves.map((m) => [m.x, m.y, m.z, m.feed]), tan: TAN_30, tol });
-        assertSimplified(moves, k, TAN_30, tol, `${name}/${entry.nc_file} toolpath ${t} tol ${tol}`);
+        assertSimplified(moves, k, counts[i], TAN_30, tol, `${name}/${entry.nc_file} toolpath ${t} tol ${tol}`);
         kept += k.length;
       }
     }

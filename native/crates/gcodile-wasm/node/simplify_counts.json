@@ -1,0 +1,36 @@
+{
+ "generated_by": "native/crates/gcodile-wasm/node/record_simplify_counts.py (GCODILE_NATIVE=0)",
+ "tan": 0.5773502691896257,
+ "tols": [
+  0.0001,
+  0.001,
+  0.01
+ ],
+ "counts": {
+  "star-clear/expected_01_flat-4mm-2f.nc.gz/0": [
+   396,
+   396,
+   193
+  ],
+  "star-clear/expected_02_v-60deg-1f.nc.gz/0": [
+   7857,
+   5464,
+   3098
+  ],
+  "b2-vcarve-plain/expected.nc.gz/0": [
+   44942,
+   27788,
+   19165
+  ],
+  "b2-vcarve-clear/expected_01_flat-4mm-2f.nc.gz/0": [
+   964,
+   961,
+   702
+  ],
+  "b2-vcarve-clear/expected_02_v-60deg-1f.nc.gz/0": [
+   48832,
+   31590,
+   22927
+  ]
+ }
+}
