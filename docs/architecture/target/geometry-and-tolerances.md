@@ -127,6 +127,34 @@ one fix round (one follow-up PR that changes the kernel, never a gate) stays Pyt
 | **WebAssembly smoke** | the same golden cases run in Node from the headless `gcodile-wasm` build, plus zero-WASI component smoke checks | phase 4 (verifier and medial walk), phase 5a (full milling core) |
 | **gcarve** | a black-box comparison only, never read as source (its licence forbids redistribution; risk K5) | bench comparison, as today |
 
+## Entry tests for GEOS-dependent behaviour
+
+Phase 5a's entry gate ([roadmap.md](roadmap.md)) asks for tests, written against the Python engine, at the places
+where the Python result depends on GEOS's own behaviour. They are in `tests/test_geos_entry.py`, with recorded
+reference geometries (WKT, and how each was produced) in `tests/fixtures/geos_entry/references.json`. Each test calls
+the gcodile function the engine calls and pins the result in backend-neutral terms: areas, part and hole counts,
+whether a gap closed, the chord deviation from the true arc, and the Hausdorff distance to a reference within the
+diagnostic bound above, max(0.02 mm, 0.002 x the offset distance). None compares vertices. `gcodile-geom` must pass
+the same assertions. Line numbers are at the commit that added the tests.
+
+| Behaviour or site | Input | Property pinned |
+|---|---|---|
+| round caps, `QUAD = 64` (`gcodile/vcarve.py:37`) | `cap_region` of an L-shaped region, reflex corner | the cap covers the exact offset, its chords cut toward the corner by at most d x (1 - cos(pi / 256)) |
+| round caps, `REACH_QUAD = 16` (`vcarve.py:45`) | `reached` of one feed move; two crossing rows | the exact stadium covers the result, Hausdorff at most r x (1 - cos(pi / 64)); crossing rows give one part |
+| mitre seam, `SEAM = 1e-4` (`gcodile/ops.py:160`) | `Pocket.cutting_shape` with a relief | a gap or hole narrower than 0.2 µm closes, a wider one stays; the area; a 10 degree tip stays put (mitre, not round) |
+| `pieces.py:102` | `plain_letter("I")`, the bars | valid single polygon, at least `min_size` wide, Hausdorff to the reference. The repair is a no-op: `rounded_box` is always valid |
+| `trace.py:130` | `trace_array`, pixels on the threshold (a zero-width spike) | 3 valid shapes, the largest 12.01 mm² (11.64 without the repair), Hausdorff to the reference |
+| `trace.py:145` | `_clean` with a self-touching ring and a pinhole | the inverted triangle becomes a hole, the pinhole goes, valid. From `trace_array` its input is already valid |
+| `shapes.py:106` | `text("g")` in matplotlib's cmss10, whose ring crosses itself | one polygon, two holes, area and Hausdorff to the reference; without the repair the even-odd fill raises |
+| `motifs.py:95`, `:121`, `:135` | `parse` (closed cut), `parts` (fill), `parts` (closed stroke) | bow-tie: GEOS keeps one lobe (the clockwise one, half the area), not both; self-touching: one polygon with one hole |
+| `milled.py:309` | `_polys` of diagonal and saddle masks | part and hole counts, area in cells. The repair is a no-op: no binary mask gave an invalid ring |
+| `drawing.py:163` | `parse` of a drawn area | as for `motifs.py` |
+| `laser/check.py:201` | `check_svg` of a cut path | thin bow-tie: one neck warning, in the kept lobe; self-touching: one slit warning; without the repair the check raises |
+| `laser/svg.py:87`, `:96` | `SvgFile.engrave()`, `SvgFile.parts()` | as for `motifs.py` |
+
+The bow-tie result is the one a port is most likely to miss: a non-zero or even-odd fill keeps both lobes, GEOS's
+`buffer(0)` keeps one.
+
 ## Verifier independence across two languages
 
 [ADR 0001](../adr/0001-checker-independent-of-generators.md) keeps the checker independent of the generators. The goal
