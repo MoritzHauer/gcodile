@@ -1,11 +1,19 @@
 //! Optional PyO3 extension module (`_gcodile_native`) exposing `gcodile-model` and native kernels.
 
+use gcodile_dialect::Segment;
 use gcodile_model::{
     ALL_FINDING_CODES, DrawingPreview, Finding, JobSpec, LaserSpec, LibraryData, Machine, Material,
     MillSpec, Move, OperationSpec, PathSet, Polygon2D, PostContext, Preset, Provenance, Region,
-    Ring2D, Stock, TabsSpec, Tool, Toolpath, ToolpathPreview, VProfile, VerifiedFileSummary,
+    Ring2D, Stock, TabsSpec, Tool, ToolType, Toolpath, ToolpathPreview, VProfile,
+    VerifiedFileSummary,
 };
-use pyo3::exceptions::PyValueError;
+use gcodile_verify::{CutsView, VerifyError};
+use numpy::ndarray::Dimension;
+use numpy::{
+    Element, IntoPyArray, PyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray,
+    PyReadonlyArray1, PyReadonlyArray2, PyReadwriteArray,
+};
+use pyo3::exceptions::{PyMemoryError, PyValueError};
 use pyo3::prelude::*;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -173,6 +181,238 @@ fn simplify(py: Python<'_>, moves: &Bound<'_, PyAny>, tan: f64, tol: f64) -> PyR
         .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
+fn verify_err(e: VerifyError) -> PyErr {
+    match e {
+        VerifyError::TooManyPairs => PyMemoryError::new_err(e.to_string()),
+        other => PyValueError::new_err(other.to_string()),
+    }
+}
+
+fn not_contiguous(what: &str) -> PyErr {
+    PyValueError::new_err(format!("{what} must be a C-contiguous float64/int64 array"))
+}
+
+/// Borrow an array for reading; an array borrowed for writing elsewhere (aliasing) is a `ValueError`, not a panic.
+fn readonly<'py, T: Element, D: Dimension>(
+    arr: &Bound<'py, PyArray<T, D>>,
+    what: &str,
+) -> PyResult<PyReadonlyArray<'py, T, D>> {
+    arr.try_readonly()
+        .map_err(|e| PyValueError::new_err(format!("{what}: {e}")))
+}
+
+/// Borrow an array for writing; a read-only or otherwise borrowed (aliased) array is a `ValueError`, not a panic.
+fn readwrite<'py, T: Element, D: Dimension>(
+    arr: &Bound<'py, PyArray<T, D>>,
+    what: &str,
+) -> PyResult<PyReadwriteArray<'py, T, D>> {
+    arr.try_readwrite()
+        .map_err(|e| PyValueError::new_err(format!("{what}: {e}")))
+}
+
+/// A cutter for the verifier kernels: only the shape fields count.
+fn verify_tool(
+    tool_type: &str,
+    diameter: f64,
+    angle: Option<f64>,
+    tip_flat: f64,
+) -> PyResult<Tool> {
+    let tool_type = ToolType::parse(tool_type)
+        .ok_or_else(|| PyValueError::new_err(format!("unknown tool type {tool_type:?}")))?;
+    Ok(Tool {
+        id: String::new(),
+        tool_type,
+        diameter,
+        flutes: 1,
+        flute_length: 0.0,
+        presets: std::collections::BTreeMap::new(),
+        owned: false,
+        angle,
+        tip_flat,
+        shank_diameter: None,
+        verify: String::new(),
+    })
+}
+
+/// G-code line numbers (`np.int64`) as indices; a negative one is an error.
+fn line_numbers(line: &PyReadonlyArray1<'_, i64>) -> PyResult<Vec<usize>> {
+    line.as_slice()
+        .map_err(|_| not_contiguous("line"))?
+        .iter()
+        .map(|&l| {
+            usize::try_from(l)
+                .map_err(|_| PyValueError::new_err(format!("negative line number {l}")))
+        })
+        .collect()
+}
+
+/// `(K, 3)` rows of a contiguous float64 array.
+fn rows3<'a>(arr: &'a PyReadonlyArray2<'_, f64>, what: &str) -> PyResult<&'a [[f64; 3]]> {
+    if arr.as_array().dim().1 != 3 {
+        return Err(PyValueError::new_err(format!("{what} must have 3 columns")));
+    }
+    if !arr.as_array().is_standard_layout() {
+        return Err(not_contiguous(what));
+    }
+    let (rows, rest) = arr
+        .as_slice()
+        .map_err(|_| not_contiguous(what))?
+        .as_chunks::<3>();
+    debug_assert!(rest.is_empty());
+    Ok(rows)
+}
+
+/// Kernel `heightmap` (`gcodile/heightmap.py:_carve`): cut the moves into `heights` (`[iy, ix]`, C-contiguous
+/// float64, changed in place). `segments` is `(K, 6)` start and end per move, `lines` their G-code lines. With
+/// `track`, returns the deepest cut per pass and its line, else `(0, 0)`. The GIL is released while cutting.
+/// A read-only `heights`, or one that shares memory with `segments` or `lines`, is a `ValueError`.
+#[pyfunction]
+#[pyo3(signature = (heights, extent, segments, lines, tool_type, diameter, angle, tip_flat, res, track))]
+#[allow(clippy::too_many_arguments)]
+fn heightmap(
+    py: Python<'_>,
+    heights: &Bound<'_, PyArray2<f64>>,
+    extent: (f64, f64, f64, f64),
+    segments: &Bound<'_, PyArray2<f64>>,
+    lines: &Bound<'_, PyArray1<i64>>,
+    tool_type: &str,
+    diameter: f64,
+    angle: Option<f64>,
+    tip_flat: f64,
+    res: f64,
+    track: bool,
+) -> PyResult<(f64, usize)> {
+    let mut heights = readwrite(heights, "heights")?;
+    let segments = readonly(segments, "segments")?;
+    let lines = readonly(lines, "lines")?;
+    let tool = verify_tool(tool_type, diameter, angle, tip_flat)?;
+    let (ny, nx) = heights.as_array().dim();
+    let (k, cols) = segments.as_array().dim();
+    if cols != 6 {
+        return Err(PyValueError::new_err(
+            "segments must be (K, 6): start and end per move",
+        ));
+    }
+    let line = line_numbers(&lines)?;
+    if line.len() != k {
+        return Err(PyValueError::new_err("segments and lines differ in length"));
+    }
+    if !segments.as_array().is_standard_layout() {
+        return Err(not_contiguous("segments"));
+    }
+    let flat = segments
+        .as_slice()
+        .map_err(|_| not_contiguous("segments"))?;
+    let (rows, _) = flat.as_chunks::<6>();
+    let segs: Vec<Segment> = rows
+        .iter()
+        .zip(line)
+        .map(|(r, line)| Segment {
+            start: [r[0], r[1], r[2]],
+            end: [r[3], r[4], r[5]],
+            rapid: false,
+            feed: None,
+            line,
+        })
+        .collect();
+    if !heights.as_array().is_standard_layout() {
+        return Err(not_contiguous("heights"));
+    }
+    let h = heights
+        .as_slice_mut()
+        .map_err(|_| not_contiguous("heights"))?;
+    let worst = py
+        .detach(|| {
+            gcodile_verify::heightmap::carve_into(h, ny, nx, extent, &segs, &tool, res, track)
+        })
+        .map_err(verify_err)?;
+    Ok((worst.depth, worst.line))
+}
+
+/// Kernel `sweep_engagement` (`gcodile/sweep.py:engagement`): the deepest bite of the moves, its G-code line and
+/// the surface afterwards (a new array; `before` stays as it is). The move arrays are read in place; the GIL is
+/// released while sweeping.
+#[pyfunction]
+#[pyo3(signature = (a, b, r, inv_t, line, before, x0, y0, cell, limit, batch = 64))]
+#[allow(clippy::too_many_arguments)]
+fn sweep_engagement<'py>(
+    py: Python<'py>,
+    a: &Bound<'py, PyArray2<f64>>,
+    b: &Bound<'py, PyArray2<f64>>,
+    r: &Bound<'py, PyArray1<f64>>,
+    inv_t: &Bound<'py, PyArray1<f64>>,
+    line: &Bound<'py, PyArray1<i64>>,
+    before: &Bound<'py, PyArray2<f64>>,
+    x0: f64,
+    y0: f64,
+    cell: f64,
+    limit: f64,
+    batch: usize,
+) -> PyResult<(f64, usize, Bound<'py, PyArray2<f64>>)> {
+    let (a, b) = (readonly(a, "a")?, readonly(b, "b")?);
+    let (r, inv_t) = (readonly(r, "r")?, readonly(inv_t, "inv_t")?);
+    let before = readonly(before, "before")?;
+    let line = line_numbers(&readonly(line, "line")?)?;
+    let cuts = CutsView::new(
+        rows3(&a, "a")?,
+        rows3(&b, "b")?,
+        r.as_slice().map_err(|_| not_contiguous("r"))?,
+        inv_t.as_slice().map_err(|_| not_contiguous("inv_t"))?,
+        &line,
+    )
+    .map_err(verify_err)?;
+    let (ny, nx) = before.as_array().dim();
+    if !before.as_array().is_standard_layout() {
+        return Err(not_contiguous("before"));
+    }
+    let mut h = before
+        .as_slice()
+        .map_err(|_| not_contiguous("before"))?
+        .to_vec();
+    let worst = py
+        .detach(|| {
+            gcodile_verify::sweep::engagement(cuts, &mut h, nx, ny, x0, y0, cell, limit, batch)
+        })
+        .map_err(verify_err)?;
+    let after = h.into_pyarray(py).reshape([ny, nx])?;
+    Ok((worst.depth, worst.line, after))
+}
+
+/// Kernel `sweep_surface` (`gcodile/sweep.py:surface`): heights `[j, i]` at the cell centres of the grid, 0 where
+/// nothing cuts. Raises `MemoryError` like the Python scan when the work list grows too long.
+#[pyfunction]
+#[pyo3(signature = (a, b, r, inv_t, line, x0, y0, cell, nx, ny))]
+#[allow(clippy::too_many_arguments)]
+fn sweep_surface<'py>(
+    py: Python<'py>,
+    a: &Bound<'py, PyArray2<f64>>,
+    b: &Bound<'py, PyArray2<f64>>,
+    r: &Bound<'py, PyArray1<f64>>,
+    inv_t: &Bound<'py, PyArray1<f64>>,
+    line: &Bound<'py, PyArray1<i64>>,
+    x0: f64,
+    y0: f64,
+    cell: f64,
+    nx: usize,
+    ny: usize,
+) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    let (a, b) = (readonly(a, "a")?, readonly(b, "b")?);
+    let (r, inv_t) = (readonly(r, "r")?, readonly(inv_t, "inv_t")?);
+    let line = line_numbers(&readonly(line, "line")?)?;
+    let cuts = CutsView::new(
+        rows3(&a, "a")?,
+        rows3(&b, "b")?,
+        r.as_slice().map_err(|_| not_contiguous("r"))?,
+        inv_t.as_slice().map_err(|_| not_contiguous("inv_t"))?,
+        &line,
+    )
+    .map_err(verify_err)?;
+    let h = py
+        .detach(|| gcodile_verify::sweep::surface(cuts, x0, y0, cell, nx, ny))
+        .map_err(verify_err)?;
+    h.into_pyarray(py).reshape([ny, nx])
+}
+
 #[pymodule]
 fn _gcodile_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ABI_VERSION", 1u32)?;
@@ -180,5 +420,8 @@ fn _gcodile_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(all_finding_codes, m)?)?;
     m.add_function(wrap_pyfunction!(parse, m)?)?;
     m.add_function(wrap_pyfunction!(simplify, m)?)?;
+    m.add_function(wrap_pyfunction!(heightmap, m)?)?;
+    m.add_function(wrap_pyfunction!(sweep_engagement, m)?)?;
+    m.add_function(wrap_pyfunction!(sweep_surface, m)?)?;
     Ok(())
 }

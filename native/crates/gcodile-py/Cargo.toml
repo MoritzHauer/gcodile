@@ -17,6 +17,9 @@ parallel = []
 gcodile-dialect.workspace = true
 gcodile-model.workspace = true
 gcodile-vcarve.workspace = true
+gcodile-verify.workspace = true
+# rust-numpy: zero-copy views of contiguous float64 arrays for the verifier kernels (ADR 0014)
+numpy = "0.29"
 pyo3.workspace = true
 serde.workspace = true
 serde_json.workspace = true
