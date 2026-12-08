@@ -1,4 +1,4 @@
-"""Native dispatch and pure-Python fallback hook (`gcodile/_native.py`)."""
+"""Native dispatch and pure-Python fallback hook (`gcodile/_native.py`), and the kernels against the Python code."""
 from __future__ import annotations
 
 import gzip
@@ -7,6 +7,7 @@ import itertools
 import json
 import math
 import os
+import re
 import sys
 import types
 from pathlib import Path
@@ -507,3 +508,289 @@ def test_native_parse_kernel_shape_and_fallbacks(monkeypatch):
     monkeypatch.setattr(gcode, "_arc", lambda *a, **kw: gcode._ARC(*a, **kw))
     assert gcode.parse("G21 G90\nG0 X1\nG2 X2 I0.5\n").segments
     assert calls == []
+
+
+# ---------------------------------------------------------------- kernel `post` (gcodile-post, ADR 0013 and 0014)
+
+# golden cases whose files the writer posts in well under a second; the others (the V-carves, the star and the
+# inlay pair at 5 decimals) are compared in the `slow` test
+POST_SMALL = ("heart-profile", "pocket-and-trace")
+POST_LARGE = ("sign-vengrave", "b2-vcarve-plain", "b2-vcarve-clear", "star-clear", "notch-inlay-nc")
+
+
+def _golden_text(path: Path) -> str:
+    data = path.read_bytes()
+    return (gzip.decompress(data) if path.suffix == ".gz" else data).decode("ascii")
+
+
+def _golden_posts(case):
+    """(G-code file, writer job, recorded toolpaths, precision, arcs-on G-code file or None) of every file of a
+    golden case, built as `tests/test_goldens.py` builds them."""
+    from gcodile.config import Stock, load_machine, load_tools
+    from gcodile.job import Job
+    from gcodile.model import JobSpec, Toolpath, from_dict
+
+    case_dir = GOLDEN_DIR / case
+    spec = from_dict(JobSpec, json.loads((case_dir / "input.json").read_text(encoding="utf-8")))
+    machine = load_machine(spec.machine_id)
+    tools = load_tools(machine.as_mill().tools)
+    doc = json.loads(gzip.decompress((case_dir / "toolpaths.json.gz").read_bytes()))
+    out = []
+    for entry in doc["files"]:
+        st = entry["stock"]
+        stock = Stock(st["size_x"], st["size_y"], st["thickness"], material=st["material"],
+                      origin=tuple(st["origin"]))
+        if case == "notch-inlay-nc":
+            job = Job(entry["job_name"], machine, stock, tools=tools)
+        else:
+            job = Job(entry["job_name"], machine, stock, tools=tools, air_frame=spec.air_frame, arcs=spec.arcs)
+        tps = [from_dict(Toolpath, tp) for tp in entry["toolpaths"]]
+        out.append((entry["nc_file"], job, tps, entry["precision"], entry.get("nc_arcs_file")))
+    return out
+
+
+def _spy_post(native_mod: Any, monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, bool]]:
+    """(precision, arcs) of every call of the real kernel `post` from here on."""
+    calls: list[tuple[Any, bool]] = []
+    real = native_mod.post
+
+    def spy(**kw: Any) -> Any:
+        calls.append((kw["precision"], kw["arcs"]))
+        return real(**kw)
+
+    monkeypatch.setattr(native_mod, "post", spy)
+    return calls
+
+
+def _assert_post_goldens(monkeypatch: pytest.MonkeyPatch, cases: tuple[str, ...]) -> list[int]:
+    """Every golden file of `cases` written by the kernel (GCODILE_NATIVE=1, arcs off) to the recorded byte; the
+    precisions of the files."""
+    from gcodile.post import to_gcode
+
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    precisions = []
+    for case in cases:
+        for name, job, tps, precision, _ in _golden_posts(case):
+            got = to_gcode(job, tps, precision=precision, arcs=False)
+            assert got == _golden_text(GOLDEN_DIR / case / name), f"{case}/{name}"
+            precisions.append(precision)
+    return precisions
+
+
+def _both_ways(monkeypatch, job, tps, **kw) -> tuple[str, str]:
+    """`to_gcode` with the kernel and in Python: the text, or the error's type and message."""
+    from gcodile import post
+
+    out = []
+    for mode in ("1", "0"):
+        monkeypatch.setenv("GCODILE_NATIVE", mode)
+        try:
+            out.append(post.to_gcode(job, tps, **kw))
+        except ValueError as e:
+            out.append(f"{type(e).__name__}: {e}")
+    return out[0], out[1]
+
+
+def test_post_dispatches_to_the_kernel_and_falls_back(monkeypatch):
+    """`to_gcode` hands the job's fields, the dialect's TOML text and the moves as they are to the kernel; Python
+    writes with GCODILE_NATIVE=0, GCODILE_NATIVE_DISABLE=post, and for what the kernel would not write as Python does
+    (a dialect changed by hand, a float rpm, more than 100 decimals); a refusal of the kernel is an `InputError`."""
+    from dataclasses import replace
+
+    from test_dialect import MACHINE, _toolpath
+
+    from gcodile import Job, Stock, post
+    from gcodile.dialect import load_dialect
+    from gcodile.model.errors import InputError
+
+    calls: list[dict[str, Any]] = []
+
+    def fake_post(**kw):
+        calls.append(kw)
+        return "native\n"
+
+    fake = _fake_module(post=fake_post)
+    monkeypatch.setitem(sys.modules, "_gcodile_native", fake)
+    job = Job(name="p", machine=MACHINE, stock=Stock(50, 40, 10), air_frame=True)
+    tp = _toolpath()
+    assert post.to_gcode(job, [tp], arcs=False) == "native\n"
+    [kw] = calls
+    mill, tool = MACHINE.as_mill(), job.tool(tp.tool_id)
+    assert kw == {
+        "job_name": "p", "machine_id": MACHINE.id, "material": job.stock.material, "size": (50, 40, 10),
+        "zero": job.stock.zero, "tool_id": tool.id, "tool_diameter": tool.diameter, "rpm": 18000,
+        "safe_z": mill.safe_z, "spindle_by_gcode": mill.spindle_control == "gcode", "machine_arcs": mill.arcs,
+        "air_frame": True, "toolpaths": [(tp.label, tp.moves)], "dialect_toml": load_dialect("grbl").source,
+        "precision": None, "arcs": False,
+    }
+    assert kw["toolpaths"][0][1] is tp.moves  # nothing built per move
+    post.to_gcode(replace(job, arcs=True), [tp], precision=5)
+    assert (calls[-1]["arcs"], calls[-1]["precision"]) == (True, 5)
+    del calls[:]
+
+    monkeypatch.setenv("GCODILE_NATIVE", "0")
+    python = post.to_gcode(job, [tp], arcs=False)
+    assert python.startswith("(Job: p)\n") and python.endswith("\nM2\n")
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", "post")
+    assert post.to_gcode(job, [tp], arcs=False) == python
+    monkeypatch.delenv("GCODILE_NATIVE_DISABLE")
+    grbl = load_dialect("grbl")
+    for changed in (replace(grbl, format=replace(grbl.format, max_line=69)), replace(grbl, source="")):
+        monkeypatch.setattr(post, "load_dialect", lambda name="grbl", d=changed: d)
+        assert post.to_gcode(job, [tp], arcs=False).startswith("(Job: p)\n")
+    monkeypatch.setattr(post, "load_dialect", load_dialect)
+    assert post.to_gcode(job, [replace(tp, rpm=18000.0)], arcs=False).count("18000.0 rpm") == 1
+    from gcodile.toolpath import Move
+    long_tp = replace(tp, moves=[Move(10.123456, 20.123456, 5), *tp.moves[1:]])
+    with pytest.raises(InputError, match="G-code line"):
+        post.to_gcode(job, [long_tp], precision=101, arcs=False)
+    # below i64: Python refuses it (an InputError, not PyO3's OverflowError)
+    with pytest.raises(InputError, match="at least 1 are needed"):
+        post.to_gcode(job, [tp], precision=-(2 ** 63) - 1, arcs=False)
+    assert calls == []
+
+    def refuses(**kw):
+        calls.append(kw)
+        raise ValueError("G-code precision: 0 decimals, at least 1 are needed")
+
+    monkeypatch.setattr(fake, "post", refuses)
+    with pytest.raises(InputError, match=r"^G-code precision: 0 decimals, at least 1 are needed$"):
+        post.to_gcode(job, [tp], precision=0, arcs=False)
+    assert len(calls) == 1
+
+
+def test_native_post_matches_python_and_the_small_goldens(monkeypatch):
+    """The kernel writes the small golden files to the recorded byte (arcs off), and what Python writes (or refuses,
+    with the same message) for both dialects, both spindle controls, the air frame, 3, 5 and 8 decimals, rounding
+    ties, long and bracketed labels. The other golden files: `test_native_post_matches_the_large_goldens` (slow)."""
+    from dataclasses import replace
+
+    from test_dialect import MACHINE, OTHER, OTHER_TOML, _toolpath, with_
+
+    from gcodile import Job, Stock, post
+    from gcodile.dialect import load_dialect, parse_dialect_toml
+    from gcodile.toolpath import Toolpath
+
+    native_mod = _installed_native()
+    calls = _spy_post(native_mod, monkeypatch)
+    precisions = _assert_post_goldens(monkeypatch, POST_SMALL)
+    assert set(precisions) == {3} and len(calls) == len(precisions)
+    with_toolpaths = {p.parent.name for p in GOLDEN_DIR.glob("*/toolpaths.json.gz")}
+    assert with_toolpaths == set(POST_SMALL) | set(POST_LARGE)
+    del calls[:]
+
+    by_gcode = replace(MACHINE, mill=replace(MACHINE.as_mill(), spindle_control="gcode"))
+    ties = Toolpath("flat-4mm-2f", 18000, [
+        Move(0.0625, 0.0635, 5), Move(0.0625, 0.0635, -0.0004, 100.0625), Move(2.675, -0.0004, -0.0006, 100.0625),
+        Move(2.6754, 1e-9, -0.0006, 99.99951), Move(np.float64(10.1), 10, -1.5, 300), Move(10.1, 10, 5)],
+        label="ties (and brackets)")
+    empty = Toolpath("flat-4mm-2f", 18000, [], label="")
+    cases = []
+    for machine in (MACHINE, by_gcode):
+        for air_frame in (False, True):
+            job = Job(name="p (x)", machine=machine, stock=Stock(50.5, 40.25, 9.999), air_frame=air_frame)
+            for precision in (None, 3, 5, 8):
+                cases.append((job, [_toolpath(), ties, empty], precision))
+    for job, tps, precision in cases:
+        native, python = _both_ways(monkeypatch, job, tps, precision=precision, arcs=False)
+        assert native == python, (job.machine.as_mill().spindle_control, job.air_frame, precision)
+    assert len(calls) == len(cases)
+
+    # another dialect: semicolon comments, 4 decimals, dwells in ms, M30; with and without the spin-up dwell
+    other = replace(MACHINE, mill=replace(MACHINE.as_mill(), dialect="test-other", spindle_control="gcode"))
+    waits = parse_dialect_toml(with_("spin_up_s = 3", "spin_up_s = 0", OTHER_TOML))
+    half = parse_dialect_toml(with_("spin_up_s = 3", "spin_up_s = 0.5", OTHER_TOML))
+    for dialect in (OTHER, waits, half):
+        monkeypatch.setattr(post, "load_dialect", lambda name="grbl", d=dialect: d)
+        for air_frame in (False, True):
+            job = Job(name="p", machine=other, stock=Stock(50, 50, 10), air_frame=air_frame)
+            native, python = _both_ways(monkeypatch, job, [_toolpath(), ties], arcs=False)
+            assert native == python and native.startswith("; Job: p\n") and native.endswith("\nM30\n")
+    assert len(calls) == len(cases) + 6
+    monkeypatch.setattr(post, "load_dialect", load_dialect)
+
+    # refusals: the same message from both writers
+    job = Job(name="p", machine=MACHINE, stock=Stock(50, 50, 10))
+    no_arcs = replace(job, machine=replace(MACHINE, mill=replace(MACHINE.as_mill(), arcs=False)))
+    flat = parse_dialect_toml(with_("expressible = true", "expressible = false"))
+    long_tp = replace(_toolpath(), moves=[Move(10.123456, 20.123456, 5), *_toolpath().moves[1:]])
+    for refused, tp_case, precision, arcs, dialect, start in (
+            (job, _toolpath(), 0, False, None, "InputError: G-code precision: 0 decimals"),
+            (job, long_tp, 60, False, None, "InputError: G-code line "),
+            (no_arcs, _toolpath(), None, True, None, "InputError: arc output: the profile of"),
+            (job, _toolpath(), None, True, flat, "InputError: arc output: the dialect grbl")):
+        monkeypatch.setattr(post, "load_dialect", lambda name="grbl", d=dialect: d or load_dialect(name))
+        native, python = _both_ways(monkeypatch, refused, [tp_case], precision=precision, arcs=arcs)
+        assert native == python and native.startswith(start), native
+    assert len(calls) == len(cases) + 6 + 4
+
+
+def test_native_post_matches_the_large_goldens(monkeypatch):
+    """As `test_native_post_matches_python_and_the_small_goldens`, on the V-carves, the star and the inlay pair at
+    5 decimals (slow: the inlay pair alone is 190 000 lines)."""
+    native_mod = _installed_native()
+    calls = _spy_post(native_mod, monkeypatch)
+    precisions = _assert_post_goldens(monkeypatch, POST_LARGE)
+    assert set(precisions) == {3, 5} and len(calls) == len(precisions)
+
+
+def _cut_segments(prog: Any) -> np.ndarray:
+    """The cutting moves of a read program as (start, end) pairs, n x 2 x 3."""
+    return np.array([(s.start, s.end) for s in prog.segments if not s.rapid], dtype=float).reshape(-1, 2, 3)
+
+
+def _farthest(points: np.ndarray, segs: np.ndarray, reach: float) -> float:
+    """The largest distance (3D) from any of `points` to the nearest of the segments `segs`; inf when one has no
+    segment within `reach` in XY."""
+    import shapely
+
+    tree = shapely.STRtree(np.atleast_1d(shapely.linestrings(segs[:, :, :2])))
+    pi, si = tree.query(shapely.points(points[:, :2]), predicate="dwithin", distance=reach)
+    a, d, p = segs[si, 0], segs[si, 1] - segs[si, 0], points[pi]
+    den = np.einsum("ij,ij->i", d, d)
+    u = np.clip(np.einsum("ij,ij->i", p - a, d) / np.where(den > 0, den, 1.0), 0.0, 1.0)
+    best = np.full(len(points), np.inf)
+    np.minimum.at(best, pi, np.linalg.norm(p - (a + u[:, None] * d), axis=1))
+    return float(best.max())
+
+
+def _verdict(text, job, tp):
+    """What the checker finds in `text` (read as by default), line numbers left out."""
+    from gcodile import gcode
+    from gcodile.check import check
+
+    tool = job.tool(tp.tool_id)
+    found = check(gcode.parse(text), job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=tp.rpm)
+    return sorted((f.level, f.code, re.sub(r"line \d+", "line N", f.text)) for f in found)
+
+
+@pytest.mark.parametrize("case", ["heart-profile", "b2-vcarve-plain"])
+def test_native_post_arcs_keep_the_path_and_the_verdict(monkeypatch, case):
+    """ADR 0013's gate for arcs on, where the bytes may differ from Python's by the last bit of a libm (reported,
+    not gated): every cutting point of the kernel's file, its arcs read finely (chords within 0.1 um), lies within
+    ARC_TOL + one unit of the last decimal of the cutting path of the arcs-off golden file, and the checker finds the
+    same in it as in the recorded arcs-on file of the Python writer."""
+    from functools import partial
+
+    from gcodile import gcode
+    from gcodile.post import ARC_TOL, to_gcode
+
+    native_mod = _installed_native()
+    calls = _spy_post(native_mod, monkeypatch)
+    files = [f for f in _golden_posts(case) if f[4] is not None]
+    assert files
+    for name, job, tps, precision, arcs_name in files:
+        monkeypatch.setenv("GCODILE_NATIVE", "1")
+        got = to_gcode(job, tps, precision=precision, arcs=True)
+        assert "\nG2 " in got or "\nG3 " in got
+        lines = _cut_segments(gcode.parse(_golden_text(GOLDEN_DIR / case / name)))
+        with monkeypatch.context() as mp:
+            mp.setattr(gcode, "_arc", partial(gcode._ARC, tol=1e-4))
+            fine = _cut_segments(gcode.parse(got))
+        tol = ARC_TOL + 10.0 ** -precision
+        assert _farthest(fine.reshape(-1, 3), lines, 2 * tol) <= tol, f"{case}/{name}"
+
+        want = _golden_text(GOLDEN_DIR / case / arcs_name)
+        assert _verdict(got, job, tps[0]) == _verdict(want, job, tps[0]), f"{case}/{name}"
+    assert calls == [(precision, True) for *_, precision, _ in files]

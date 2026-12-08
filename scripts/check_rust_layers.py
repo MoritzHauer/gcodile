@@ -56,12 +56,14 @@ VERIFY = "gcodile-verify"
 DIALECT = "gcodile-dialect"
 PLAN = "gcodile-plan"
 MODEL = "gcodile-model"
+POST = "gcodile-post"
 SHARED_BASE_CRATES = frozenset({MODEL, DIALECT})
 
 # ADR 0014 crate table: the only workspace crates these may reach (normal + build closure).
 ALLOWED_WORKSPACE_DEPS: dict[str, frozenset[str]] = {
     MODEL: frozenset(),
     DIALECT: frozenset({MODEL}),
+    POST: frozenset({MODEL, DIALECT}),
 }
 
 GENERATOR_CRATES = frozenset({

@@ -50,10 +50,11 @@ install (D15).
 An optional native wheel (`gcodile-native`, extension module `_gcodile_native`) is built separately with maturin from
 `native/` (`maturin build --release -m crates/gcodile-py/Cargo.toml`; `abi3-py311`, one wheel per platform for Python
 3.11 and later; [ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)). So far it holds
-`ABI_VERSION` (1), the model round-trip, the finding codes and two kernels: `parse` (`gcodile-dialect`'s G-code
-reader, which `gcode.parse` uses for a shipped dialect; `GCODILE_NATIVE_DISABLE=parse` turns it off) and `simplify`
-(`gcodile-vcarve`'s move simplifier, which `vcarve.simplify` uses; `GCODILE_NATIVE_DISABLE=simplify` turns it off). It reads the
-dialect from the TOML text Python hands it, so the wheel ships no data of its own. CI builds it on Linux x86_64 only, in the
+`ABI_VERSION` (1), the model round-trip, the finding codes and three kernels: `parse` (`gcodile-dialect`'s G-code
+reader, which `gcode.parse` uses for a shipped dialect; `GCODILE_NATIVE_DISABLE=parse` turns it off), `post`
+(`gcodile-post`'s G-code writer, which `post.to_gcode` uses; `GCODILE_NATIVE_DISABLE=post` turns it off) and `simplify`
+(`gcodile-vcarve`'s move simplifier, which `vcarve.simplify` uses; `GCODILE_NATIVE_DISABLE=simplify` turns it off). It
+reads the dialect from the TOML text Python hands it, so the wheel ships no data of its own. CI builds it on Linux x86_64 only, in the
 `test-native` job, which uploads it as the workflow artefact `gcodile-native-linux-x86_64` (kept 14 days, never
 published before OD6); the other three platforms of the matrix below follow with the first array kernels (R2). When
 installed and ABI-compatible, `gcodile/_native.py` loads it lazily (`GCODILE_NATIVE=auto`); `GCODILE_NATIVE=0` forces

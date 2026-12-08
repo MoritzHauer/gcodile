@@ -16,6 +16,7 @@ parallel = []
 [dependencies]
 gcodile-dialect.workspace = true
 gcodile-model.workspace = true
+gcodile-post.workspace = true
 gcodile-vcarve.workspace = true
 pyo3.workspace = true
 serde.workspace = true

@@ -29,11 +29,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcodile-post"
+version = "0.1.0"
+dependencies = [
+ "gcodile-dialect",
+ "gcodile-model",
+ "thiserror",
+]
+
+[[package]]
 name = "gcodile-py"
 version = "0.1.0"
 dependencies = [
  "gcodile-dialect",
  "gcodile-model",
+ "gcodile-post",
  "gcodile-vcarve",
  "pyo3",
  "serde",

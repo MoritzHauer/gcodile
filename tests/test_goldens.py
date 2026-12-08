@@ -530,7 +530,12 @@ def test_golden_milling_case(case: str):
             if exp_file["nc_arcs_file"] is not None:
                 arcs_name = exp_file["nc_arcs_file"]
                 expected_arcs_nc = _read_text(case_dir / arcs_name)
-                posted_arcs = to_gcode(writer_job, recorded_tps, precision=exp_file["precision"], arcs=True)
+                # bytes with arcs on are the Python writer's (ADR 0013 gates the native one by path and verdict,
+                # tests/test_native.py): keep this check in Python whether the extension is installed or not
+                with pytest.MonkeyPatch.context() as mp:
+                    disabled = os.environ.get("GCODILE_NATIVE_DISABLE", "")
+                    mp.setenv("GCODILE_NATIVE_DISABLE", f"{disabled},post" if disabled else "post")
+                    posted_arcs = to_gcode(writer_job, recorded_tps, precision=exp_file["precision"], arcs=True)
                 assert posted_arcs == expected_arcs_nc
                 prog_arcs = gcode.parse(expected_arcs_nc, strict=False)
                 _assert_parsed_equal(REC.summarize_program(prog_arcs, strict=False), expected_parsed[arcs_name])
