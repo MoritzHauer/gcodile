@@ -18,16 +18,20 @@ thread_local! {
     static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
-fn layout(len: usize) -> Layout {
-    // align 1 and at least one byte, so a zero-length request still gets a pointer of its own
-    Layout::from_size_align(len.max(1), 1).unwrap_or(Layout::new::<u8>())
+/// The layout of a request buffer: align 1 and at least one byte, so a zero-length request still gets a pointer of
+/// its own; `None` for a length no layout holds (above `isize::MAX`).
+fn layout(len: usize) -> Option<Layout> {
+    Layout::from_size_align(len.max(1), 1).ok()
 }
 
-/// A buffer of `len` bytes for a request; 0 when memory runs out.
+/// A buffer of `len` bytes for a request; 0 when memory runs out or no buffer can be that long.
 #[unsafe(no_mangle)]
 pub extern "C" fn gcodile_wasm_alloc(len: usize) -> *mut u8 {
-    // SAFETY: the layout has a non-zero size.
-    unsafe { alloc(layout(len)) }
+    match layout(len) {
+        // SAFETY: the layout has a non-zero size.
+        Some(l) => unsafe { alloc(l) },
+        None => std::ptr::null_mut(),
+    }
 }
 
 /// Give back a buffer of [`gcodile_wasm_alloc`].
@@ -36,9 +40,10 @@ pub extern "C" fn gcodile_wasm_alloc(len: usize) -> *mut u8 {
 /// `ptr` and `len` must be a pair that `gcodile_wasm_alloc` returned and not freed yet.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gcodile_wasm_free(ptr: *mut u8, len: usize) {
-    if !ptr.is_null() {
+    // a null pointer (also what alloc answers for a length without a layout) owns nothing
+    if let (false, Some(l)) = (ptr.is_null(), layout(len)) {
         // SAFETY: the caller hands back a buffer of gcodile_wasm_alloc(len), whose layout this is.
-        unsafe { dealloc(ptr, layout(len)) }
+        unsafe { dealloc(ptr, l) }
     }
 }
 
