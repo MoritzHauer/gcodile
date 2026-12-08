@@ -45,7 +45,10 @@ def compare(new: dict[str, Any], old: dict[str, Any]) -> list[str]:
     scale = new.get("calibration", 0) / old["calibration"] if old.get("calibration") else 1.0
     lines = [f"baseline {old.get('sha')} ({old.get('date')}), results {new.get('sha')} ({new.get('date')})",
              f"calibration {old.get('calibration')} -> {new.get('calibration')} s: this machine is x{scale:.2f}",
-             f"import gcodile.__main__ {old.get('import_main')} -> {new.get('import_main')} s", ""]
+             f"import gcodile.__main__ {old.get('import_main')} -> {new.get('import_main')} s"]
+    if new.get("native") != old.get("native"):
+        lines.append(f"native {old.get('native')} -> {new.get('native')}")
+    lines.append("")
     for case, rec in new.get("cases", {}).items():
         base = old.get("cases", {}).get(case)
         if base is None:
@@ -62,6 +65,8 @@ def compare(new: dict[str, Any], old: dict[str, Any]) -> list[str]:
         for k in COUNTS:
             if _num(rec.get(k)) and _num(base.get(k)) and rec[k] != base[k]:
                 out.append(f"  {k:18} {base[k]:>9} -> {rec[k]:>9}{_pct(rec[k], base[k])}")
+        if rec.get("native_kernels") != base.get("native_kernels"):
+            out.append(f"  {'native_kernels':18} {base.get('native_kernels')} -> {rec.get('native_kernels')}")
         rss, brss = rec.get("rss_mb", {}).get("self"), base.get("rss_mb", {}).get("self")
         if _num(rss) and _num(brss):
             out.append(f"  {'rss_mb':18} {brss:9.0f} -> {rss:9.0f}{_pct(rss, brss)}")

@@ -144,7 +144,7 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
 - **Kill criterion**: per adapter. An adapter whose host blocks the contract (for example, SolidCraft's geometry
   exports cannot give 2D profiles) is dropped or deferred on its own; the others go on.
 
-## Phase 4: Rust strangler (24-36 pd; after phase 1a under OD5)
+## Phase 4: Rust strangler (24-36 pd; after phase 1a under OD5; done 2026-12-08)
 
 - **Entry gate**:
   - phase 1a's model, seams and golden fixtures exist (met: the golden corpus `tests/golden/` is on `main` since
@@ -224,6 +224,58 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
   save about 4-6 pd, **ESTIMATE**, at the cost of the direct test oracle and reaching users only once the Rust engine
   replaces the Python one).
 
+- **Exit** (2026-12-08), the exit gate point by point, at `main` `6ee5c63` (#56-#62 merged):
+  - **Tolerance gates** ([geometry-and-tolerances.md](geometry-and-tolerances.md#tolerance-gates)): the CI run on
+    `6ee5c63` is green in every job, `test-native` among them. It installs the wheel and runs the Python suite with
+    `GCODILE_NATIVE=1`: the golden fixtures (`tests/test_goldens.py`, byte-identical posted G-code, findings within
+    `1e-6`), the checker parity (`tests/test_verify_parity.py`) and the cheap bench guards. In the bench below every
+    accuracy guard (the removed-material gate and `worst_bite`), every line count and the checker's errors are equal
+    to the last digit between the native and the pure-Python run, and no case is more than 5 % slower native (the
+    time gate A; B1 2.15 s against 2.13 s, run again: 2.09 s against 2.12 s).
+  - **Python fallback**: the `test` job installs no wheel and runs the suite, the project builds and the cheap bench
+    guards on pure Python; green on `6ee5c63`. The nightly bench (`bench.yml`) also runs without the wheel.
+  - **Baseline re-measured**: pure Python (`GCODILE_NATIVE=0`) was re-measured on the Intel Core i5-6200U below
+    against the committed `bench/baseline.json` (`14f4e6a`, a Ryzen 7 PRO 4750U on Python 3.12.3, x1.48 faster by
+    the calibration: 0.239 s against 0.354 s). Scaled by the calibration every case is within -1 to +6 % of it (B1
+    +6 %, B2-plain +1 %, B2-clear +3 %, B3 -1 %, B4 +4 %, B7 +2 %, G1 -1 %; B5 -17 %): the Python path did not
+    regress. `baseline.json` itself was kept on purpose: it comes from the faster machine, and since the
+    calibration only ever loosens budgets, a baseline from the slower one would loosen the nightly budgets in CI.
+    B6 was not measured (no Python with inkex on the machine). The native speedups below are against Python on the
+    same machine. The import budget tightened from 1.0 s to the review's 0.6 s (0.234 s in the baseline, 0.276 s
+    in the last nightly).
+  - **Headless `gcodile-wasm` and the component smoke**: the `rust-wasm` job, green on `6ee5c63`, builds every core
+    crate for `wasm32-unknown-unknown`, checks zero imports on `gcodile_wasm.wasm` and the component smoke's core
+    module (`scripts/check_wasm_imports.py`), runs the golden cases in Node with an empty import object and builds
+    the component; the B2 memory and fuel baseline is in
+    [07-deployment.md](../07-deployment.md#headless-webassembly-and-the-component-smoke).
+  - **Kill criterion**: no kernel failed its gates, so none fell back under it. `inlay_fit.verify_pair` stays Python
+    because it is out of phase 4's scope (phase 6, see the kernel table), not because of a gate: 26.8 s of B3's
+    50.5 s on this machine, unchanged native.
+  - **Native against Python**, best of 3 per case, the native run straight after the Python one (`bench.run
+    --repeat 3` with `GCODILE_NATIVE=0`, then `=1`, at `5991e04`: `6ee5c63` plus the bench's native field), on an
+    Intel Core i5-6200U (2 cores, 4 threads, 2.3 GHz), 7.7 GB, Linux 6.12, Python 3.13.5, numpy 2.5.5, shapely 2.2.0
+    on GEOS 3.14.1, `GCODILE_WORKERS=1`; calibration 0.354 s and 0.361 s; load average 0.76-1.39 over
+    both runs, about the one thread the bench itself keeps busy. Native: `_gcodile_native` ABI 1,
+    `gcodile-verify` 0.1.0. The times are this machine's (**ESTIMATE** for any other). With the wheel the whole
+    checker runs in `gcodile-verify`, so `sweep.engagement` has no time of its own there; B7's check stands for it.
+
+    | Case | Python wall | Native wall | Speedup | Kernel times, Python to native |
+    |---|---:|---:|---:|---|
+    | B1 | 2.13 s | 2.15 s | x1.0 | `parse` 0.013 to 0.005 s, `post` 0.007 to 0.003 s; the build is pictures and `milled` |
+    | B2-plain | 16.63 s | 6.36 s | x2.6 | engagement 9.29 s to inside the native check; `simplify` 1.41 to 0.022 s; `medial_paths` 1.55 to 0.16 s |
+    | B2-clear | 20.88 s | 12.21 s | x1.7 | engagement 8.04 s to inside the native check; `simplify` 1.44 to 0.026 s; `medial_paths` 1.51 to 0.14 s; floor clearing stays Python (`VCarve.plan` 5.9 s native) |
+    | B3 | 50.54 s | 40.79 s | x1.24 | `verify_pair` 26.79 to 26.58 s (Python); engagement 5.03 s (2 calls) to inside the native check; `simplify` 4.27 to 0.079 s (7 calls) |
+    | B4 | 14.83 s | 14.41 s | x1.03 | `parse`, `post`, `heightmap`: 0.23 to 0.11 s together; the build is pictures and `milled` |
+    | B5 | 5.71 s | 5.68 s | x1.0 | no kernel (laser workflow) |
+    | B6 | skipped | skipped | - | no Python with inkex on the machine |
+    | B7 | 15.90 s | 4.54 s | x3.5 | check 11.01 to 2.57 s (`check.check` 10.67 to 2.39 s, x4.5) |
+
+    Per kernel against the kernel table above (measured on the earlier machine, x1.48 faster by calibration):
+    `sweep.engagement` (table: 6.61 s in B7) is 10.28 s of B7's 10.67 s Python check here, and the whole native
+    check takes 2.39 s, x4.5; `vcarve.simplify` (table: 0.95-2.86 s) x54-x64 across B2, B3 and G1;
+    `medial.medial_paths` (table: 1.14-1.15 s in B2) x9.6-x10.6 in B2; `sim.simulate_files` (table: 0.085 s in
+    B2-clear) x1.4-x1.7 through the `heightmap` kernel; `inlay_fit.verify_pair` (table: 19.0 s) stays Python, x1.0.
+
 ## Phase 5: WebAssembly-clean core and transports (45-70 pd; split into 5a and 5b)
 
 Under OD1 (SolidCraft in-app plugin yes; browser hosts open) and OD5 (Rust core first), phase 5 splits into
@@ -238,7 +290,8 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
   - **relaxed `craft:plugin` gate**: phase 5a builds the host-agnostic milling core **before** SolidCraft's
     `craft:plugin` reaches 1.0, because none of phase 5a's crates depend on the `craft:plugin` WIT ABI. Only phase 5b's
     `gcodile-component` waits on `craft:plugin` 1.0 or an owner decision accepting 0.x breaks;
-  - phase 4 (R1, R2, R3, headless WebAssembly build and early zero-WASI component smoke) done;
+  - phase 4 (R1, R2, R3, headless WebAssembly build and early zero-WASI component smoke) done (met: phase 4's
+    exit record, 2026-12-08);
   - a spike of raygeo's Rust API (1-2 pd, counted inside phase 5a): `plan_clearing`, `plan_profile` and a configurable
     arc tolerance, against geo / i_overlay, which stays the default
     ([geometry-and-tolerances.md](geometry-and-tolerances.md#backend-policy));

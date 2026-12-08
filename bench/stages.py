@@ -109,6 +109,21 @@ def install(stages: tuple[tuple[str, str], ...] = STAGES) -> None:
                 mod.__dict__[attr] = wrapped
 
 
+def count_native() -> set[str]:
+    """Record the kernels `gcodile._native.kernel` hands out natively (the engine calls it through the module)."""
+    from gcodile import _native
+    used: set[str] = set()
+    kernel = _native.kernel
+
+    def counted(name: str) -> Any:
+        fn = kernel(name)
+        if fn is not None:
+            used.add(name)
+        return fn
+    _native.kernel = counted  # type: ignore[assignment]
+    return used
+
+
 def stages() -> dict[str, dict[str, float]]:
     return {k: {"calls": int(c), "seconds": round(s, 4)}
             for k, (c, s) in sorted(STATS.items(), key=lambda kv: -kv[1][1])}
@@ -133,10 +148,11 @@ def measure(case_id: str, out: Path) -> dict[str, Any]:
     t0, c0 = time.perf_counter(), cpu_seconds()
     from bench import cases
     install()                                  # imports the engine modules: their import counts in `wall`
+    native = count_native()
     run = cases.CASES[case_id](out)
     rec = {"id": case_id, "wall": round(time.perf_counter() - t0, 3), "cpu": round(cpu_seconds() - c0, 3),
            "rss_mb": peak_rss_mb(), "stages": stages(), "skipped": list(SKIPPED),
-           **run.info}
+           "native_kernels": sorted(native), **run.info}
     if run.guards is not None:      # after the timing: the guards' own parsing and sweeping is not counted
         t = time.perf_counter()
         rec["guards"] = run.guards()
