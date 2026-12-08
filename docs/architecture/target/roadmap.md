@@ -234,13 +234,15 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
     time gate A; B1 2.15 s against 2.13 s, run again: 2.09 s against 2.12 s).
   - **Python fallback**: the `test` job installs no wheel and runs the suite, the project builds and the cheap bench
     guards on pure Python; green on `6ee5c63`. The nightly bench (`bench.yml`) also runs without the wheel.
-  - **Baseline re-measured**: `bench/baseline.json`, pure Python (`GCODILE_NATIVE=0`), now records the native mode.
-    It moved to another machine (below; the old one was a Ryzen 7 PRO 4750U on Python 3.12.3), x1.48 slower by
-    the calibration (0.239 s to 0.354 s). Scaled by it, every case is within -1 to +6 % of the `14f4e6a` baseline
-    (B1 +6 %, B2-plain +1 %, B2-clear +3 %, B3 -1 %, B4 +4 %, B7 +2 %, G1 -1 %): the Python path did not get
-    measurably slower. B5 is -17 % scaled; B6 was skipped (no inkex on the machine). `worst_bite` now reads the
-    checker's unrounded finding value (0.5 to 0.5017 mm in B2-plain), not the 2-decimal text. Budgets: the B2-plain wall carried over as 14.0 s x 1.48 = 20.7 s; the
-    import budget tightened from 1.0 s to the review's 0.6 s (measured 0.341 s).
+  - **Baseline re-measured**: pure Python (`GCODILE_NATIVE=0`) was re-measured on the Intel Core i5-6200U below
+    against the committed `bench/baseline.json` (`14f4e6a`, a Ryzen 7 PRO 4750U on Python 3.12.3, x1.48 faster by
+    the calibration: 0.239 s against 0.354 s). Scaled by the calibration every case is within -1 to +6 % of it (B1
+    +6 %, B2-plain +1 %, B2-clear +3 %, B3 -1 %, B4 +4 %, B7 +2 %, G1 -1 %; B5 -17 %): the Python path did not
+    regress. `baseline.json` itself was kept on purpose: it comes from the faster machine, and since the
+    calibration only ever loosens budgets, a baseline from the slower one would loosen the nightly budgets in CI.
+    B6 was not measured (no Python with inkex on the machine). The native speedups below are against Python on the
+    same machine. The import budget tightened from 1.0 s to the review's 0.6 s (0.234 s in the baseline, 0.276 s
+    in the last nightly).
   - **Headless `gcodile-wasm` and the component smoke**: the `rust-wasm` job, green on `6ee5c63`, builds every core
     crate for `wasm32-unknown-unknown`, checks zero imports on `gcodile_wasm.wasm` and the component smoke's core
     module (`scripts/check_wasm_imports.py`), runs the golden cases in Node with an empty import object and builds
