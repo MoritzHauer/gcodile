@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib
 import json
 import os
 import platform
@@ -65,6 +66,26 @@ def machine() -> dict[str, Any]:
             "geos": shapely.geos_version_string, "ci": bool(os.environ.get("CI"))}
 
 
+def native() -> dict[str, Any]:
+    """The native wheel as the cases see it (`gcodile/_native.py`): the effective `GCODILE_NATIVE` mode, whether
+    `_gcodile_native` loads with the expected ABI, and its ABI and verify versions. Each case records which
+    kernels it got natively (`native_kernels`)."""
+    from gcodile import _native
+    err, mod = None, None
+    try:
+        mode = _native._mode()
+        mod = _native.load()
+    except (ValueError, RuntimeError) as e:
+        mode, mod, err = os.environ.get("GCODILE_NATIVE", "auto"), None, str(e)
+    loaded = mod is not None
+    if mod is None:
+        with contextlib.suppress(ImportError):  # installed but off or ABI-mismatched: still say which one
+            mod = importlib.import_module("_gcodile_native")
+    rec = {"mode": mode, "loaded": loaded, "abi": getattr(mod, "ABI_VERSION", None),
+           "verify": getattr(mod, "VERIFY_VERSION", None)}
+    return {**rec, "error": err} if err else rec
+
+
 def run_case(case: str, timeout: float) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix=f"bench-{case}-") as tmp:
         out = Path(tmp) / "record.json"
@@ -90,12 +111,13 @@ def best_of(case: str, repeat: int, timeout: float) -> dict[str, Any]:
 def run(cases: list[str], repeat: int, timeout: float, log=print) -> dict[str, Any]:
     from bench.cases import calibrate, import_time
     rec: dict[str, Any] = {"sha": git_sha(), "date": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "workers": 1,
-                           "repeat": repeat, "machine": machine(), "load_before": load(), "cases": {}}
+                           "repeat": repeat, "machine": machine(), "native": native(), "load_before": load(), "cases": {}}
     t = time.perf_counter()
     rec["calibration"] = calibrate()
     rec["import_main"] = import_time()
     log(f"calibration {rec['calibration']:.3f} s")
     log(f"import gcodile.__main__: {rec['import_main']:.3f} s")
+    log(f"native: {rec['native']}")
     for c in cases:
         r = best_of(c, repeat, timeout)
         rec["cases"][c] = r
