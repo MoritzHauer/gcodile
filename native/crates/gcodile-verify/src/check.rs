@@ -823,7 +823,8 @@ pub fn check(
     }
 
     let (lo_rpm, hi_rpm) = (f64::from(m.spindle_rpm[0]), f64::from(m.spindle_rpm[1]));
-    // set(prog.spindle): each speed once (-0.0 is 0.0, the first one seen stays), NaN never equal to itself
+    // dict.fromkeys(prog.spindle): each speed once in first-seen order (-0.0 is 0.0, the first one seen
+    // stays), NaN never equal to itself
     // (a BTreeSet: no random hash seed in a core crate)
     let mut seen_speeds: BTreeSet<u64> = BTreeSet::new();
     let mut speeds: Vec<f64> = Vec::new();

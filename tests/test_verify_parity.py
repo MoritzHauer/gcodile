@@ -10,7 +10,6 @@ GCODILE_NATIVE=1 as in `tests/test_native.py`).
 """
 from __future__ import annotations
 
-import collections
 import contextlib
 import dataclasses
 import gzip
@@ -101,15 +100,16 @@ def _refused(findings: list[Any]) -> set[int | str]:
 
 
 def _assert_parity(py: list[Any], rs: list[Any], where: str) -> None:
-    key = lambda f: (f.code, f.level)
-    assert collections.Counter(map(key, py)) == collections.Counter(map(key, rs)), (where, _rows(py), _rows(rs))
-    for k in {key(f) for f in py}:
-        pv, rv = [f.value for f in py if key(f) == k], [f.value for f in rs if key(f) == k]
-        tol = 0.01 if k[0] == "check.floor.too_thin" else 1e-3
-        for a, b in zip(pv, rv, strict=True):
-            assert (a is None) == (b is None), (where, k, a, b)
-            if a is not None:
-                assert abs(a - b) <= tol, (where, k, a, b)
+    """ADR 0015's parity rule, and more: the same findings in the same order with the same level, text and code
+    (the owner reads the text on the setup sheet), `Finding.value` within the ADR's tolerances, the same refused
+    lines."""
+    rows = lambda fs: [(f.level, f.text, f.code) for f in fs]
+    assert rows(py) == rows(rs), (where, _rows(py), _rows(rs))
+    for a, b in zip(py, rs, strict=True):
+        tol = 0.01 if a.code == "check.floor.too_thin" else 1e-3
+        assert (a.value is None) == (b.value is None), (where, a.code, a.value, b.value)
+        if a.value is not None:
+            assert abs(a.value - b.value) <= tol, (where, a.code, a.value, b.value)
     assert _refused(py) == _refused(rs), (where, _rows(py), _rows(rs))
 
 
@@ -265,6 +265,7 @@ def test_check_falls_back_to_python_for_what_the_kernel_does_not_take(monkeypatc
     def same(**changes: Any) -> None:
         kw = {**base, **changes}
         assert _rows(check.check(prog, **kw)) == _rows(check._check_py(prog, **kw)), changes
+        assert check.checked(prog, **kw)[1] == f"gcodile.check {check._version()}", changes   # and says so
 
     for mode, disable in (("0", ""), ("1", "check")):
         monkeypatch.setenv("GCODILE_NATIVE", mode)
@@ -287,7 +288,7 @@ def test_check_falls_back_to_python_for_what_the_kernel_does_not_take(monkeypatc
             same(**changes)
         assert calls == [], why
 
-    check.check(prog, **base)
+    assert check.checked(prog, **base)[1] == "gcodile-verify 9.9.9"
     assert len(calls) == 1   # and the canonical input reaches the kernel
 
     laser = load_machine("omtech-max1060")
@@ -314,18 +315,24 @@ def test_active_checker_names_the_checker_that_runs(monkeypatch):
     assert check.active_checker() == "gcodile-verify 9.9.9"
 
 
-def test_setup_sheet_names_the_checker(monkeypatch):
+def test_setup_sheet_names_the_checkers_that_ran(monkeypatch):
+    """The sheet names the checker that judged each file (`Output.checker`), not the one that is installed: a file
+    the kernel does not take is judged by the Python rules, and the sheet says so. No files, no line."""
     from gcodile import report
-    from gcodile.job import Job
+    from gcodile.job import Job, Output
 
     monkeypatch.setitem(sys.modules, "_gcodile_native", _fake_module(check=lambda **kw: [], VERIFY_VERSION="9.9.9"))
     job = Job("p", _machine(), Stock(100, 80, 6))
-    assert "**Checked by:** `gcodile-verify 9.9.9`" in report.setup_sheet(job, [])
-    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", "check")
-    assert f"**Checked by:** `gcodile.check {check._version()}`" in report.setup_sheet(job, [])
-    monkeypatch.delenv("GCODILE_NATIVE_DISABLE")
-    monkeypatch.setenv("GCODILE_NATIVE", "0")
-    assert f"**Checked by:** `gcodile.check {check._version()}`" in report.setup_sheet(job, [])
+    tool = _tools()["flat-4mm-2f"]
+
+    def out(checker: str) -> Output:
+        return Output(Path("p.nc"), tool, 18000, [], 1.0, Path("p.png"), checker)
+
+    assert "Checked by" not in report.setup_sheet(job, [])
+    assert "**Checked by:** `gcodile-verify 9.9.9`" in report.setup_sheet(job, [out("gcodile-verify 9.9.9")] * 2)
+    both = report.setup_sheet(job, [out("gcodile-verify 9.9.9"), out("gcodile.check 1.0")])
+    assert "**Checked by:** `gcodile-verify 9.9.9 and gcodile.check 1.0`" in both
+    assert check.checker_names([]) == ""
 
 
 def _package(tmp_path: Path) -> Any:
@@ -541,6 +548,8 @@ def _every_code_cases() -> list[tuple[str, tuple, dict[str, Any]]]:
         ("spindle out of range", H + "M3 S30000\n" + GROOVE.format(z=-1), _machine(spindle_control="gcode"), std,
          flat, {"rpm": 30000}),
         ("manual rpm", H + GROOVE.format(z=-1), m, std, flat, {"rpm": 30000}),
+        ("two speeds out of range", H + "M3 S9\nM3 S16\n" + GROOVE.format(z=-1), _machine(spindle_control="gcode"),
+         std, flat, {}),   # reported in the order the file sets them, by both
         ("spindle missing", H + GROOVE.format(z=-1), _machine(spindle_control="gcode"), std, flat, {}),
         ("below safe Z", H + "G0 X10 Y10\nG1 Z-1 F300\nG1 X30 F800\nG0 Z1\n", m, std, flat, {}),
         ("no acceleration", H + GROOVE.format(z=-1), _machine(acceleration=None), std, flat, {}),

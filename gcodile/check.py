@@ -13,6 +13,7 @@ import dataclasses
 import functools
 import json
 import math
+from collections.abc import Iterable
 from importlib import metadata
 from typing import Any
 
@@ -26,8 +27,8 @@ from .model.types import Machine, Preset, StockData, Tool
 from .model.vprofile import vbit_usable_depth
 from .problems import Finding, InputError
 
-__all__ = ["ENGAGE_CELL", "ENGAGE_TOL", "MIN_FLOOR", "XY_TOL", "active_checker", "check", "estimate_minutes",
-           "vbit_engagement"]
+__all__ = ["ENGAGE_CELL", "ENGAGE_TOL", "MIN_FLOOR", "XY_TOL", "active_checker", "check", "checked",
+           "checker_names", "estimate_minutes", "vbit_engagement"]
 
 XY_TOL = 0.001   # mm: X or Y below -XY_TOL is below the zero
 MIN_FLOOR = 0.5  # mm: a pocket floor thinner than this breaks through when the sheet is a little thinner
@@ -110,14 +111,25 @@ def _version() -> str:
         return "0+unknown"
 
 
-def active_checker() -> str:
-    """The checker that `check` runs now: `gcodile-verify <version>` (native, ADR 0015) or `gcodile.check <version>`
-    (the Python rules), for the setup sheets and `package.Result.checker`."""
-    fn = _native.kernel("check")
-    if fn is not None:
-        mod = _native.load()
-        return f"gcodile-verify {getattr(mod, 'VERIFY_VERSION', None) or _version()}"
+def _native_name() -> str:
+    return f"gcodile-verify {getattr(_native.load(), 'VERIFY_VERSION', None) or _version()}"
+
+
+def _python_name() -> str:
     return f"gcodile.check {_version()}"
+
+
+def active_checker() -> str:
+    """The checker that `check` would try first now: `gcodile-verify <version>` (native, ADR 0015) or
+    `gcodile.check <version>` (the Python rules). The setup sheets name the checker that actually ran
+    (`checked`, `checker_names`), since `check` still runs the Python rules for input the kernel does not take."""
+    return _native_name() if _native.kernel("check") is not None else _python_name()
+
+
+def checker_names(names: Iterable[str]) -> str:
+    """The checkers that judged a set of files, for a setup sheet: one name, or several joined with " and " when
+    some files went to the native checker and some to the Python rules; "" when none ran."""
+    return " and ".join(sorted(set(n for n in names if n)))
 
 
 def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None = None,
@@ -131,15 +143,24 @@ def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None =
     counts from there.
 
     Runs the native checker (`gcodile-verify`, kernel `check`) when the extension provides it and the input fits
-    it, else the Python rules: both give the same findings (ADR 0015). The checker only sees the parsed file."""
+    it, else the Python rules: both give the same findings (ADR 0015). The checker only sees the parsed file.
+    `checked` also says which of the two ran."""
+    return checked(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm)[0]
+
+
+def checked(prog: Program, machine: Machine, stock: StockData, tool: Tool | None = None,
+            preset: Preset | None = None, strict_inlay: bool = False,
+            before: list[tuple[Program, Tool]] | None = None, faced: float = 0.0,
+            rpm: int | None = None) -> tuple[list[Finding], str]:
+    """`check`, and the name of the checker that ran (`gcodile-verify <version>` or `gcodile.check <version>`)."""
     if machine.mill is None:
         raise InputError(f"{machine.id} is not a mill; laser checks are not implemented yet")
     fn = _native.kernel("check")
     if fn is not None:
         args = _native_args(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm)
         if args is not None:
-            return [Finding(level, text, code, value) for level, text, code, value in fn(**args)]
-    return _check_py(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm)
+            return [Finding(level, text, code, value) for level, text, code, value in fn(**args)], _native_name()
+    return _check_py(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm), _python_name()
 
 
 _U32 = 2 ** 32   # the Rust model's u32 fields (rpm, flutes): 0 <= v < _U32
@@ -450,7 +471,7 @@ def _check_py(prog: Program, machine: Machine, stock: StockData, tool: Tool | No
                              f"(near X {x0 + ix * res:.1f} Y {y0 + iy * res:.1f}): it breaks through if the sheet "
                              f"is thinner than {stock.thickness:g} mm", "check.floor.too_thin", area))
     lo_rpm, hi_rpm = m.spindle_rpm
-    for s_rpm in set(prog.spindle):
+    for s_rpm in dict.fromkeys(prog.spindle):   # each speed once, in the order the file sets them (as gcodile-verify)
         if not lo_rpm <= s_rpm <= hi_rpm:
             err(f"spindle speed S{s_rpm:.0f} outside {lo_rpm}..{hi_rpm} rpm", "check.spindle.out_of_range")
     if rpm is not None and (m.spindle_control == "manual" or not prog.spindle) and not lo_rpm <= rpm <= hi_rpm:

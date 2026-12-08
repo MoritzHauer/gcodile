@@ -9,7 +9,7 @@
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/`: 10 modules and 4 `.inx` files |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
 | Machine, dialect and tool data | Package data, read with `importlib.resources` by `gcodile/config.py` (profiles, tools) and `gcodile/dialect.py` (controller dialects, ADR 0013) | `gcodile/data/machines/`, `gcodile/data/dialects/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
-| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-post`, `gcodile-vcarve` and `gcodile-verify` (WASM-clean; `gcodile-post` is the G-code writer, `gcodile-vcarve` holds only the `simplify` kernel so far, `gcodile-verify` the heightmap and exact-sweep kernels) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-post/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
+| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-post`, `gcodile-vcarve` and `gcodile-verify` (WASM-clean; `gcodile-post` is the G-code writer, `gcodile-vcarve` the `simplify` and `medial_paths` kernels, `gcodile-verify` the independent checker's rules (ADR 0015) and the heightmap and exact-sweep kernels) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-post/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
 | Benchmark | Its own processes, one per case | `bench/` |
 
 The engine's external contracts (file formats, the process protocol, the G-code dialect, the profiles) are in
@@ -168,8 +168,8 @@ the only crate with pyo3 and rust-numpy), whose `_gcodile_native` exports the ke
 running without the GIL; the array kernels borrow contiguous float64 numpy arrays in place). `check.check` reaches
 `check` through `_native.kernel("check")` (`GCODILE_NATIVE_DISABLE=check`) for canonical input (model records that
 read back unchanged from their JSON, a dialect read from its TOML text and unchanged since, integers that fit) and
-runs the Python rules for anything else; `check.active_checker()` names the checker that runs for the setup sheets
-and `package.Result.checker`, and `tests/test_verify_parity.py` holds the two to the same findings (ADR 0015's
+runs the Python rules for anything else; `check.checked` also returns the name of the checker that ran, which
+`job.Output.checker`, `package.Result.checker` and the setup sheets carry (`check.checker_names`), and `tests/test_verify_parity.py` holds the two to the same findings (ADR 0015's
 parity rule). `gcode.parse` reaches `parse` through `_native.kernel("parse")` (`GCODILE_NATIVE_DISABLE=parse`);
 `post.to_gcode` reaches `post` through `_native.kernel("post")` (`GCODILE_NATIVE_DISABLE=post`) for a dialect read from
 its TOML text, unchanged since, and re-raises its refusals as `InputError`; `vcarve.simplify` reaches `simplify` through

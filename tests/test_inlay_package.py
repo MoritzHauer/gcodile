@@ -111,9 +111,9 @@ def test_rejected_half_leaves_no_file_of_the_pair(folder, monkeypatch):
 def test_file_that_fails_its_own_check_stops_the_pair(folder, monkeypatch):
     def found(prog, *a, **k):
         return [Finding("ERROR", "deeper than the cutter may go", "check.cut.too_deep", 2.5),
-                Finding("ERROR", "N12 G2", "check.gcode.unchecked"), Finding("ERROR", "leaves the board")]
+                Finding("ERROR", "N12 G2", "check.gcode.unchecked"), Finding("ERROR", "leaves the board")], "test"
 
-    monkeypatch.setattr(inlay_package.check, "check", found)
+    monkeypatch.setattr(inlay_package.check, "checked", found)
     monkeypatch.setattr(inlay_package, "verify_pair", lambda *a, **k: pytest.fail("checked a pair of bad files"))
     res = make_inlay_package(read_inlay(data()), folder)
     assert [p.code for p in res.problems][:3] == ["INLAY_CUT_TOO_DEEP", "INLAY_UNCHECKED_CODE", "INLAY_CHECK_FAILED"]

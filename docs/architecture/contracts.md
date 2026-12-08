@@ -48,8 +48,9 @@ on the `PATH` (`gcodile_common.program`), and starts it as a process for four co
   on stderr (`package.reporter`). The prefix is defined on both sides (`package.PROGRESS`,
   `gcodile_progress.PREFIX`). There is no schema file (D10).
 - **Result.** One JSON object on stdout: `ok`, `errors` and `warnings` (each `{text, label}`), `zero_point`,
-  `minutes`, `files`, `checker` (the checker that judged the files, `check.active_checker()`: `gcodile-verify
-  <version>` with the native wheel, else `gcodile.check <version>`, ADR 0015; the setup sheet names it too; an
+  `minutes`, `files`, `checker` (the checker that judged the files, `check.checker_names`: `gcodile-verify
+  <version>` for a file the native kernel judged, `gcodile.check <version>` for one the Python rules judged, both
+  joined with " and " when the files went to both, ADR 0015; the setup sheet names it too; an
   additive key: an extension that does not know it ignores it), for version 2 `router` (every router file in order,
   with its cutter and time; `package.Result.as_dict`), and, when the job has a V-carve, `backends`: `{"geometry":
   "shapely/GEOS", "voronoi": "pyvoronoi" | "boostvoronoi (gcodile-vcarve)"}`, the engines that drew it

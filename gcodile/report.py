@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from shapely.geometry.base import BaseGeometry
 
-from .check import active_checker
+from .check import checker_names
 from .config import Stock
 
 if TYPE_CHECKING:
@@ -52,8 +52,8 @@ def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -
         "",
         f"**Machine:** {m.title} (`{m.id}`)",
         *(["", f"**Engines:** geometry {engines['geometry']}, Voronoi {engines['voronoi']}"] if engines else []),
-        "",
-        f"**Checked by:** `{active_checker()}`",
+        # the checker that judged the files (ADR 0015): the native one, or the Python rules for input it does not take
+        *(["", f"**Checked by:** `{checker}`"] if (checker := checker_names(o.checker for o in outputs)) else []),
         "",
         "## Stock",
         f"- {st.material}, **{st.size_x:g} x {st.size_y:g} mm**, thickness **{st.thickness:g} mm** (measure it!)",

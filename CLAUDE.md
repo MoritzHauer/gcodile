@@ -28,6 +28,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
   Their changes live in `params.json` and `overrides/` next to it (`gcodile code`, the app), never in job.py
   (`docs/code-projects.md`).
   `out/` is generated locally by `gcodile build` and gitignored; only `projects/heart/out/` stays committed as an example. Never edit it by hand.
+  Rebuild it with the native wheel installed: its `SETUP.md` names the checker that ran (`gcodile-verify <version>`).
 - **Through cuts:** slightly too deep beats not cutting through. Default overcut is 0.8 mm (limit `max_spoilboard_cut`).
 - One `.nc` file per tool. Tool changes are manual, and Z gets zeroed again after each one.
 - G-code: ASCII only, G21/G90, the first move is a vertical `G0 Z<safe>`. Spindle commands only when the profile says `spindle_control = "gcode"`.

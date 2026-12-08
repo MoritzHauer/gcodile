@@ -56,6 +56,7 @@ class Output:
     findings: list[Finding]
     minutes: float
     preview: Path
+    checker: str = ""   # the checker that judged this file (`check.checked`, ADR 0015)
 
 
 @dataclass
@@ -138,11 +139,13 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress |
         before = [(p, t) for *_, t, _, p in files[:n]]
         # what the operations tell about their own toolpaths (a V-carving's uncut strokes), then the checks
         findings = [f for tp in by_tool[tool.id] for f in tp.findings]
-        findings += checks.check(prog, job.machine, job.stock, tool, preset, before=before, rpm=rpm)
+        found, checker = checks.checked(prog, job.machine, job.stock, tool, preset, before=before, rpm=rpm)
+        findings += found
         preview = nc.with_suffix(".png")
         sim.render(prog, job.stock, heights, extent, preview, f"{job.name}{suffix} - {tool.id}",
                    result="Simulation: result" if len(files) == 1 else "Simulation: stock after this file")
-        outputs.append(Output(nc, tool, rpm, findings, checks.estimate_minutes(prog, job.machine), preview))
+        outputs.append(Output(nc, tool, rpm, findings, checks.estimate_minutes(prog, job.machine), preview,
+                              checker))
 
     if steps:
         tell("Checking the milled board", None)

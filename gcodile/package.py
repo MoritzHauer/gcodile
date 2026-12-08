@@ -39,7 +39,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from . import medial, settings
-from .check import active_checker
+from .check import checker_names
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
 from .job import Built, Job, Progress, build_job
 from .model.vprofile import VProfile
@@ -355,7 +355,7 @@ def package(path: Path, out: Path, progress: Progress | None = None) -> Result:
     except InputError as e:   # a toolpath that cannot be made (the operation's label is in the message)
         clear(out, name)
         return Result(False, errors=[_labelled(e.finding().text, carved)])
-    res = Result(True, minutes=built.minutes, checker=active_checker())
+    res = Result(True, minutes=built.minutes, checker=checker_names(o.checker for o in built.outputs))
     if carved:   # ADR 0016: which engines drew the V-carving
         res.backends = medial.backends()
     for o in built.outputs:
@@ -414,8 +414,7 @@ def setup_sheet(data: dict, built: Built, res: Result) -> str:
         "",
         f"**Machine:** {job.machine.title}",
         *engine_lines(res.backends),
-        "",
-        f"**Checked by:** `{res.checker or active_checker()}`",
+        *(["", f"**Checked by:** `{res.checker}`"] if res.checker else []),
         "",
         "## Board",
         f"- **{st.size_x:g} x {st.size_y:g} mm** (the Inkscape page), thickness **{st.thickness:g} mm**: measure it. "
@@ -526,8 +525,7 @@ def setup_sheets(data: dict, built: Built, res: Result) -> str:
         "",
         f"**Machine:** {job.machine.title}",
         *engine_lines(res.backends),
-        "",
-        f"**Checked by:** `{res.checker or active_checker()}`",
+        *(["", f"**Checked by:** `{res.checker}`"] if res.checker else []),
         "",
         "## Board",
         f"- **{st.size_x:g} x {st.size_y:g} mm** (the Inkscape page), thickness **{st.thickness:g} mm**: measure it. "
