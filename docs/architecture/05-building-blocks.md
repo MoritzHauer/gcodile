@@ -9,7 +9,7 @@
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/`: 10 modules and 4 `.inx` files |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
 | Machine, dialect and tool data | Package data, read with `importlib.resources` by `gcodile/config.py` (profiles, tools) and `gcodile/dialect.py` (controller dialects, ADR 0013) | `gcodile/data/machines/`, `gcodile/data/dialects/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
-| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-vcarve` and `gcodile-verify` (WASM-clean; `gcodile-vcarve` holds only the `simplify` kernel so far, `gcodile-verify` the heightmap and exact-sweep kernels) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
+| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-post`, `gcodile-vcarve` and `gcodile-verify` (WASM-clean; `gcodile-post` is the G-code writer, `gcodile-vcarve` holds only the `simplify` kernel so far, `gcodile-verify` the heightmap and exact-sweep kernels) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-post/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
 | Benchmark | Its own processes, one per case | `bench/` |
 
 The engine's external contracts (file formats, the process protocol, the G-code dialect, the profiles) are in
@@ -151,18 +151,23 @@ What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken
 
 The Rust workspace in `native/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) holds so far
 `gcodile-model` (core), `gcodile-dialect` (core: the dialect types, the TOML loader and the strict and lenient
-G-code reader, in parity with `gcode.parse`; [ADR 0013](adr/0013-posts-as-data.md)), `gcodile-vcarve` (core, depends
-only on `gcodile-model`; so far only `simplify`, the twin of `gcodile/vcarve.py:simplify`, with no third-party crate),
-`gcodile-verify` (core, depends only on `gcodile-model`, `gcodile-dialect` and `thiserror`; the verifier's numeric
-kernels: `heightmap`, the twin of `gcodile/heightmap.py` with the deepest-pass tracking, and `sweep`, the twin of
-`gcodile/sweep.py`'s exact surface quadtree and V-bit engagement; the checker's rules in `gcodile/check.py` stay in
-Python), and `gcodile-py` (leaf, the only crate with pyo3 and rust-numpy), whose `_gcodile_native` exports the kernels
-`parse`, `simplify`, `heightmap`, `sweep_engagement` and `sweep_surface` (all running without the GIL; the array
-kernels read contiguous float64 numpy arrays in place). `gcode.parse` reaches `parse` through `_native.kernel("parse")`
-(`GCODILE_NATIVE_DISABLE=parse`); `vcarve.simplify` reaches `simplify` through `_native.kernel("simplify")`
-(`GCODILE_NATIVE_DISABLE=simplify`); `heightmap._carve`, `sweep.engagement` and `sweep.surface` reach the verify
-kernels the same way under their own names. Each keeps the numpy code as the reference (`GCODILE_NATIVE=0`).
-`gcodile-post` and the other crates named below do not exist yet. Its rules are checked in CI, every cargo step running in `native/`:
+G-code reader, in parity with `gcode.parse`; [ADR 0013](adr/0013-posts-as-data.md)), `gcodile-post` (core, depends
+only on `gcodile-model` and `gcodile-dialect`: the G-code writer of `gcodile/post.py` with its number format, comment
+wrapping, air frame and arc fit; byte for byte with arcs off, with arcs on gated by path and checker verdict as ADR
+0013 says), `gcodile-vcarve` (core, depends only on `gcodile-model`; so far only `simplify`, the twin of
+`gcodile/vcarve.py:simplify`, with no third-party crate), `gcodile-verify` (core, depends only on `gcodile-model`,
+`gcodile-dialect` and `thiserror`; the verifier's numeric kernels: `heightmap`, the twin of `gcodile/heightmap.py`
+with the deepest-pass tracking, and `sweep`, the twin of `gcodile/sweep.py`'s exact surface quadtree and V-bit
+engagement; the checker's rules in `gcodile/check.py` stay in Python), and `gcodile-py` (leaf, the only crate with
+pyo3 and rust-numpy), whose `_gcodile_native` exports the kernels `parse`, `post`, `simplify`, `heightmap`,
+`sweep_engagement` and `sweep_surface` (all running without the GIL; the array kernels borrow contiguous float64
+numpy arrays in place). `gcode.parse` reaches `parse` through `_native.kernel("parse")` (`GCODILE_NATIVE_DISABLE=parse`);
+`post.to_gcode` reaches `post` through `_native.kernel("post")` (`GCODILE_NATIVE_DISABLE=post`) for a dialect read from
+its TOML text, unchanged since, and re-raises its refusals as `InputError`; `vcarve.simplify` reaches `simplify` through
+`_native.kernel("simplify")` (`GCODILE_NATIVE_DISABLE=simplify`); `heightmap._carve`, `sweep.engagement` and
+`sweep.surface` reach the verify kernels the same way under their own names. Each keeps the Python/numpy code as the
+reference (`GCODILE_NATIVE=0`). The other crates named below do not exist yet. Its rules are checked in CI, every cargo
+step running in `native/`:
 
 - `scripts/check_rust_layers.py` (`rust-layers`) reads `cargo metadata` twice, unfiltered (every target) and with
   `--filter-platform wasm32-unknown-unknown`, following normal and build edges, never dev-dependencies. In both

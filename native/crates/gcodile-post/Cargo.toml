@@ -1,0 +1,12 @@
+[package]
+name = "gcodile-post"
+description = "The G-code writer (ADR 0013): toolpaths plus a post context plus a dialect into G-code text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gcodile-dialect.workspace = true
+gcodile-model.workspace = true
+thiserror.workspace = true
