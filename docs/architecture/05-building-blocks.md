@@ -115,7 +115,9 @@ These rules are `import-linter` contracts in `[tool.importlinter]` of `pyproject
 
 1. **Independence** (`independence`): `gcodile.gcode`, `gcodile.check`, `gcodile.sweep`, `gcodile.heightmap`, `gcodile.sim` and
    `gcodile.milled` must not import `ops`, `passes`, `vcarve`, `medial`, `inlay`, `stack`, `plate`. This keeps Q1
-   true and is the single most valuable rule.
+   true and is the single most valuable rule. It holds in both languages: the checker's Rust twin `gcodile-verify`
+   depends on no generator crate (`rust-layers`, [Rust crate graph rules](#rust-crate-graph-rules),
+   [ADR 0015](adr/0015-verifier-independence-across-two-languages.md)).
 2. **Layers** (`layers`), four layers:
    `__main__`, `app` > `workflow`, `code`, `plate`, `plate_layers`, `stack`, `inlay_package`, `package` >
    `ops`, `passes`, `vcarve`, `medial`, `inlay`, `inlay_model`, `inlay_outline`, `pieces`, `nest`, `plan`, `laser.build` >
@@ -156,12 +158,17 @@ only on `gcodile-model` and `gcodile-dialect`: the G-code writer of `gcodile/pos
 wrapping, air frame and arc fit; byte for byte with arcs off, with arcs on gated by path and checker verdict as ADR
 0013 says), `gcodile-vcarve` (core, depends only on `gcodile-model`; so far only `simplify`, the twin of
 `gcodile/vcarve.py:simplify`, with no third-party crate), `gcodile-verify` (core, depends only on `gcodile-model`,
-`gcodile-dialect` and `thiserror`; the verifier's numeric kernels: `heightmap`, the twin of `gcodile/heightmap.py`
-with the deepest-pass tracking, and `sweep`, the twin of `gcodile/sweep.py`'s exact surface quadtree and V-bit
-engagement; the checker's rules in `gcodile/check.py` stay in Python), and `gcodile-py` (leaf, the only crate with
-pyo3 and rust-numpy), whose `_gcodile_native` exports the kernels `parse`, `post`, `simplify`, `heightmap`,
-`sweep_engagement` and `sweep_surface` (all running without the GIL; the array kernels borrow contiguous float64
-numpy arrays in place). `gcode.parse` reaches `parse` through `_native.kernel("parse")` (`GCODILE_NATIVE_DISABLE=parse`);
+`gcodile-dialect` and `thiserror`: the independent checker of ADR 0015. `check`, the twin of `gcodile/check.py`'s
+rules with the same finding codes; `heightmap`, the twin of `gcodile/heightmap.py` with the deepest-pass tracking;
+and `sweep`, the twin of `gcodile/sweep.py`'s exact surface quadtree and V-bit engagement), and `gcodile-py` (leaf,
+the only crate with pyo3 and rust-numpy), whose `_gcodile_native` exports the kernels `parse`, `post`, `simplify`,
+`heightmap`, `sweep_engagement`, `sweep_surface` and `check` and the constant `VERIFY_VERSION` (all running without
+the GIL; the array kernels borrow contiguous float64 numpy arrays in place). `check.check` reaches `check` through
+`_native.kernel("check")` (`GCODILE_NATIVE_DISABLE=check`) for canonical input (model records that read back
+unchanged from their JSON, a dialect read from its TOML text and unchanged since, integers that fit) and runs the
+Python rules for anything else; `check.active_checker()` names the checker that runs for the setup sheets and
+`package.Result.checker`, and `tests/test_verify_parity.py` holds the two to the same findings (ADR 0015's parity
+rule). `gcode.parse` reaches `parse` through `_native.kernel("parse")` (`GCODILE_NATIVE_DISABLE=parse`);
 `post.to_gcode` reaches `post` through `_native.kernel("post")` (`GCODILE_NATIVE_DISABLE=post`) for a dialect read from
 its TOML text, unchanged since, and re-raises its refusals as `InputError`; `vcarve.simplify` reaches `simplify` through
 `_native.kernel("simplify")` (`GCODILE_NATIVE_DISABLE=simplify`); `heightmap._carve`, `sweep.engagement` and

@@ -44,6 +44,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 
 ## Extending
 - New mill operation: a class with `generate(job) -> Toolpath` (see `Profile` in `gcodile/ops.py`), plus a test that proves the result through the simulation (see `test_heart_has_tabs_and_cuts_through`).
-- New safety rule: in `gcodile/check.py`, with a case in `test_checker_catches`.
+- New safety rule: in `gcodile/check.py` and into `gcodile-verify` (`native/crates/gcodile-verify/src/check.rs`,
+  ADR 0015), with a case in `test_checker_catches`; `tests/test_verify_parity.py` holds the two to the same findings.
 - The checker only works on parsed output. Keep it that way, so it can check files from other software too.
 - Laser support (ROADMAP phase 3) gets its own modules (`gcodile/laser/`). Don't bolt it into the mill code.

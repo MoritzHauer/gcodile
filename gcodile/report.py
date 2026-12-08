@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from shapely.geometry.base import BaseGeometry
 
+from .check import active_checker
 from .config import Stock
 
 if TYPE_CHECKING:
@@ -46,6 +47,8 @@ def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -
         f"**Status:** {'DO NOT RUN - see errors below' if errors else 'all checks passed'}",
         "",
         f"**Machine:** {m.title} (`{m.id}`)",
+        "",
+        f"**Checked by:** `{active_checker()}`",
         "",
         "## Stock",
         f"- {st.material}, **{st.size_x:g} x {st.size_y:g} mm**, thickness **{st.thickness:g} mm** (measure it!)",

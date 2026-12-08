@@ -8,7 +8,7 @@
     "embedded_filename": false,
     "checksum_scope": "decompressed"
   },
-  "recorded_at_git_sha": "674ed81f072bfc2550792637db0d392f2463f2c4",
+  "recorded_at_git_sha": "49b06b8d799eb8042253b74778d09cdb120a443b",
   "environment": {
     "python": "3.13.5",
     "numpy": "2.5.5",
@@ -41,9 +41,9 @@
       "compressed": true
     },
     "b2-vcarve-clear/findings.json": {
-      "sha256": "2d192d42e22504cda79b680f4b07012e9340ac0948feef390d19145cee7ca54a",
-      "size_bytes": 2893,
-      "stored_bytes": 2893,
+      "sha256": "0d6f918dfc43ba84b087b773585a1f5a708df824c019b6d67acf39ee814e90b2",
+      "size_bytes": 2905,
+      "stored_bytes": 2905,
       "compressed": false
     },
     "b2-vcarve-clear/input.json": {
@@ -83,9 +83,9 @@
       "compressed": true
     },
     "b2-vcarve-plain/findings.json": {
-      "sha256": "ced649278ff78ecfe6668157c0b1dd1bcbf3ad7dc548a23b3960ac4b95b1dd10",
-      "size_bytes": 2540,
-      "stored_bytes": 2540,
+      "sha256": "894d8a63e753e7572ac96c5262ee3551488c5fecb7580abd6ea14b18ac11f1e6",
+      "size_bytes": 2568,
+      "stored_bytes": 2568,
       "compressed": false
     },
     "b2-vcarve-plain/input.json": {
@@ -119,9 +119,9 @@
       "compressed": false
     },
     "checker-adversarial/findings.json": {
-      "sha256": "f83c8423c6b40af68f732689691bbce5a53866ae47ad9b4f6148fad8d6079417",
-      "size_bytes": 43176,
-      "stored_bytes": 43176,
+      "sha256": "1d8e87d7ffb99758d0e8426d3da2b48310888aae8205285eb49aefcc0deb01bd",
+      "size_bytes": 43235,
+      "stored_bytes": 43235,
       "compressed": false
     },
     "checker-adversarial/input.json": {
@@ -149,9 +149,9 @@
       "compressed": true
     },
     "heart-profile/findings.json": {
-      "sha256": "8d80611fcd0b0a27d31f5a9e1f26243aff69a579ffc1af1100a152e919697d1d",
-      "size_bytes": 2714,
-      "stored_bytes": 2714,
+      "sha256": "f9f96f56b38715f4c55bead8f281e8f866be02aa9aa4b7bcdf3b35c1ca32b1d3",
+      "size_bytes": 2740,
+      "stored_bytes": 2740,
       "compressed": false
     },
     "heart-profile/input.json": {
@@ -221,9 +221,9 @@
       "compressed": true
     },
     "notch-inlay-nc/findings.json": {
-      "sha256": "dfc0d54d365f74641daf940fc035f5ecfca8165c2224af7e7678d4fa74e62777",
-      "size_bytes": 6645,
-      "stored_bytes": 6645,
+      "sha256": "b5a180ce68a1b4439353752a1ea115f50227fb9b6207f7016d63745a4a55017b",
+      "size_bytes": 6671,
+      "stored_bytes": 6671,
       "compressed": false
     },
     "notch-inlay-nc/inlay_spec.json": {
@@ -263,9 +263,9 @@
       "compressed": true
     },
     "pocket-and-trace/findings.json": {
-      "sha256": "58ac2d993a65e39d057e23152196668348078ab223a121b45d5da0118797234d",
-      "size_bytes": 3149,
-      "stored_bytes": 3149,
+      "sha256": "db15eedbc0602b023bee2d0f446009ce8443ab4941d9edfc1687cdb98be94734",
+      "size_bytes": 3147,
+      "stored_bytes": 3147,
       "compressed": false
     },
     "pocket-and-trace/input.json": {
@@ -299,9 +299,9 @@
       "compressed": true
     },
     "sign-vengrave/findings.json": {
-      "sha256": "670a1649b812ae024cd9474fe092a9c658689de113437451d4e4566f69a4bad5",
-      "size_bytes": 1276,
-      "stored_bytes": 1276,
+      "sha256": "772bfc6242a5dec7db7dfed307f4b6195ab477f1466b7f6876ad8fa36f50de40",
+      "size_bytes": 1290,
+      "stored_bytes": 1290,
       "compressed": false
     },
     "sign-vengrave/input.json": {
@@ -341,9 +341,9 @@
       "compressed": true
     },
     "star-clear/findings.json": {
-      "sha256": "13da9cd09166ad48edb8ba9d23d41b25f16b9eb38da15d08b77cd71d7ce1d90a",
-      "size_bytes": 2887,
-      "stored_bytes": 2887,
+      "sha256": "d03fda293f2f7500b818571629fcd59924510fa50d15dfdcb9331a03cb4ddcd2",
+      "size_bytes": 2899,
+      "stored_bytes": 2899,
       "compressed": false
     },
     "star-clear/input.json": {

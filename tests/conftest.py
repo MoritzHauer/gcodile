@@ -88,6 +88,11 @@ SLOW = {
     "test_plate.py": [
         "test_laser_handoff_mill_first_marks_line_up", "test_layered_plate_turns_a_wheel", "test_cli_plate_layers",
     ],
+    "test_verify_parity.py": [  # both checkers on the large goldens, 300 random programs, a V-carve built twice
+        "test_native_check_matches_python_on_the_large_goldens",
+        "test_native_check_matches_python_on_many_random_programs",
+        "test_either_build_judged_by_either_checker[b2-vcarve-plain]",
+    ],
     "test_vbit_sim.py": ["test_carving_matches_the_stamp_by_stamp_loop", "test_grid_scan_equals_every_move_at_every_point"],
     "test_vcarve.py": [
         "test_the_public_shape_is_carved_to_its_sections", "test_a_lowered_reference_widens_the_top",

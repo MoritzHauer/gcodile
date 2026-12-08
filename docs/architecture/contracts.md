@@ -48,8 +48,10 @@ on the `PATH` (`gcodile_common.program`), and starts it as a process for four co
   on stderr (`package.reporter`). The prefix is defined on both sides (`package.PROGRESS`,
   `gcodile_progress.PREFIX`). There is no schema file (D10).
 - **Result.** One JSON object on stdout: `ok`, `errors` and `warnings` (each `{text, label}`), `zero_point`,
-  `minutes`, `files` and, for version 2, `router` (every router file in order, with its cutter and time;
-  `package.Result.as_dict`). Exit code 0 when `ok`, else 1; input that cannot be made is an `errors` entry, not
+  `minutes`, `files`, `checker` (the checker that judged the files, `check.active_checker()`: `gcodile-verify
+  <version>` with the native wheel, else `gcodile.check <version>`, ADR 0015; the setup sheet names it too) and, for
+  version 2, `router` (every router file in order, with its cutter and time; `package.Result.as_dict`). The key is
+  additive: an extension that does not know it ignores it. Exit code 0 when `ok`, else 1; input that cannot be made is an `errors` entry, not
   exit code 2 (`package.main`). No schema file (D10).
 - **Output file names.** `<name>.nc`, `.png`, `.svg`, `_milled.png`, `_milled.jpg`, `SETUP.md`, and
   `<name>_<n>_<cutter>.nc|png` for each cutter of a multi-cutter job (`package.outputs`, `PER_CUTTER`, `_name`).

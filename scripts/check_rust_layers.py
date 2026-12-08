@@ -11,7 +11,8 @@ exactly the WebAssembly build's graph and features. Rules 1-4 run in both passes
    and no third-party crate it shares with a generator crate's closure, unless that crate is in the shared base
    (the closure of `gcodile-model` and `gcodile-dialect`, plus `SHARED_VERIFY_ALLOWLIST`).
 2. Layer rules (ADR 0014 crate table): `gcodile-model` reaches no workspace crate, `gcodile-dialect` only
-   `gcodile-model` (so never `gcodile-post`); `gcodile-plan` has no path to `gcodile-verify`.
+   `gcodile-model` (so never `gcodile-post`), `gcodile-post` and `gcodile-verify` only those two;
+   `gcodile-plan` has no path to `gcodile-verify`.
 3. No path dependency outside the workspace: every package without a `source` is a workspace member (all crates,
    core and leaf alike; `cargo deny` does not check this).
 4. Core crates (ADR 0014): every workspace crate not in `LEAF_CRATES` is a core crate, so a new crate is fenced the
@@ -64,6 +65,7 @@ ALLOWED_WORKSPACE_DEPS: dict[str, frozenset[str]] = {
     MODEL: frozenset(),
     DIALECT: frozenset({MODEL}),
     POST: frozenset({MODEL, DIALECT}),
+    VERIFY: frozenset({MODEL, DIALECT}),   # ADR 0015: the checker reads parsed files against model data, nothing else
 }
 
 GENERATOR_CRATES = frozenset({

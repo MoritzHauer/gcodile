@@ -303,7 +303,15 @@ def test_verifier_rules_run_in_the_wasm32_pass_too() -> None:
     clean = verify_base().build()
     dirty = verify_base().dep("gcodile-verify", "gcodile-post").build()
     errs = layers.check_all(clean, dirty)
-    assert len(errs) == 1 and errs[0].startswith("[wasm32-unknown-unknown]")
+    assert errs and all(e.startswith("[wasm32-unknown-unknown]") for e in errs), errs
+
+
+def test_verifier_reaches_only_model_and_dialect_in_the_workspace() -> None:
+    # a workspace crate that is no generator is still outside the verifier's allowed deps (ADR 0015)
+    assert layers.ALLOWED_WORKSPACE_DEPS["gcodile-verify"] == frozenset({"gcodile-model", "gcodile-dialect"})
+    m = verify_base().dep("gcodile-verify", "gcodile-util").dep("gcodile-util", "gcodile-model")
+    assert_fails(m, "layer rule: gcodile-verify must not depend on gcodile-util",
+                 "allowed workspace deps: gcodile-dialect, gcodile-model")
 
 
 # -- dialect and plan ------------------------------------------------------------------------------------------------

@@ -71,6 +71,7 @@ version = "0.1.0"
 dependencies = [
  "gcodile-dialect",
  "gcodile-model",
+ "serde_json",
  "thiserror",
 ]
 

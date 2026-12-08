@@ -1,6 +1,6 @@
 [package]
 name = "gcodile-verify"
-description = "Verifier kernels (ADR 0015): heightmap simulation and the exact engagement sweep"
+description = "The independent checker (ADR 0015): the checker's rules, heightmap simulation and the exact engagement sweep"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,3 +12,8 @@ publish.workspace = true
 gcodile-dialect.workspace = true
 gcodile-model.workspace = true
 thiserror.workspace = true
+
+# tests only: reads the recorded findings of tests/golden/checker-adversarial (dev-dependencies are exempt from
+# the layer rules; serde_json is already in the workspace, through gcodile-py)
+[dev-dependencies]
+serde_json.workspace = true

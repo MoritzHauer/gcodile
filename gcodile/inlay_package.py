@@ -325,6 +325,8 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
         "",
         f"**Machine:** {plan.config.machine.title}",
         "",
+        f"**Checked by:** `{check.active_checker()}`",
+        "",
         "## Boards",
         f"- Base board (gets the pocket): **{spec.stock_x:g} x {spec.stock_y:g} mm**, thickness "
         f"**{spec.base_thickness:g} mm**.",

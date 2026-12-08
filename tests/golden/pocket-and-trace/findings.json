@@ -31,7 +31,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 2.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 2.0
         },
         {
           "level": "INFO",
@@ -94,7 +94,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 2 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "INFO",

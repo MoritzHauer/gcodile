@@ -160,21 +160,18 @@ def quality(files: list[tuple[Path, Any]], region: BaseGeometry | None, stock: t
     }
 
 
+# the text of another program's report (`bench/cases.py`); gcodile's own findings carry the number in `value`
 BITE = re.compile(r"(?:removes|cut per pass|cuts) ([0-9.]+) mm")
+# the findings whose `value` is the deepest bite of the file (ADR 0015: read the value, never the wording)
+BITE_CODES = frozenset({"check.cut.too_deep", "check.info.vbit_cut_depth", "check.info.cut_depth"})
 
 
 def bite_of(findings: list) -> float | None:
-    """The worst bite a checker run reports: the `check.cut.too_deep` value, else the 'deepest cut per pass' note."""
+    """The worst bite a checker run reports: the `value` of `check.cut.too_deep`, `check.info.vbit_cut_depth` or
+    `check.info.cut_depth`. Only the value counts, so the Rust checker's wording cannot change it (ADR 0015)."""
     from gcodile.model.findings import canonical_code
-    worst = None
-    for f in findings:
-        v = f.value if canonical_code(f.code) == "check.cut.too_deep" and f.value is not None else None
-        if v is None:
-            m = BITE.search(f.text)
-            v = float(m.group(1)) if m else None
-        if v is not None:
-            worst = v if worst is None else max(worst, v)
-    return worst
+    vals = [float(f.value) for f in findings if canonical_code(f.code) in BITE_CODES and f.value is not None]
+    return max(vals) if vals else None
 
 
 def bite_of_text(text: str) -> float | None:

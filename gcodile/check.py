@@ -1,21 +1,33 @@
 """Safety checks on parsed G-code against machine, stock and tool data.
 
 Levels: ERROR = do not run this file, WARNING = look at it, INFO = facts.
+
+Two checkers judge the same parsed file (ADR 0015): the rules below, and their native twin in the Rust crate
+`gcodile-verify` (kernel `check`), which `check` runs when the extension provides it. The rules here stay the oracle:
+the parity tests (`tests/test_verify_parity.py`) hold the native findings to them. `active_checker` names the
+checker that runs, for the setup sheets.
 """
 from __future__ import annotations
 
+import dataclasses
+import functools
+import json
 import math
+from importlib import metadata
+from typing import Any
 
 import numpy as np
 
-from . import heightmap, sweep
-from .dialect import load_dialect
-from .gcode import Program
+from . import _native, heightmap, sweep
+from .dialect import Dialect, load_dialect, parse_dialect_toml
+from .gcode import Program, Segment
+from .model.schemas import from_dict, to_dict
 from .model.types import Machine, Preset, StockData, Tool
 from .model.vprofile import vbit_usable_depth
 from .problems import Finding, InputError
 
-__all__ = ["ENGAGE_CELL", "ENGAGE_TOL", "MIN_FLOOR", "XY_TOL", "check", "estimate_minutes", "vbit_engagement"]
+__all__ = ["ENGAGE_CELL", "ENGAGE_TOL", "MIN_FLOOR", "XY_TOL", "active_checker", "check", "estimate_minutes",
+           "vbit_engagement"]
 
 XY_TOL = 0.001   # mm: X or Y below -XY_TOL is below the zero
 MIN_FLOOR = 0.5  # mm: a pocket floor thinner than this breaks through when the sheet is a little thinner
@@ -91,6 +103,23 @@ def vbit_engagement(prog: Program, stock: StockData, tool: Tool, limit: float,
     return worst, line
 
 
+def _version() -> str:
+    try:
+        return metadata.version("gcodile")
+    except metadata.PackageNotFoundError:
+        return "0+unknown"
+
+
+def active_checker() -> str:
+    """The checker that `check` runs now: `gcodile-verify <version>` (native, ADR 0015) or `gcodile.check <version>`
+    (the Python rules), for the setup sheets and `package.Result.checker`."""
+    fn = _native.kernel("check")
+    if fn is not None:
+        mod = _native.load()
+        return f"gcodile-verify {getattr(mod, 'VERIFY_VERSION', None) or _version()}"
+    return f"gcodile.check {_version()}"
+
+
 def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None = None,
           preset: Preset | None = None, strict_inlay: bool = False,
           before: list[tuple[Program, Tool]] | None = None, faced: float = 0.0,
@@ -99,7 +128,183 @@ def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None =
     plunge and depth per pass above the cutter's values and cuts at the stock edge are errors, not warnings.
     `before` = the files run earlier on the same stock (their cuts count for the V-bit's depth per pass).
     `faced` = mm the file itself first faces off the whole stock top: the cutting length a deeper cut needs
-    counts from there."""
+    counts from there.
+
+    Runs the native checker (`gcodile-verify`, kernel `check`) when the extension provides it and the input fits
+    it, else the Python rules: both give the same findings (ADR 0015). The checker only sees the parsed file."""
+    if machine.mill is None:
+        raise InputError(f"{machine.id} is not a mill; laser checks are not implemented yet")
+    fn = _native.kernel("check")
+    if fn is not None:
+        args = _native_args(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm)
+        if args is not None:
+            return [Finding(level, text, code, value) for level, text, code, value in fn(**args)]
+    return _check_py(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm)
+
+
+_U32 = 2 ** 32   # the Rust model's u32 fields (rpm, flutes): 0 <= v < _U32
+_I64 = 2 ** 63   # the kernel's i64 arguments (rpm, line numbers): -_I64 <= v < _I64
+
+_TOOL_TYPES = ("flat", "ball", "vbit")   # the closed enums of model.schema.json the Rust model reads
+_MACHINE_KINDS = ("mill", "laser")
+_SPINDLE_CONTROLS = ("manual", "gcode")
+_LASER_SOURCES = ("co2", "fiber", "diode")
+_LASER_MOTIONS = ("gantry", "galvo")
+
+
+def _sweepable(t: Tool) -> bool:
+    return t.type == "flat" or (t.type == "vbit" and bool(t.angle))
+
+
+@functools.lru_cache(maxsize=8)
+def _from_source(source: str) -> Dialect:
+    return parse_dialect_toml(source)
+
+
+def _native_dialect(name: str) -> Dialect | None:
+    """The machine's dialect when the native kernel reads the same one from its TOML text: a `Dialect` built or
+    changed by hand has no text, or a stale one (as in `post._native_fits`)."""
+    try:
+        d = load_dialect(name)
+        return d if d.source and _from_source(d.source) == d else None
+    except InputError:
+        return None
+
+
+_RECORDS = (Machine, StockData, Tool, Preset)
+
+
+def _same_values(a: Any, b: Any) -> bool:
+    """`a == b` field by field and item by item: a subclass (`config.Stock`) is its model record, a list its tuple,
+    but a str is no number and a float no int."""
+    if isinstance(a, tuple | list) and isinstance(b, tuple | list):
+        return len(a) == len(b) and all(_same_values(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same_values(a[k], b[k]) for k in a)
+    if dataclasses.is_dataclass(b) and not isinstance(b, type):
+        return (dataclasses.is_dataclass(a) and not isinstance(a, type)
+                and all(_same_values(getattr(a, f.name), getattr(b, f.name)) for f in dataclasses.fields(b)))
+    return bool(a == b)
+
+
+def _record_json(obj: Any) -> str | None:
+    """The `schemas.to_dict` JSON of a model record for the native kernel, or None when the Rust model would not
+    read back the same record: a number JSON has no spelling for (NaN, inf, too large), or a field `to_dict`
+    coerces (a str where a number belongs, a float where an int belongs)."""
+    base = next((c for c in _RECORDS if isinstance(obj, c)), None)
+    if base is None:
+        return None
+    try:
+        text = json.dumps(to_dict(obj), allow_nan=False)
+        same = _same_values(obj, from_dict(base, json.loads(text)))
+    except (TypeError, ValueError, OverflowError, KeyError, IndexError):
+        return None
+    return text if same else None
+
+
+def _closed_values_fit(machine: Machine, tools: list[Tool], presets: list[Preset]) -> bool:
+    """The model's enums and unsigned integers hold values the Rust model reads (records that passed
+    `_record_json`, so the fields have their types)."""
+    m, laser = machine.mill, machine.laser
+    all_presets = [*presets, *(p for t in tools for p in t.presets.values())]
+    return (m is not None and machine.kind in _MACHINE_KINDS and m.spindle_control in _SPINDLE_CONTROLS
+            and all(0 <= v < _U32 for v in m.spindle_rpm)
+            and (laser is None or (laser.source in _LASER_SOURCES and laser.motion in _LASER_MOTIONS))
+            and all(t.type in _TOOL_TYPES and 0 <= t.flutes < _U32 for t in tools)
+            and all(0 <= p.rpm < _U32 for p in all_presets))
+
+
+def _real(v: object) -> bool:
+    """A real number (not a bool) that converts to a float64 without overflow."""
+    if isinstance(v, bool | np.bool_) or not isinstance(v, int | float | np.integer | np.floating):
+        return False
+    try:
+        float(v)
+    except OverflowError:
+        return False
+    return True
+
+
+def _count(v: object) -> bool:
+    """A non-negative integer that fits in the kernel's i64 / usize (line numbers, line lengths)."""
+    return isinstance(v, int | np.integer) and not isinstance(v, bool) and 0 <= int(v) < _I64
+
+
+def _segments_fit(segments: list[Segment], feeds: bool) -> bool:
+    return all(isinstance(s, Segment) and _count(s.line)
+               and (not feeds or s.feed is None or (_real(s.feed) and not math.isnan(s.feed)))
+               for s in segments)
+
+
+def _native_args(prog: Program, machine: Machine, stock: StockData, tool: Tool | None, preset: Preset | None,
+                 strict_inlay: bool, before: list[tuple[Program, Tool]] | None, faced: float,
+                 rpm: Any) -> dict[str, Any] | None:
+    """The keyword arguments of the native kernel `check` when it takes this input as it is, else None (and the
+    Python rules run, and raise what they raise). It takes: model records the Rust model reads back unchanged,
+    the dialect's own TOML text, an rpm that fits in an i64, a program of plain strings and numbers (feeds that are
+    numbers or missing, line numbers and lengths that fit), and earlier files with a cutter the exact sweep knows."""
+    m = machine.mill
+    if not (isinstance(prog, Program) and isinstance(machine, Machine) and m is not None
+            and isinstance(stock, StockData) and (tool is None or isinstance(tool, Tool))
+            and (preset is None or isinstance(preset, Preset))):
+        return None
+    if rpm is not None and (isinstance(rpm, bool) or not isinstance(rpm, int | np.integer)
+                            or not -_I64 <= int(rpm) < _I64):
+        return None
+    earlier = list(before or [])
+    if not all(isinstance(e, tuple | list) and len(e) == 2 and isinstance(e[0], Program) and isinstance(e[1], Tool)
+               for e in earlier):
+        return None
+    if not (_real(faced) and all(_sweepable(t) for _, t in earlier)
+            and all(isinstance(p, str) for p in prog.problems) and all(isinstance(c, str) for c in prog.seen)
+            and all(_real(v) for v in prog.spindle) and all(_count(n) for n in prog.lengths)
+            and _segments_fit(prog.segments, feeds=True)
+            and all(_segments_fit(p.segments, feeds=False) for p, _ in earlier)):
+        return None
+    machine_json, stock_json = _record_json(machine), _record_json(stock)
+    tool_json = None if tool is None else _record_json(tool)
+    preset_json = None if preset is None else _record_json(preset)
+    before_json = [_record_json(t) for _, t in earlier]
+    if (machine_json is None or stock_json is None or (tool is not None and tool_json is None)
+            or (preset is not None and preset_json is None) or any(j is None for j in before_json)):
+        return None
+    tools = ([] if tool is None else [tool]) + [t for _, t in earlier]
+    if not _closed_values_fit(machine, tools, [] if preset is None else [preset]):
+        return None
+    d = _native_dialect(m.dialect)
+    if d is None:
+        return None
+    try:
+        segs, lines = _segment_arrays(prog.segments)
+        if segs.shape[0] != len(prog.segments):   # moves with more or fewer than 3 coordinates
+            return None
+        rapid = np.array([bool(s.rapid) for s in prog.segments], dtype=np.bool_)
+        feed = np.array([np.nan if s.feed is None else float(s.feed) for s in prog.segments], dtype=np.float64)
+        arrays = [_segment_arrays(p.segments) for p, _ in earlier]
+        if any(s.shape[0] != len(p.segments) for (s, _), (p, _) in zip(arrays, earlier, strict=True)):
+            return None
+    except (TypeError, ValueError, OverflowError):   # coordinates that are not three plain numbers
+        return None
+    return {"segments": segs, "lines": lines, "rapid": rapid, "feed": feed,
+            "problems": list(prog.problems), "seen": sorted(prog.seen),
+            "spindle": [float(v) for v in prog.spindle], "lengths": [int(n) for n in prog.lengths],
+            "machine_json": machine_json, "stock_json": stock_json, "tool_json": tool_json,
+            "preset_json": preset_json, "dialect_toml": d.source, "strict_inlay": bool(strict_inlay),
+            "before": [(s, ln, j) for (s, ln), j in zip(arrays, before_json, strict=True)],
+            "faced": float(faced), "rpm": None if rpm is None else int(rpm)}
+
+
+def _segment_arrays(segments: list[Segment]) -> tuple[np.ndarray, np.ndarray]:
+    """`(K, 6)` start and end per move and the `(K,)` G-code lines, as the native kernels take them."""
+    segs = np.array([(*s.start, *s.end) for s in segments], dtype=np.float64).reshape(-1, 6)
+    return np.ascontiguousarray(segs), np.array([s.line for s in segments], dtype=np.int64)
+
+
+def _check_py(prog: Program, machine: Machine, stock: StockData, tool: Tool | None = None,
+              preset: Preset | None = None, strict_inlay: bool = False,
+              before: list[tuple[Program, Tool]] | None = None, faced: float = 0.0,
+              rpm: int | None = None) -> list[Finding]:
+    """The checker's rules in Python, the oracle of the native checker (see `check`)."""
     if machine.mill is None:
         raise InputError(f"{machine.id} is not a mill; laser checks are not implemented yet")
     m = machine.mill
@@ -161,15 +366,16 @@ def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None =
     floor = -stock.thickness - m.max_spoilboard_cut
     if lo[2] < floor - 1e-6:
         err(f"cuts {-(lo[2] + stock.thickness):.2f} mm into the spoilboard "
-            f"(allowed {m.max_spoilboard_cut} mm)", "check.depth.spoilboard")
+            f"(allowed {float(m.max_spoilboard_cut)} mm)", "check.depth.spoilboard")
     if tool and -lo[2] - faced > tool.flute_length:
-        err(f"depth {-lo[2] - faced:.1f} mm > flute length {tool.flute_length} mm of {tool.id}",
+        err(f"depth {-lo[2] - faced:.1f} mm > flute length {float(tool.flute_length)} mm of {tool.id}",
             "check.depth.flute_length")
     elif tool and tool.type == "vbit" and tool.angle and -lo[2] > vbit_usable_depth(tool) + 1e-9:
         err(f"depth {-lo[2]:.2f} mm is deeper than {tool.id} cuts ({vbit_usable_depth(tool):.2f} mm with its "
             f"cutting diameter {tool.diameter:g} mm and tip {tool.tip_flat:g} mm)", "check.depth.vbit_usable")
     if lo[2] > -stock.thickness + 1e-6:
-        info(f"not cut through: deepest point {lo[2]:.2f} mm, stock {stock.thickness} mm", "check.info.not_through")
+        info(f"not cut through: deepest point {lo[2]:.2f} mm, stock {float(stock.thickness)} mm",
+             "check.info.not_through")
 
     # Rapids must never touch material
     # (a straight vertical retract out of the cut is fine)
@@ -220,8 +426,8 @@ def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None =
                              f"line {line}: the V-bit removes {doc:.2f} mm at once (max {preset.stepdown:g} mm)",
                              "check.cut.too_deep", doc))
         else:
-            info(f"Deepest V-bit cut per pass {doc:.2f} mm (max {preset.stepdown:g} mm)",
-                 "check.info.vbit_cut_depth")
+            f.append(Finding("INFO", f"Deepest V-bit cut per pass {doc:.2f} mm (max {preset.stepdown:g} mm)",
+                             "check.info.vbit_cut_depth", doc))
     if preset and tool and tool.type in ("flat", "ball") and cut:
         (doc, line), heights, (x0, x1, y0, _) = heightmap.depth_and_surface(prog, stock, tool)
         if doc > preset.stepdown + 0.01:
@@ -229,19 +435,20 @@ def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None =
                              f"line {line}: cuts {doc:.2f} mm deep in one pass (recommended max "
                              f"{preset.stepdown:g} mm)", "check.cut.too_deep", doc))
         else:
-            info(f"Deepest cut per pass {doc:.2f} mm (recommended max {preset.stepdown:g} mm)",
-                 "check.info.cut_depth")
+            f.append(Finding("INFO", f"Deepest cut per pass {doc:.2f} mm (recommended max {preset.stepdown:g} mm)",
+                             "check.info.cut_depth", doc))
         # Floors left under pockets and grooves: too thin, and they break through on a thinner sheet.
         # Only areas count: the slopes where a cut climbs onto a holding tab are one cell wide.
         left = heights + stock.thickness
         thin = np.pad((left > 0.02) & (left < MIN_FLOOR), 1)
         thin = thin[1:-1, 1:-1] & thin[:-2, 1:-1] & thin[2:, 1:-1] & thin[1:-1, :-2] & thin[1:-1, 2:]
         res = (x1 - x0) / heights.shape[1]
-        if thin.sum() * res * res > 1.0:
+        area = float(thin.sum() * res * res)
+        if area > 1.0:
             iy, ix = np.unravel_index(np.argmin(np.where(thin, left, np.inf)), left.shape)
-            advise(f"pocket floor only {left[iy, ix]:.2f} mm thick over {thin.sum() * res * res:.0f} mm² "
-                   f"(near X {x0 + ix * res:.1f} Y {y0 + iy * res:.1f}): it breaks through if the sheet is "
-                   f"thinner than {stock.thickness:g} mm", "check.floor.too_thin")
+            f.append(Finding("WARNING", f"pocket floor only {left[iy, ix]:.2f} mm thick over {area:.0f} mm² "
+                             f"(near X {x0 + ix * res:.1f} Y {y0 + iy * res:.1f}): it breaks through if the sheet "
+                             f"is thinner than {stock.thickness:g} mm", "check.floor.too_thin", area))
     lo_rpm, hi_rpm = m.spindle_rpm
     for s_rpm in set(prog.spindle):
         if not lo_rpm <= s_rpm <= hi_rpm:

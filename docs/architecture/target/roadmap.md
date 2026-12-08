@@ -407,7 +407,8 @@ numbers are proposals and may shift when they are written. Each is Proposed in i
 
 These are **goal entries**. They do not apply today, and [hard-to-change.md](../hard-to-change.md) does not list
 them. Each joins it, with the next free number, in the PR that lands its phase. T7 joined as entry 11 with the R1
-dialect files (`grbl.toml`, `gcodile-dialect`). Today's entries in
+dialect files (`grbl.toml`, `gcodile-dialect`), T4 as entry 12 with the Rust checker (`gcodile-verify`'s kernel
+`check`). Today's entries in
 [hard-to-change.md](../hard-to-change.md) all stay.
 
 | Id | Entry | Applies from | Why it is hard | Touch only with |

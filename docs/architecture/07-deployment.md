@@ -50,7 +50,9 @@ install (D15).
 An optional native wheel (`gcodile-native`, extension module `_gcodile_native`) is built separately with maturin from
 `native/` (`maturin build --release -m crates/gcodile-py/Cargo.toml`; `abi3-py311`, one wheel per platform for Python
 3.11 and later; [ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)). So far it holds
-`ABI_VERSION` (1), the model round-trip, the finding codes and six kernels: `parse` (`gcodile-dialect`'s G-code
+`ABI_VERSION` (1), `VERIFY_VERSION` (the version of `gcodile-verify`), the model round-trip, the finding codes and seven
+kernels: `check` (`gcodile-verify`'s independent checker, ADR 0015, which `check.check` runs for canonical input and
+the setup sheets name as `gcodile-verify <VERIFY_VERSION>`; `GCODILE_NATIVE_DISABLE=check` turns it off), `parse` (`gcodile-dialect`'s G-code
 reader, which `gcode.parse` uses for a shipped dialect; `GCODILE_NATIVE_DISABLE=parse` turns it off), `post`
 (`gcodile-post`'s G-code writer, which `post.to_gcode` uses; `GCODILE_NATIVE_DISABLE=post` turns it off), `simplify`
 (`gcodile-vcarve`'s move simplifier, which `vcarve.simplify` uses; `GCODILE_NATIVE_DISABLE=simplify` turns it off), and
@@ -59,8 +61,9 @@ a C-contiguous float64 grid), `sweep_engagement` and `sweep_surface` (the exact 
 `sweep.engagement` and `sweep.surface` use), each switched off by its name in `GCODILE_NATIVE_DISABLE`. The array
 kernels borrow the move arrays through rust-numpy without copying them (`heightmap` also cuts into its grid in place,
 `sweep_engagement` returns a new surface) and run without the GIL; a read-only, aliased or non-C-contiguous array is a
-`ValueError`. The checker's rules themselves stay in Python. It reads the
-dialect from the TOML text Python hands it, so the wheel ships no data of its own. CI builds it on Linux x86_64 only, in the
+`ValueError`. Without the wheel (or with `check` switched off) the checker's rules run in Python, which stay the
+oracle of the native ones (`tests/test_verify_parity.py`). The wheel reads the
+dialect from the TOML text Python hands it, so it ships no data of its own. CI builds it on Linux x86_64 only, in the
 `test-native` job, which uploads it as the workflow artefact `gcodile-native-linux-x86_64` (kept 14 days, never
 published before OD6); the other three platforms of the matrix below are still open (R2). When
 installed and ABI-compatible, `gcodile/_native.py` loads it lazily (`GCODILE_NATIVE=auto`); `GCODILE_NATIVE=0` forces
