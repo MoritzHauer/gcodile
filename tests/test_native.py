@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from gcodile import _native, vcarve
+from gcodile import _native, heightmap, sweep, vcarve
 from gcodile.toolpath import Move
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -508,6 +508,385 @@ def test_native_parse_kernel_shape_and_fallbacks(monkeypatch):
     monkeypatch.setattr(gcode, "_arc", lambda *a, **kw: gcode._ARC(*a, **kw))
     assert gcode.parse("G21 G90\nG0 X1\nG2 X2 I0.5\n").segments
     assert calls == []
+
+
+# ---------------------------------------------------------------- kernels `heightmap`, `sweep_*` (gcodile-verify, ADR 0015)
+
+def _mill_tools() -> dict[str, Any]:
+    from gcodile.config import load_tools
+
+    return load_tools("mill")
+
+
+def _program(text: str) -> Any:
+    from gcodile import gcode
+
+    return gcode._parse(text, False, gcode._GRBL)
+
+
+def _wander(seed: int, n: int = 40, zmin: float = -3.0) -> Any:
+    """Feed moves of up to 10 mm wandering over a 60 x 60 stock, partly above the top and partly beside the stock."""
+    rng = np.random.default_rng(seed)
+    x, y = 10.0, 10.0
+    lines = ["G21 G90", "G0 Z5", "G0 X10 Y10", "G1 Z-1 F300"]
+    for _ in range(n):
+        x = float(np.clip(x + rng.uniform(-7, 7), -5, 65))
+        y = float(np.clip(y + rng.uniform(-7, 7), -5, 65))
+        lines.append(f"G1 X{x:.3f} Y{y:.3f} Z{rng.uniform(zmin, 0.5):.3f} F600")
+    return _program("\n".join([*lines, "G0 Z5", "M2", ""]))
+
+
+def _grooves(z: float, rows: int = 6, x0: float = 10.0, x1: float = 50.0) -> Any:
+    """Back-and-forth grooves at depth z, 3 mm apart, plunged and ramped."""
+    lines = ["G21 G90", "G0 Z5", f"G0 X{x0} Y10", f"G1 Z{z} F300"]
+    for k in range(rows):
+        y = 10 + 3 * k
+        lines += [f"G1 X{x1 if k % 2 == 0 else x0} Y{y} F600", f"G1 Y{y + 3} Z{z - 0.1 * k:.2f}"]
+    return _program("\n".join([*lines, "G0 Z5", "M2", ""]))
+
+
+def _py_and_native(monkeypatch: pytest.MonkeyPatch, fn: Any) -> tuple[Any, Any]:
+    """`fn()` with the Python code (GCODILE_NATIVE=0) and with the wheel's kernels (GCODILE_NATIVE=1)."""
+    monkeypatch.setenv("GCODILE_NATIVE", "0")
+    ref = fn()
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    got = fn()
+    monkeypatch.delenv("GCODILE_NATIVE")
+    return ref, got
+
+
+def _assert_close(got: np.ndarray, want: np.ndarray, tol: float, where: str) -> None:
+    assert got.shape == want.shape, where
+    if tol == 0.0:
+        np.testing.assert_array_equal(got, want, err_msg=where)
+    else:
+        assert float(np.max(np.abs(got - want), initial=0.0)) <= tol, where
+
+
+def _assert_heightmap_parity(monkeypatch: pytest.MonkeyPatch, prog: Any, stock: Any, tool: Any, res: float,
+                             tol: float = 0.0, where: str = "") -> None:
+    """`depth_and_surface` and `simulate` give the same with the kernel as in numpy: exactly on synthetic cases,
+    within `tol` (ADR 0015: 0.001 mm) on golden files; the deepest pass's line always the same."""
+    (wr, hr, er), (wg, hg, eg) = _py_and_native(monkeypatch, lambda: heightmap.depth_and_surface(prog, stock, tool, res))
+    assert eg == er, where
+    assert isinstance(wg[0], float) and isinstance(wg[1], int)
+    assert wg[1] == wr[1] and abs(wg[0] - wr[0]) <= tol, (where, wg, wr)
+    _assert_close(hg, hr, tol, where)
+    sr, sg = _py_and_native(monkeypatch, lambda: heightmap.simulate(prog, stock, tool, res)[0])
+    _assert_close(sg, sr, tol, where)
+    _assert_close(sg, hg, 0.0, where)
+
+
+def _assert_engagement_parity(monkeypatch: pytest.MonkeyPatch, prog: Any, stock: Any, tool: Any, limit: float,
+                              before: list[tuple[Any, Any]], tol: float = 0.0, where: str = "") -> tuple[float, int]:
+    """`check.vbit_engagement` (the sweep surface of `before`, then the engagement) and `sweep.engagement` itself give
+    the same with the kernels as in numpy."""
+    from gcodile.check import vbit_engagement
+
+    ref, got = _py_and_native(monkeypatch, lambda: vbit_engagement(prog, stock, tool, limit, before))
+    assert got[1] == ref[1] and abs(got[0] - ref[0]) <= tol, (where, got, ref)
+
+    c = sweep.cuts(prog, tool)
+    if not len(c):
+        return ref
+    lo = np.minimum(c.a[:, :2].min(axis=0), c.b[:, :2].min(axis=0)) - 3
+    nx, ny = (int(v) for v in np.ceil((np.maximum(c.a[:, :2].max(axis=0), c.b[:, :2].max(axis=0)) + 3 - lo) / 0.1))
+    start = np.zeros((ny, nx))
+    if before:
+        earlier = sweep.join([sweep.cuts(p, t) for p, t in before])
+        sr, sg = _py_and_native(monkeypatch, lambda: sweep.surface(earlier, lo[0], lo[1], 0.1, nx, ny))
+        _assert_close(sg, sr, tol, f"{where} surface")
+        start = sr
+    for batch in (64, 1):
+        er, eg = _py_and_native(monkeypatch,
+                                lambda batch=batch: sweep.engagement(c, start, lo[0], lo[1], 0.1, limit, batch))
+        assert eg[1] == er[1] and abs(eg[0] - er[0]) <= tol, (where, batch, eg[:2], er[:2])
+        _assert_close(eg[2], er[2], tol, f"{where} after, batch {batch}")
+    assert not np.shares_memory(eg[2], start)
+    return ref
+
+
+def test_heightmap_dispatches_to_the_kernel_in_place(monkeypatch):
+    from dataclasses import replace
+
+    from gcodile import Stock
+    from gcodile.model.errors import Unsupported
+
+    calls: list[tuple[Any, ...]] = []
+
+    def fake_heightmap(h, *args):
+        calls.append((h, *args))
+        h[0, 0] = -42.0
+        return 1.5, 7
+
+    monkeypatch.setitem(sys.modules, "_gcodile_native", _fake_module(heightmap=fake_heightmap))
+    tools = _mill_tools()
+    flat, v60 = tools["flat-4mm-2f"], tools["v-60deg-1f"]
+    stock = Stock(60, 60, 10)
+    prog = _program("G21 G90\nG0 Z5\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20\nG0 Z5\n")
+    worst, h, extent = heightmap.depth_and_surface(prog, stock, flat, 0.5)
+    assert worst == (1.5, 7) and h[0, 0] == -42.0
+    (got_h, got_extent, segs, lines, kind, diameter, angle, tip, res, track), = calls
+    assert got_h is h and got_extent == extent and all(type(v) is float for v in got_extent)
+    assert segs.dtype == np.float64 and segs.flags.c_contiguous and segs.shape == (len(prog.segments), 6)
+    np.testing.assert_array_equal(segs[2], [10, 10, 5, 10, 10, -1])
+    assert lines.dtype == np.int64 and lines.tolist() == [s.line for s in prog.segments]
+    assert (kind, diameter, angle, tip, res, track) == ("flat", flat.diameter, flat.angle, flat.tip_flat, 0.5, True)
+    h, _ = heightmap.simulate(prog, stock, v60, 0.25)
+    assert calls[-1][4:] == ("vbit", v60.diameter, float(v60.angle), float(v60.tip_flat), 0.25, False)
+    assert h[0, 0] == -42.0
+
+    # a grid the kernel cannot write in place, or a cutter without a kernel: the numpy code (which raises for it)
+    small = (0.0, 30.0, 0.0, 20.0)
+    heightmap._carve(np.zeros((40, 60), dtype=np.float32), small, prog, flat, 0.5)
+    heightmap._carve(np.zeros((60, 40)).T, small, prog, flat, 0.5)
+    frozen = np.zeros((40, 60))
+    frozen.flags.writeable = False
+    with pytest.raises(ValueError, match="read-only"):
+        heightmap._carve(frozen, small, prog, flat, 0.5)
+    with pytest.raises(Unsupported, match="vbit"):
+        heightmap.simulate(prog, stock, replace(v60, angle=None), 0.5)
+    assert len(calls) == 2
+
+    # switched off, per kernel or altogether: the numpy code
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", "heightmap")
+    want = heightmap.depth_and_surface(prog, stock, flat, 0.5)
+    assert want[0] == (1.0, 4)
+    monkeypatch.delenv("GCODILE_NATIVE_DISABLE")
+    monkeypatch.setenv("GCODILE_NATIVE", "0")
+    again = heightmap.depth_and_surface(prog, stock, flat, 0.5)
+    assert again[0] == want[0] and np.array_equal(again[1], want[1])
+    assert len(calls) == 2
+
+
+def test_sweep_dispatches_to_the_kernels(monkeypatch):
+    calls: dict[str, list[tuple[Any, ...]]] = {"engagement": [], "surface": []}
+
+    def fake_engagement(*args):
+        calls["engagement"].append(args)
+        return 0.5, 3, np.full(args[5].shape, -1.0)
+
+    def fake_surface(*args):
+        calls["surface"].append(args)
+        return np.full((args[-1], args[-2]), -2.0)
+
+    monkeypatch.setitem(sys.modules, "_gcodile_native",
+                        _fake_module(sweep_engagement=fake_engagement, sweep_surface=fake_surface))
+    v60 = _mill_tools()["v-60deg-1f"]
+    c = sweep.cuts(_program("G21 G90\nG0 Z5\nG0 X10 Y10\nG1 Z-1 F300\nG1 X20\nG0 Z5\n"), v60)
+    before = np.zeros((30, 40))
+    bite, line, after = sweep.engagement(c, before, 5.0, 5.0, 0.5, 1.0)
+    assert (bite, line) == (0.5, 3) and type(bite) is float and type(line) is int and after[0, 0] == -1.0
+    (a, b, r, inv_t, lines, got_before, x0, y0, cell, limit, batch), = calls["engagement"]
+    for arr in (a, b, r, inv_t, got_before):
+        assert arr.dtype == np.float64 and arr.flags.c_contiguous
+    assert a.shape == b.shape == (len(c), 3) and lines.dtype == np.int64 and lines.tolist() == c.line.tolist()
+    assert (x0, y0, cell, limit, batch) == (5.0, 5.0, 0.5, 1.0, 64)
+    assert sweep.engagement(c, before, 5.0, 5.0, 0.5, 1.0, batch=1)[:2] == (0.5, 3)
+    assert calls["engagement"][-1][-1] == 1
+
+    s = sweep.surface(c, 0.0, 0.0, 0.1, 7, 5)
+    assert s.shape == (5, 7) and s[0, 0] == -2.0
+    assert calls["surface"][0][5:] == (0.0, 0.0, 0.1, 7, 5)
+
+    # switched off, per kernel or altogether: the numpy code
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", "sweep_engagement,sweep_surface")
+    want = sweep.engagement(c, before, 5.0, 5.0, 0.5, 1.0)
+    assert want[1] == 5 and 0.5 < want[0] < 1.0     # the groove, its centre line a quarter cell off the points
+    assert np.array_equal(sweep.surface(c, 0.0, 0.0, 0.1, 7, 5), np.zeros((5, 7)))
+    monkeypatch.delenv("GCODILE_NATIVE_DISABLE")
+    monkeypatch.setenv("GCODILE_NATIVE", "0")
+    again = sweep.engagement(c, before, 5.0, 5.0, 0.5, 1.0)
+    assert again[:2] == want[:2] and np.array_equal(again[2], want[2])
+    assert len(calls["engagement"]) == 2 and len(calls["surface"]) == 1
+
+
+def test_native_heightmap_matches_python(monkeypatch):
+    """The kernel cuts the same surface and finds the same deepest pass as the numpy code, bit for bit: flat, ball
+    and V-bit (pointed and with a flat tip), two grid steps, long wandering moves over and beside the stock."""
+    from dataclasses import replace
+
+    from gcodile import Stock
+
+    native_mod = _installed_native()
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    assert _native.kernel("heightmap") is native_mod.heightmap
+    tools = _mill_tools()
+    flat, v60 = tools["flat-4mm-2f"], tools["v-60deg-1f"]
+    ball = replace(flat, id="ball-4mm", type="ball")
+    cutters = [flat, ball, replace(v60, tip_flat=0.0), replace(v60, tip_flat=0.4)]
+    stock = Stock(60, 60, 10)
+    for seed, tool in enumerate(cutters):
+        for res in (0.5, 0.3):
+            _assert_heightmap_parity(monkeypatch, _wander(seed), stock, tool, res, where=f"{tool.id} {res}")
+        _assert_heightmap_parity(monkeypatch, _grooves(-1.5), stock, tool, 0.25, where=f"{tool.id} grooves")
+    # nothing below the top, and a file without moves
+    _assert_heightmap_parity(monkeypatch, _grooves(0.5), stock, flat, 0.5)
+    _assert_heightmap_parity(monkeypatch, _program("G21 G90\nM2\n"), stock, flat, 0.5)
+
+    with pytest.raises(ValueError, match="C-contiguous"):
+        native_mod.heightmap(np.zeros((10, 10)).T, (0.0, 1.0, 0.0, 1.0), np.zeros((0, 6)),
+                             np.zeros(0, dtype=np.int64), "flat", 2.0, None, 0.0, 0.1, False)
+    with pytest.raises(ValueError, match="not implemented"):
+        native_mod.heightmap(np.zeros((10, 10)), (0.0, 1.0, 0.0, 1.0), np.zeros((0, 6)),
+                             np.zeros(0, dtype=np.int64), "vbit", 2.0, None, 0.0, 0.1, False)
+
+
+def test_native_sweep_matches_python(monkeypatch):
+    """The exact surface and the V-bit engagement come out the same from the kernels as from numpy: V grooves on
+    fresh stock and on a flat pocket left before them, batches of 64 and of one, limits that split them."""
+    from gcodile import Stock
+
+    native_mod = _installed_native()
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    assert _native.kernel("sweep_engagement") is native_mod.sweep_engagement
+    assert _native.kernel("sweep_surface") is native_mod.sweep_surface
+    tools = _mill_tools()
+    flat, v60 = tools["flat-4mm-2f"], tools["v-60deg-1f"]
+    stock = Stock(60, 60, 10)
+    pocket = _grooves(-1.0, rows=8, x0=8.0, x1=52.0)
+    for limit in (0.3, 1.0, 5.0):
+        _assert_engagement_parity(monkeypatch, _grooves(-1.6), stock, v60, limit, [], where=f"fresh {limit}")
+        _assert_engagement_parity(monkeypatch, _grooves(-1.6), stock, v60, limit, [(pocket, flat)],
+                                  where=f"pocket {limit}")
+    for seed in range(3):
+        _assert_engagement_parity(monkeypatch, _wander(seed, zmin=-2.0), stock, v60, 0.5, [(_wander(9), flat)],
+                                  where=f"wander {seed}")
+
+    with pytest.raises(ValueError, match="batch"):
+        native_mod.sweep_engagement(np.zeros((0, 3)), np.zeros((0, 3)), np.zeros(0), np.zeros(0),
+                                    np.zeros(0, dtype=np.int64), np.zeros((2, 2)), 0.0, 0.0, 0.1, 1.0, 0)
+    with pytest.raises(ValueError, match="negative line"):
+        native_mod.sweep_surface(np.zeros((1, 3)), np.zeros((1, 3)), np.zeros(1), np.zeros(1),
+                                 np.array([-1], dtype=np.int64), 0.0, 0.0, 0.1, 2, 2)
+
+
+def test_native_verify_kernels_reject_bad_arrays_and_grids():
+    """Read-only, aliased and non-contiguous arrays, grids that are not finite or do not fit, moves that cannot be
+    stepped through: a `ValueError` from the kernels, never a Rust panic, a wrapped index or a hang."""
+    native_mod = _installed_native()
+    hm = native_mod.heightmap
+
+    def carve(heights: np.ndarray, segs: Any, extent: Any = (0.0, 30.0, 0.0, 20.0), diameter: float = 2.0,
+              lines: Any = None) -> tuple[float, int]:
+        segs = np.asarray(segs, dtype=np.float64).reshape(-1, 6)
+        if lines is None:
+            lines = np.arange(len(segs), dtype=np.int64)
+        return hm(heights, extent, segs, lines, "flat", diameter, None, 0.0, 1.0, True)
+
+    frozen = np.zeros((20, 30))
+    frozen.flags.writeable = False
+    with pytest.raises(ValueError, match="heights"):
+        carve(frozen, [])
+    shared = np.zeros((20, 30))
+    with pytest.raises(ValueError, match="segments"):
+        hm(shared, (0.0, 30.0, 0.0, 20.0), shared[:, :6], np.zeros(20, dtype=np.int64), "flat", 2.0, None, 0.0,
+           1.0, False)
+    with pytest.raises(ValueError, match="segments"):
+        hm(shared, (0.0, 30.0, 0.0, 20.0), shared.reshape(-1, 6), np.zeros(100, dtype=np.int64), "flat", 2.0,
+           None, 0.0, 1.0, False)
+    with pytest.raises(ValueError, match="C-contiguous"):
+        carve(np.zeros((20, 30)), np.zeros((6, 2)).T)
+
+    h = np.zeros((20, 30))
+    for extent in ((math.nan, 30.0, 0.0, 20.0), (0.0, 30.0, -math.inf, 20.0)):
+        with pytest.raises(ValueError, match="extent"):
+            carve(h, [], extent)
+    for bad in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValueError, match="not finite"):
+            carve(h, [(bad, 5.0, -1.0, 10.0, 10.0, -1.0)])
+    with pytest.raises(ValueError, match="steps"):
+        carve(h, [(0.0, 0.0, -1.0, 1e20, 0.0, -1.0)])
+    for d in (1e20, math.inf, 1e5):
+        with pytest.raises(ValueError, match="kernel"):
+            carve(h, [], diameter=d)
+    # short moves far off the grid: left out, nothing wraps around into the grid
+    assert carve(h, [(1e20, 1e20, -1.0, 1e20, 1e20, -2.0), (-1e20, 5.0, -1.0, -1e20, 5.0, -2.0)]) == (0.0, 0)
+    assert not h.any()
+
+    nothing = (np.zeros((0, 3)), np.zeros((0, 3)), np.zeros(0), np.zeros(0), np.zeros(0, dtype=np.int64))
+    for x0, y0, cell in ((0.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 0.0, math.nan), (math.inf, 0.0, 0.1),
+                         (0.0, math.nan, 0.1)):
+        with pytest.raises(ValueError, match="cell size"):
+            native_mod.sweep_surface(*nothing, x0, y0, cell, 4, 4)
+        with pytest.raises(ValueError, match="cell size"):
+            native_mod.sweep_engagement(*nothing, np.zeros((4, 4)), x0, y0, cell, 1.0)
+    for nx, ny in ((2**62, 2**62), (2**61, 1)):
+        with pytest.raises(ValueError, match="too large"):
+            native_mod.sweep_surface(*nothing, 0.0, 0.0, 0.1, nx, ny)
+    with pytest.raises(ValueError, match="C-contiguous"):
+        native_mod.sweep_surface(np.zeros((3, 2)).T, *nothing[1:], 0.0, 0.0, 0.1, 4, 4)
+    with pytest.raises(ValueError, match="C-contiguous"):
+        native_mod.sweep_engagement(*nothing, np.zeros((4, 4)).T, 0.0, 0.0, 0.1, 1.0)
+    # read-only arrays are fine to read, the same array as `a` and `b` too
+    ro = np.array([[1.0, 1.0, -1.0]])
+    ro.flags.writeable = False
+    ones = np.ones(1)
+    got = native_mod.sweep_surface(ro, ro, ones, np.zeros(1), np.ones(1, dtype=np.int64), 0.0, 0.0, 0.5, 4, 4)
+    assert got.shape == (4, 4) and got.min() == -1.0
+
+
+def test_native_sweep_engagement_takes_any_before_layout(monkeypatch):
+    """`sweep.engagement` hands the kernel a C-contiguous float64 copy of a Fortran-ordered, reversed or float32
+    `before`; the result is the numpy code's (for float32: the kernel's on the same values as float64)."""
+    _installed_native()
+    v60 = _mill_tools()["v-60deg-1f"]
+    c = sweep.cuts(_grooves(-1.6), v60)
+    base = np.linspace(0.0, -0.5, 80 * 70).reshape(70, 80)
+    for where, before in (("fortran", np.asfortranarray(base)), ("reversed", base[::-1])):
+        ref, got = _py_and_native(monkeypatch, lambda before=before: sweep.engagement(c, before, 5.0, 5.0, 0.5, 1.0))
+        assert got[:2] == ref[:2], where
+        _assert_close(got[2], ref[2], 0.0, where)
+    single = base.astype(np.float32)
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    got = sweep.engagement(c, single, 5.0, 5.0, 0.5, 1.0)
+    want = sweep.engagement(c, single.astype(np.float64), 5.0, 5.0, 0.5, 1.0)
+    assert got[:2] == want[:2] and got[2].dtype == np.float64
+    _assert_close(got[2], want[2], 0.0, "float32")
+
+
+def _golden_files(case: str) -> list[tuple[Any, Any, Any, str]]:
+    """(program, stock, tool, file name) of a golden case's recorded G-code, in job order."""
+    from gcodile import Stock
+
+    tools = _mill_tools()
+    doc = json.loads(gzip.decompress((GOLDEN_DIR / case / "toolpaths.json.gz").read_bytes()))
+    out = []
+    for entry in doc["files"]:
+        st = entry["stock"]
+        stock = Stock(st["size_x"], st["size_y"], st["thickness"], material=st["material"],
+                      origin=tuple(st["origin"]))
+        path = GOLDEN_DIR / case / entry["nc_file"]
+        if not path.exists():
+            path = path.with_name(path.name + ".gz")
+        text = gzip.decompress(path.read_bytes()).decode("ascii")
+        out.append((_program(text), stock, tools[entry["tool_id"]], entry["nc_file"]))
+    assert out
+    return out
+
+
+def _assert_goldens_parity(monkeypatch: pytest.MonkeyPatch, case: str) -> None:
+    """Every file of a golden case: the heightmap (each cutter), and the engagement of each V-bit file against what
+    the files before it left, within ADR 0015's 0.001 mm."""
+    files = _golden_files(case)
+    for k, (prog, stock, tool, name) in enumerate(files):
+        _assert_heightmap_parity(monkeypatch, prog, stock, tool, 0.5, tol=1e-3, where=f"{case}/{name}")
+        if tool.type == "vbit":
+            before = [(p, t) for p, _, t, _ in files[:k] if t.type in ("flat", "vbit")]
+            _assert_engagement_parity(monkeypatch, prog, stock, tool, 1.0, before, tol=1e-3, where=f"{case}/{name}")
+
+
+def test_native_verify_kernels_match_python_on_goldens(monkeypatch):
+    """The frozen heart profile (one flat end mill) and the star (flat clearing, then a V-bit) as recorded."""
+    _installed_native()
+    for case in ("heart-profile", "star-clear"):
+        _assert_goldens_parity(monkeypatch, case)
+
+
+def test_native_verify_kernels_match_python_on_b2_vcarve(monkeypatch):
+    """As `test_native_verify_kernels_match_python_on_goldens` on the b2 V-carve (slow: the numpy reference)."""
+    _installed_native()
+    _assert_goldens_parity(monkeypatch, "b2-vcarve-plain")
 
 
 # ---------------------------------------------------------------- kernel `post` (gcodile-post, ADR 0013 and 0014)

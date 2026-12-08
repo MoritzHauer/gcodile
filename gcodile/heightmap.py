@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 
+from . import _native
 from .gcode import Program
 from .model.errors import Unsupported
 from .model.types import StockData, Tool
@@ -99,7 +100,18 @@ def _carve(h: np.ndarray, extent: Extent, prog: Program, tool: Tool, res: float,
     once (a cell keeps the lowest of them, whatever their order). With `track`, a step's cut depends on the
     steps before it: each chunk of steps gets an upper bound from the surface before the chunk, and only the
     steps whose bound can beat the deepest cut so far are measured exactly, against that surface and the
-    stamps before them in the chunk."""
+    stamps before them in the chunk.
+
+    Uses the native kernel `heightmap` (`gcodile-verify`, same result) when `_gcodile_native` provides it and `h`
+    is a writeable C-contiguous float64 grid."""
+    fn = _native.kernel("heightmap") if _native_ok(h, tool) else None
+    if fn is not None:
+        segs = np.array([(*s.start, *s.end) for s in prog.segments], dtype=np.float64).reshape(-1, 6)
+        lines = np.array([s.line for s in prog.segments], dtype=np.int64)
+        depth, line = fn(h, tuple(float(v) for v in extent), segs, lines, tool.type, float(tool.diameter),
+                         float(tool.angle) if tool.angle is not None else None, float(tool.tip_flat),
+                         float(res), track)
+        return (float(depth), int(line))
     x0, y0 = extent[0], extent[2]
     ny, nx = h.shape
     k = _kernel(tool, res)
@@ -143,6 +155,13 @@ def _carve(h: np.ndarray, extent: Extent, prog: Program, tool: Tool, res: float,
     return (worst, worst_line)
 
 
+def _native_ok(h: np.ndarray, tool: Tool) -> bool:
+    """Whether the native kernel can cut into `h` in place for this tool (else the numpy path, which also raises
+    `Unsupported` for a cutter without a kernel)."""
+    shaped = (h.ndim == 2 and h.dtype == np.float64 and h.flags.c_contiguous and h.flags.writeable)
+    return shaped and (tool.type in ("flat", "ball") or (tool.type == "vbit" and bool(tool.angle)))
+
+
 def _steps(prog: Program, res: float, x0: float, y0: float, n: int, nx: int, ny: int):
     """The stamp positions of every move below the stock top, in file order: (cell x, cell y, z, line).
     Positions whose kernel would leave the grid are left out (outside the simulated area, the checker
@@ -179,6 +198,8 @@ def _offsets(k: np.ndarray, n: int, nx: int) -> tuple[np.ndarray, np.ndarray]:
 
 def _stamp(flat: np.ndarray, cell: np.ndarray, z: np.ndarray, offs: np.ndarray, kv: np.ndarray) -> None:
     """Lower `flat` by the kernel at every step; of the steps on one cell only the lowest can cut."""
+    if not len(cell):
+        return
     order = np.lexsort((z, cell))
     cell, z = cell[order], z[order]
     first = np.concatenate([[True], cell[1:] != cell[:-1]])

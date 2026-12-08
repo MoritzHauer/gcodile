@@ -73,6 +73,7 @@ SLOW = {
     "test_native.py": [
         "test_installed_native_simplify_matches_python_on_b2_goldens",  # both b2 toolpaths, 3 tolerances
         "test_native_parse_matches_python_on_the_large_goldens",  # inlay, V-carves & star: up to 190 000 lines/file
+        "test_native_verify_kernels_match_python_on_b2_vcarve",  # the numpy heightmap and sweep of a whole V-carve
         "test_native_post_matches_the_large_goldens",  # the same files written by the kernel `post`
         "test_native_post_arcs_keep_the_path_and_the_verdict[b2-vcarve-plain]",  # read finely and checked twice
     ],

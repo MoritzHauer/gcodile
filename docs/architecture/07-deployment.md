@@ -50,13 +50,19 @@ install (D15).
 An optional native wheel (`gcodile-native`, extension module `_gcodile_native`) is built separately with maturin from
 `native/` (`maturin build --release -m crates/gcodile-py/Cargo.toml`; `abi3-py311`, one wheel per platform for Python
 3.11 and later; [ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)). So far it holds
-`ABI_VERSION` (1), the model round-trip, the finding codes and three kernels: `parse` (`gcodile-dialect`'s G-code
+`ABI_VERSION` (1), the model round-trip, the finding codes and six kernels: `parse` (`gcodile-dialect`'s G-code
 reader, which `gcode.parse` uses for a shipped dialect; `GCODILE_NATIVE_DISABLE=parse` turns it off), `post`
-(`gcodile-post`'s G-code writer, which `post.to_gcode` uses; `GCODILE_NATIVE_DISABLE=post` turns it off) and `simplify`
-(`gcodile-vcarve`'s move simplifier, which `vcarve.simplify` uses; `GCODILE_NATIVE_DISABLE=simplify` turns it off). It
-reads the dialect from the TOML text Python hands it, so the wheel ships no data of its own. CI builds it on Linux x86_64 only, in the
+(`gcodile-post`'s G-code writer, which `post.to_gcode` uses; `GCODILE_NATIVE_DISABLE=post` turns it off), `simplify`
+(`gcodile-vcarve`'s move simplifier, which `vcarve.simplify` uses; `GCODILE_NATIVE_DISABLE=simplify` turns it off), and
+`gcodile-verify`'s array kernels `heightmap` (the heightmap carve with the deepest pass, which `heightmap._carve` uses for
+a C-contiguous float64 grid), `sweep_engagement` and `sweep_surface` (the exact V-bit engagement and sweep surface, which
+`sweep.engagement` and `sweep.surface` use), each switched off by its name in `GCODILE_NATIVE_DISABLE`. The array
+kernels borrow the move arrays through rust-numpy without copying them (`heightmap` also cuts into its grid in place,
+`sweep_engagement` returns a new surface) and run without the GIL; a read-only, aliased or non-C-contiguous array is a
+`ValueError`. The checker's rules themselves stay in Python. It reads the
+dialect from the TOML text Python hands it, so the wheel ships no data of its own. CI builds it on Linux x86_64 only, in the
 `test-native` job, which uploads it as the workflow artefact `gcodile-native-linux-x86_64` (kept 14 days, never
-published before OD6); the other three platforms of the matrix below follow with the first array kernels (R2). When
+published before OD6); the other three platforms of the matrix below are still open (R2). When
 installed and ABI-compatible, `gcodile/_native.py` loads it lazily (`GCODILE_NATIVE=auto`); `GCODILE_NATIVE=0` forces
 pure Python and `GCODILE_NATIVE=1` requires it. `test-native` installs the wheel and runs the Python suite without
 the slow tests, the project builds and the cheap bench guards with `GCODILE_NATIVE=1`; the pure-Python fallback is

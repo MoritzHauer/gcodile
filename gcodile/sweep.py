@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import _native
 from .config import Tool
 from .gcode import Program
 from .problems import Unsupported
@@ -330,8 +331,22 @@ def _bounds(c: Cuts, si: np.ndarray, cx: np.ndarray, cy: np.ndarray, rho: float)
     return lb, ub, cv
 
 
+def _arrays(c: Cuts) -> tuple[np.ndarray, ...]:
+    """The move arrays as the native kernels read them: C-contiguous float64, lines int64 (no copy when they
+    already are)."""
+    f = np.float64
+    return (np.ascontiguousarray(c.a, dtype=f).reshape(-1, 3), np.ascontiguousarray(c.b, dtype=f).reshape(-1, 3),
+            np.ascontiguousarray(c.r, dtype=f), np.ascontiguousarray(c.inv_t, dtype=f),
+            np.ascontiguousarray(c.line, dtype=np.int64))
+
+
 def surface(c: Cuts, x0: float, y0: float, cell: float, nx: int, ny: int) -> np.ndarray:
-    """Heights [j, i] at the cell centres of a grid (0 = untouched top)."""
+    """Heights [j, i] at the cell centres of a grid (0 = untouched top).
+
+    Uses the native kernel `sweep_surface` (`gcodile-verify`, same quadtree) when `_gcodile_native` provides it."""
+    fn = _native.kernel("sweep_surface")
+    if fn is not None:
+        return fn(*_arrays(c), float(x0), float(y0), float(cell), int(nx), int(ny))
     return scan([c], x0, y0, cell, nx, ny).heights()
 
 
@@ -345,7 +360,15 @@ def engagement(c: Cuts, before: np.ndarray, x0: float, y0: float, cell: float, l
 
     Moves are taken in batches. A batch is judged against the surface before it, which over-states its bite
     when one of its moves follows another; a batch above `limit` is therefore split until single moves remain.
+
+    Uses the native kernel `sweep_engagement` (`gcodile-verify`, same batches and splits) when `_gcodile_native`
+    provides it.
     """
+    fn = _native.kernel("sweep_engagement") if before.ndim == 2 and batch >= 1 else None
+    if fn is not None:
+        bite, line, after = fn(*_arrays(c), np.ascontiguousarray(before, dtype=np.float64), float(x0), float(y0),
+                               float(cell), float(limit), int(batch))
+        return float(bite), int(line), after
     h = before.copy()
     ny, nx = h.shape
     worst_bite, worst_line = 0.0, 0
