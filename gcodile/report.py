@@ -39,6 +39,10 @@ def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -
     st, m = job.stock, job.machine
     errors = sum(f.level == "ERROR" for o in outputs for f in o.findings)
     accel = "with acceleration" if m.as_mill().acceleration else "ignores acceleration, expect longer"
+    from . import medial
+    from .vcarve import VCarve, VEngrave
+    # ADR 0016: which engines drew the V-carving
+    engines = medial.backends() if any(isinstance(op, (VCarve, VEngrave)) for op in job.operations) else None
     lines = [
         f"# Setup sheet: {job.name}",
         "",
@@ -47,6 +51,7 @@ def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -
         f"**Status:** {'DO NOT RUN - see errors below' if errors else 'all checks passed'}",
         "",
         f"**Machine:** {m.title} (`{m.id}`)",
+        *(["", f"**Engines:** geometry {engines['geometry']}, Voronoi {engines['voronoi']}"] if engines else []),
         "",
         f"**Checked by:** `{active_checker()}`",
         "",

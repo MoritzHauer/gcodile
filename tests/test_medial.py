@@ -1,4 +1,5 @@
 """The medial axis of a region (gcodile/medial.py): the lines a V-bit follows."""
+import os
 import sys
 
 import numpy as np
@@ -139,6 +140,9 @@ def test_far_from_the_origin_gives_the_same_lines():
 
 def test_without_pyvoronoi_the_engine_is_reported_missing(monkeypatch):
     monkeypatch.setitem(sys.modules, "pyvoronoi", None)
+    # the Python walk: the native kernel (ADR 0016) needs no pyvoronoi
+    disabled = os.environ.get("GCODILE_NATIVE_DISABLE", "")
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", f"{disabled},medial_paths" if disabled else "medial_paths")
     with pytest.raises(EngineMissing):
         medial_paths(box(0, 0, 10, 6))
     assert medial.medial_paths(Polygon()) == []              # nothing to do needs no engine

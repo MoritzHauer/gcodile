@@ -76,6 +76,8 @@ SLOW = {
         "test_native_verify_kernels_match_python_on_b2_vcarve",  # the numpy heightmap and sweep of a whole V-carve
         "test_native_post_matches_the_large_goldens",  # the same files written by the kernel `post`
         "test_native_post_arcs_keep_the_path_and_the_verdict[b2-vcarve-plain]",  # read finely and checked twice
+        # ADR 0016 gate A: two builds of each V-carve, swept and checked twice, 30-100 s per case
+        "test_native_medial_paths_pass_the_adr_0016_gates",
     ],
     "test_parallel.py": ["test_side_by_side_is_the_same_as_one_after_the_other"],
     "test_pieces.py": ["test_stack_mills_and_shows_its_pieces"],

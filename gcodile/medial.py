@@ -5,7 +5,11 @@ at once. The lines come from the Voronoi diagram of the outline's segments (pyvo
 where two edges or two corners face each other, a parabola between a corner and an edge. Every point carries
 its exact distance to the outline, computed from the two outline parts and not from the diagram.
 
-pyvoronoi is loaded on first use by V-carve and V-inlay (and raises EngineMissing if unavailable).
+With the optional native extension installed, `medial_paths_from_rings` runs the same walk in Rust (kernel
+`medial_paths`, crate `gcodile-vcarve`, with boostvoronoi, a Rust port of Boost.Polygon's Voronoi; ADR 0016), and
+pyvoronoi is not imported. `GCODILE_NATIVE=0` or `GCODILE_NATIVE_DISABLE=medial_paths` keeps it in Python.
+Otherwise pyvoronoi is loaded on first use by V-carve and V-inlay (and raises EngineMissing if unavailable).
+`backends()` names the engines in use, for the setup sheet and `package.Result.backends`.
 """
 from __future__ import annotations
 
@@ -18,11 +22,22 @@ import shapely
 from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 
+from . import _native
 from .model.geometry import Polygon2D, Region, Ring2D
 from .problems import InputError, Unsupported
 
 SCALE = 100_000        # diagram units per mm (the outline is rounded to 0.01 um)
 INT_LIMIT = 2 ** 30    # Boost Voronoi takes 32-bit integers; keep a factor of two in hand
+
+GEOMETRY_BACKEND = "shapely/GEOS"
+NATIVE_VORONOI = "boostvoronoi (gcodile-vcarve)"
+PYTHON_VORONOI = "pyvoronoi"
+
+
+def backends() -> dict[str, str]:
+    """The engines V-carve and V-inlay use right now (ADR 0016): the geometry library and the Voronoi diagram."""
+    native = _native.kernel("medial_paths") is not None
+    return {"geometry": GEOMETRY_BACKEND, "voronoi": NATIVE_VORONOI if native else PYTHON_VORONOI}
 
 
 class EngineMissing(Unsupported, RuntimeError):
@@ -146,8 +161,10 @@ def medial_paths_from_rings(region: Region, xy_error: float = 0.0001,
     `xy_error`: how far a line and its distance together may be off between two points. With `max_rho`, lines
     that are further than that from the outline over their whole length are left out.
 
-    Raises EngineMissing without pyvoronoi and InputError for a region the diagram cannot hold: too large,
-    or an outline that crosses or touches itself once it is rounded to the diagram's grid.
+    Raises EngineMissing without pyvoronoi (and without the native kernel) and InputError for a region the
+    diagram cannot hold: too large, or an outline that crosses or touches itself once it is rounded to the
+    diagram's grid. The native kernel gives the same lines within float noise (ADR 0016) and names the place
+    of a crossing instead of GEOS' reason.
     """
     if not region.polygons:
         return []
@@ -159,6 +176,15 @@ def medial_paths_from_rings(region: Region, xy_error: float = 0.0001,
             raise InputError("the outline has a part too small for the medial axis (under 0.00001 mm)")
         raw_polys.append(rings)
         all_rings.extend(rings)
+    native = _native.kernel("medial_paths")
+    if native is not None:
+        try:
+            raw = native([(rings[0], rings[1:]) for rings in raw_polys], float(xy_error),
+                         None if max_rho is None else float(max_rho))
+        except ValueError as err:
+            raise InputError(str(err)) from None
+        return [MedialPath(np.asarray(xy, dtype=float).reshape(-1, 2), np.asarray(rho, dtype=float), int(a), int(b))
+                for xy, rho, a, b in raw]
     pyvoronoi = _engine()
     stacked = np.vstack(all_rings)
     x0, y0 = float(stacked[:, 0].min()), float(stacked[:, 1].min())

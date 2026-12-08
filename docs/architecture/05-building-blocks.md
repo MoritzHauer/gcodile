@@ -156,22 +156,28 @@ The Rust workspace in `native/` ([ADR 0014](adr/0014-rust-workspace-and-optional
 G-code reader, in parity with `gcode.parse`; [ADR 0013](adr/0013-posts-as-data.md)), `gcodile-post` (core, depends
 only on `gcodile-model` and `gcodile-dialect`: the G-code writer of `gcodile/post.py` with its number format, comment
 wrapping, air frame and arc fit; byte for byte with arcs off, with arcs on gated by path and checker verdict as ADR
-0013 says), `gcodile-vcarve` (core, depends only on `gcodile-model`; so far only `simplify`, the twin of
-`gcodile/vcarve.py:simplify`, with no third-party crate), `gcodile-verify` (core, depends only on `gcodile-model`,
+0013 says), `gcodile-vcarve` (core, depends only on `gcodile-model` and `boostvoronoi`: `simplify`, the twin of
+`gcodile/vcarve.py:simplify`, and `medial_paths`, the twin of `gcodile/medial.py:medial_paths_from_rings` on the
+same integer grid, with boostvoronoi as its Voronoi diagram; [ADR 0016](adr/0016-geometry-backend-and-tolerance-policy.md)
+keeps boostvoronoi inside this crate, and no boostvoronoi type leaves `medial.rs`), `gcodile-verify` (core, depends only on `gcodile-model`,
 `gcodile-dialect` and `thiserror`: the independent checker of ADR 0015. `check`, the twin of `gcodile/check.py`'s
 rules with the same finding codes; `heightmap`, the twin of `gcodile/heightmap.py` with the deepest-pass tracking;
 and `sweep`, the twin of `gcodile/sweep.py`'s exact surface quadtree and V-bit engagement), and `gcodile-py` (leaf,
 the only crate with pyo3 and rust-numpy), whose `_gcodile_native` exports the kernels `parse`, `post`, `simplify`,
-`heightmap`, `sweep_engagement`, `sweep_surface` and `check` and the constant `VERIFY_VERSION` (all running without
-the GIL; the array kernels borrow contiguous float64 numpy arrays in place). `check.check` reaches `check` through
-`_native.kernel("check")` (`GCODILE_NATIVE_DISABLE=check`) for canonical input (model records that read back
-unchanged from their JSON, a dialect read from its TOML text and unchanged since, integers that fit) and runs the
-Python rules for anything else; `check.active_checker()` names the checker that runs for the setup sheets and
-`package.Result.checker`, and `tests/test_verify_parity.py` holds the two to the same findings (ADR 0015's parity
-rule). `gcode.parse` reaches `parse` through `_native.kernel("parse")` (`GCODILE_NATIVE_DISABLE=parse`);
+`medial_paths`, `heightmap`, `sweep_engagement`, `sweep_surface` and `check` and the constant `VERIFY_VERSION` (all
+running without the GIL; the array kernels borrow contiguous float64 numpy arrays in place). `check.check` reaches
+`check` through `_native.kernel("check")` (`GCODILE_NATIVE_DISABLE=check`) for canonical input (model records that
+read back unchanged from their JSON, a dialect read from its TOML text and unchanged since, integers that fit) and
+runs the Python rules for anything else; `check.active_checker()` names the checker that runs for the setup sheets
+and `package.Result.checker`, and `tests/test_verify_parity.py` holds the two to the same findings (ADR 0015's
+parity rule). `gcode.parse` reaches `parse` through `_native.kernel("parse")` (`GCODILE_NATIVE_DISABLE=parse`);
 `post.to_gcode` reaches `post` through `_native.kernel("post")` (`GCODILE_NATIVE_DISABLE=post`) for a dialect read from
 its TOML text, unchanged since, and re-raises its refusals as `InputError`; `vcarve.simplify` reaches `simplify` through
-`_native.kernel("simplify")` (`GCODILE_NATIVE_DISABLE=simplify`); `heightmap._carve`, `sweep.engagement` and
+`_native.kernel("simplify")` (`GCODILE_NATIVE_DISABLE=simplify`); `medial.medial_paths_from_rings` reaches
+`medial_paths` through `_native.kernel("medial_paths")` (`GCODILE_NATIVE_DISABLE=medial_paths`), hands it the closed
+rings and gets the lines back (no Voronoi diagram crosses the boundary; pyvoronoi is then not imported), re-raises its
+refusals as `InputError`, and `medial.backends()` names the engines in use for the setup sheets and
+`package.Result.backends` (ADR 0016); `heightmap._carve`, `sweep.engagement` and
 `sweep.surface` reach the verify kernels the same way under their own names. Each keeps the Python/numpy code as the
 reference (`GCODILE_NATIVE=0`). The other crates named below do not exist yet. Its rules are checked in CI, every cargo
 step running in `native/`:
@@ -192,8 +198,9 @@ step running in `native/`:
 - `native/clippy.toml` bans `std::fs`, `std::net`, `std::process`, `std::thread`, `Instant` and `SystemTime`
   (`disallowed-types`, `disallowed-methods`; `rust-check` runs clippy with `--all-targets -D warnings`). Only a
   host integration test that reads `tests/golden/` opts out, in its own file.
-- `native/deny.toml` (`rust-deny`): permissive licences only, crates.io only, no git sources, no wildcard versions,
-  no known advisories or yanked crates.
+- `native/deny.toml` (`rust-deny`): permissive licences only (BSL-1.0 for boostvoronoi), crates.io only, no git
+  sources, no wildcard versions, no known advisories or yanked crates, and no `ahash` 0.8.13 or later: boostvoronoi's
+  `ahash` is held at 0.8.12 in `native/Cargo.lock`, since later versions turn on getrandom's `wasm_js` for wasm32.
 - `rust-wasm` builds every workspace crate but `gcodile-py` for `wasm32-unknown-unknown`; `rust-msrv` checks them
   with Rust 1.90. Every cargo, `cargo deny` and maturin step that resolves the
   graph passes `--locked`, so CI builds exactly `native/Cargo.lock`.

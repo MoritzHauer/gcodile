@@ -25,7 +25,7 @@ from . import check, gcode
 from .inlay import InlayPlan, plan_pair
 from .inlay_fit import FitReport, Preview, verify_pair
 from .inlay_model import InlayProblem, InlaySpec, duration, mm, read_inlay
-from .medial import polygons
+from .medial import backends, polygons
 from .model.findings import canonical_code
 from .mpl import agg
 from .problems import InputError
@@ -317,6 +317,7 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
                     f"board {mm(face, 3)} mm down. The V-bit's file is zeroed on the faced surface: {faced}, not on "
                     "the original top.")
 
+    engines = backends()
     lines = [
         f"# Setup sheet: inlay pair '{spec.name}'",
         "",
@@ -326,6 +327,8 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
         f"**Machine:** {plan.config.machine.title}",
         "",
         f"**Checked by:** `{check.active_checker()}`",
+        "",
+        f"**Engines:** geometry {engines['geometry']}, Voronoi {engines['voronoi']}",   # ADR 0016
         "",
         "## Boards",
         f"- Base board (gets the pocket): **{spec.stock_x:g} x {spec.stock_y:g} mm**, thickness "

@@ -73,6 +73,14 @@ def _load_recorder():
 REC = _load_recorder()
 
 
+@pytest.fixture(autouse=True)
+def python_medial_axis(monkeypatch):
+    """The regenerated geometry here is the frozen Python baseline at GEOM_TOL (pyvoronoi): the native medial walk
+    (boostvoronoi, ADR 0016) is held to its own gates in tests/test_native.py, so keep this file in Python."""
+    disabled = os.environ.get("GCODILE_NATIVE_DISABLE", "")
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", f"{disabled},medial_paths" if disabled else "medial_paths")
+
+
 def _read_bytes(path: Path) -> bytes:
     data = path.read_bytes()
     return gzip.decompress(data) if path.suffix == ".gz" else data

@@ -30,6 +30,12 @@ skip = [
     # crate may depend on is enforced by scripts/check_rust_layers.py, not by this duplicate check.
     { crate = "syn@2", reason = "pyo3-macros 0.29 has not moved to syn 3 yet; drop when it does" },
 ]
+deny = [
+    # boostvoronoi -> ahash: Cargo.lock pins ahash 0.8.12. From 0.8.13 on, ahash turns on getrandom's "wasm_js"
+    # feature for wasm32, which pulls in wasm-bindgen and js-sys and breaks the wasm32 build and
+    # scripts/check_rust_layers.py. Lift this only when the wasm32 core stays free of them (ADR 0014).
+    { crate = "ahash:>=0.8.13", reason = "ahash >= 0.8.13 enables getrandom/wasm_js on wasm32 (ADR 0014)" },
+]
 
 [sources]
 # crates.io only, no git sources (ADR 0014); path dependencies outside the workspace are caught by
