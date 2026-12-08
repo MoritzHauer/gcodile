@@ -62,6 +62,23 @@ serialport, fontdb, lopdf, qrcodegen and rayon unconditionally, and getrandom wi
 ([roadmap.md](roadmap.md), phase 5a's entry gate). Only a clear result on both drift and dependencies reopens the
 choice, by ADR.
 
+**Spike result (2026-12-08).** Step 1 of the entry gate on raygeo 2.9.0 (latest on crates.io, MIT), in a scratch
+crate outside the repo with `default-features = false` and no features; the crate, the commands and the full output
+are in [spikes/raygeo-2026-12.md](../spikes/raygeo-2026-12.md). That empty set is the minimal one and still exposes
+`cnc::plan::clearing::plan_clearing`, `cnc::plan::profile::plan_profile` and `geo::algo::offset_exact::offset_exact`;
+no raygeo feature (`net`, `mdns`, `serial`, `remote-daemon`, `m2`, `tls-*`, `browser`/`web-serial`, `python`) can
+remove a banned crate, because all of them are non-optional dependencies, so every other feature set is a superset.
+The `wasm32-unknown-unknown` build with `native/.cargo/config.toml` succeeds, but its closure
+(`cargo tree -e normal,build --target wasm32-unknown-unknown -i <crate>`) holds tokio 1.54.1, serialport 4.10.1,
+fontdb 0.24.0, lopdf 0.47.0, qrcodegen 1.8.0, rayon 1.12.0 (each `raygeo -> <crate>`), rayon-core 1.13.0 with a
+`links` key (`raygeo -> rayon -> rayon-core`), getrandom 0.4.4 with `wasm_js` (`raygeo -> getrandom`, feature set by
+raygeo; also through lopdf and rand 0.10) and wasm-bindgen 0.2.130 (`raygeo -> getrandom -> wasm-bindgen`), plus
+libc (`raygeo -> libc`). No js-sys, web-sys, pyo3, wasi, cc, cmake, bindgen or `-sys` crate on `wasm32`; on host
+targets windows-sys (through serialport and zbus), linux-raw-sys, core-foundation-sys and io-kit-sys appear.
+Licences: serialport is `MPL-2.0`, outside the allow-list. `cargo deny --config native/deny.toml check` exits 4:
+`advisories ok, bans ok, licenses FAILED, sources ok`, one licence error (serialport) and six non-fatal duplicate
+warnings. **Decision: stays closed.** Step 1 fails on every feature set, so step 2 (the drift measurement) did not run.
+
 A host never picks the backend. The engine names it in `engine.hello` (`capabilities.geometry`), and the setup sheet
 names it. The pure-Rust backend exists for WebAssembly hosts and is in scope under OD1's confirmation of the SolidCraft
 in-app plugin ([README.md](README.md#open-decisions)).
