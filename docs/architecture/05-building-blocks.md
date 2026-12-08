@@ -9,7 +9,7 @@
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/`: 10 modules and 4 `.inx` files |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
 | Machine, dialect and tool data | Package data, read with `importlib.resources` by `gcodile/config.py` (profiles, tools) and `gcodile/dialect.py` (controller dialects, ADR 0013) | `gcodile/data/machines/`, `gcodile/data/dialects/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
-| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-post`, `gcodile-vcarve` and `gcodile-verify` (WASM-clean; `gcodile-post` is the G-code writer, `gcodile-vcarve` the `simplify` and `medial_paths` kernels, `gcodile-verify` the independent checker's rules (ADR 0015) and the heightmap and exact-sweep kernels) and optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-post/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-py/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
+| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-post`, `gcodile-vcarve` and `gcodile-verify` (WASM-clean; `gcodile-post` is the G-code writer, `gcodile-vcarve` the `simplify` and `medial_paths` kernels, `gcodile-verify` the independent checker's rules (ADR 0015) and the heightmap and exact-sweep kernels) and the leaf crates: optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) and the headless WebAssembly harness `gcodile-wasm` (`extern "C"` exports, run in Node by CI); outside the workspace the zero-WASI component smoke `gcodile-component-smoke` and its Wasmtime host | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-post/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-py/`, `native/crates/gcodile-wasm/`, `native/tools/component-smoke/`, `native/tools/component-host/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
 | Benchmark | Its own processes, one per case | `bench/` |
 
 The engine's external contracts (file formats, the process protocol, the G-code dialect, the profiles) are in
@@ -179,7 +179,7 @@ rings and gets the lines back (no Voronoi diagram crosses the boundary; pyvorono
 refusals as `InputError`, and `medial.backends()` names the engines in use for the setup sheets and
 `package.Result.backends` (ADR 0016); `heightmap._carve`, `sweep.engagement` and
 `sweep.surface` reach the verify kernels the same way under their own names. Each keeps the Python/numpy code as the
-reference (`GCODILE_NATIVE=0`). The other crates named below do not exist yet. Its rules are checked in CI, every cargo
+reference (`GCODILE_NATIVE=0`). Of the other crates named below, `gcodile-wasm` and `gcodile-component-smoke` exist (see "The headless WebAssembly harness" below); the rest do not exist yet. Its rules are checked in CI, every cargo
 step running in `native/`:
 
 - `scripts/check_rust_layers.py` (`rust-layers`) reads `cargo metadata` twice, unfiltered (every target) and with
@@ -202,5 +202,47 @@ step running in `native/`:
   sources, no wildcard versions, no known advisories or yanked crates, and no `ahash` 0.8.13 or later: boostvoronoi's
   `ahash` is held at 0.8.12 in `native/Cargo.lock`, since later versions turn on getrandom's `wasm_js` for wasm32.
 - `rust-wasm` builds every workspace crate but `gcodile-py` for `wasm32-unknown-unknown`; `rust-msrv` checks them
-  with Rust 1.90. Every cargo, `cargo deny` and maturin step that resolves the
+  with Rust 1.90. The same job then holds the headless build to ADR 0014's zero-import rule and to the goldens:
+  `scripts/check_wasm_imports.py` fails on any import of the linked `gcodile_wasm.wasm` (`wasm-tools print`;
+  tests: `tests/test_check_wasm_imports.py`), and `native/crates/gcodile-wasm/node/run_goldens.mjs` instantiates it
+  in Node 20 with an empty import object and runs the golden cases under ADR 0015/0016's tolerances (below). It
+  builds the component smoke's core module, checks it for zero imports, wraps it with `wasm-tools component new`
+  and runs `cargo deny` on the smoke's own `Cargo.lock` under the same `native/deny.toml`. Tool versions are
+  pinned (`wasm-tools@1.264.0`, `cargo-deny@0.22.3`, the smoke's `wit-bindgen` in its lock). Every cargo, `cargo deny` and maturin step that resolves the
   graph passes `--locked`, so CI builds exactly `native/Cargo.lock`.
+
+### The headless WebAssembly harness and the component smoke
+
+`gcodile-wasm` (leaf, `cdylib` + `rlib`) is the phase 4 core compiled to `wasm32-unknown-unknown` with no
+wasm-bindgen, no JS glue and no WASI. Its handlers (`src/api.rs`) take a JSON request and answer JSON text on every
+target, so host `cargo test` and clippy cover them; only the exports (`src/abi.rs`) and the getrandom hook
+(`src/random.rs`) are wasm32-only. The ABI: `gcodile_wasm_alloc(len)` and `gcodile_wasm_free(ptr, len)` for the
+request buffer; each kernel `gcodile_wasm_<kernel>(ptr, len) -> u32` reads `len` bytes of UTF-8 JSON at `ptr` and
+returns 0 with the JSON answer or 1 with the refusal's message, both read with `gcodile_wasm_output_ptr()` and
+`gcodile_wasm_output_len()` (valid until the next call); `gcodile_wasm_abi_version()` is 1. Kernels: `version`,
+`load_machine`, `load_tools`, `parse` (`gcodile-dialect`), `check` (`gcodile-verify`, with the run time),
+`heightmap` and `vbit_engagement` (the verify heightmap and exact-sweep kernels, as `check` calls them), `post`
+(`gcodile-post`), `simplify` and `medial_paths` (`gcodile-vcarve`). It defines the build's one
+`__getrandom_v03_custom` (risk K13): boostvoronoi's `ahash` seeds itself through getrandom, so without the hook the
+module would import `env.__getrandom_v03_custom`. The hook is a SplitMix64 stream from a fixed seed, deterministic per
+instance and call order (a fresh instance making the same calls in the same order gets the same bytes on any host),
+never all zeros. No core crate defines it.
+
+The Node run (`run_goldens.mjs <wasm> [--all]`, `node:fs`, `node:zlib` and `node:crypto` only) compares as
+`tests/test_goldens.py` and `tests/test_native.py` do: `post` with arcs off byte-equal to `expected*.nc.gz`; the
+`parse` summary of `parsed.json`; findings with level, code and text exactly and `value`, run time, deepest cut and
+height map within 1e-6; `medial_paths` on every `medial.json` shape under ADR 0016's gates (counts, points within
+max(2, 1 %), rho within 1e-6, Hausdorff in (x, y, rho) within max(1e-4, xy_error), the refusals' messages); and
+`simplify` on the recorded V-carve toolpaths at three tolerances, held to ADR 0016's rule (rapids, ends and feeds
+kept, every left-out move within the tolerance of its chord). The default set, run in CI, covers every kernel:
+`checker-adversarial`, `heart-profile`, `pocket-and-trace`, `star-clear`, `medial-and-geos-edge`; `--all` adds
+`sign-vengrave`, both B2 V-carves and the inlay pair.
+
+`gcodile-component-smoke` (`native/tools/component-smoke/`, excluded from the workspace, its own `Cargo.lock`) is a
+Component Model guest on `wit-bindgen` whose world `gcodile:smoke/smoke` (`wit/smoke.wit`) exports `check` (a JSON
+request, the findings as JSON) and `medial-paths` (a region as JSON, typed `list<medial-path>` back). Its core
+module is built for `wasm32-unknown-unknown`, not `wasm32-wasip2`, so the component imports nothing, and it defines
+the same getrandom hook. `gcodile-component-host` (`native/tools/component-host/`, excluded too, Wasmtime with an
+empty linker) runs it, checks the answers against the goldens and measures fuel and peak memory (07-deployment.md).
+`scripts/check_rust_layers.py` reads only workspace members, so the two tools are held by the import check and the
+smoke's `cargo deny` run instead.

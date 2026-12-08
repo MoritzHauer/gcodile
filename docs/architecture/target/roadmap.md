@@ -186,7 +186,11 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
      `getrandom` hook (risk K13), verifying zero WASI/JS imports and golden parity, plus an early zero-WASI Component
      Model smoke test (`gcodile-component-smoke`, its own leaf crate; `wit-bindgen` + `wasm-tools`) on phase 4's
      `gcodile-verify` and `medial_paths` to validate the
-     component toolchain and measure B2 memory and fuel before phase 5a begins.
+     component toolchain and measure B2 memory and fuel before phase 5a begins. **Built**: `native/crates/gcodile-wasm`
+     (`extern "C"` JSON exports, the one getrandom hook), `scripts/check_wasm_imports.py`, the Node golden run
+     (`native/crates/gcodile-wasm/node/run_goldens.mjs`), `native/tools/component-smoke` and its Wasmtime host
+     `native/tools/component-host`, all in the `rust-wasm` CI job but the host; the B2 memory and fuel baseline is in
+     [07-deployment.md](../07-deployment.md#headless-webassembly-and-the-component-smoke).
   - **Browser check page (deferred under OD1)**: the checker-only browser web page (5-8 pd previously budgeted in R2)
     is not built while browser hosts remain open under OD1 ([README.md](README.md#open-decisions)).
   - **Estimate reconciliation**: phase 4 was previously 28-46 pd (R1 8-13 + R2 verifier 10-15 + R2 WASM & browser

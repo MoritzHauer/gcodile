@@ -75,6 +75,36 @@ pure Python and `GCODILE_NATIVE=1` requires it. `test-native` installs the wheel
 the slow tests, the project builds and the cheap bench guards with `GCODILE_NATIVE=1`; the pure-Python fallback is
 the `test` job, which has no wheel. Workspace crates stay `publish = false` until a project licence is chosen (OD6).
 
+## Headless WebAssembly and the component smoke
+
+Nothing WebAssembly ships yet: the browser page is deferred under OD1 and SolidCraft's in-app component is phase 5b.
+Phase 4 builds two WebAssembly artefacts in CI only (`rust-wasm`, [05-building-blocks.md](05-building-blocks.md#the-headless-webassembly-harness-and-the-component-smoke)),
+both `wasm32-unknown-unknown` with zero imports (`scripts/check_wasm_imports.py`):
+
+| Artefact | Size (release) | What runs it |
+|---|---|---|
+| `gcodile_wasm.wasm` (`native/crates/gcodile-wasm`) | 1,418,089 bytes | Node 20, empty import object: `run_goldens.mjs` |
+| `gcodile_component_smoke.wasm` core module (`native/tools/component-smoke`) | 1,029,485 bytes | `wasm-tools component new` (1.264.0) |
+| its component (`gcodile:smoke/smoke`) | 1,029,706 bytes | Wasmtime 51.0.1 with an empty linker: `native/tools/component-host` |
+
+The early B2 baseline of the component, measured with `gcodile-component-host` (`cargo build --release` in
+`native/tools/component-host`, then `target/release/gcodile-component-host <component> <repo root>`). Method: one
+fresh instance per call; fuel is Wasmtime's `consume_fuel` (by default one unit per executed WebAssembly operator)
+read as the difference of `get_fuel` around the call; peak linear memory is the largest size a `ResourceLimiter`
+saw the guest grow its memory to, the initial memory included; the time is the call's wall clock with fuel metering
+on. Measured 2026-12-08 on an Intel Core i5-6200U (2.3 GHz), Linux; fuel and memory were the same in two runs, the
+times are one machine's (**ESTIMATE** for any other host).
+
+| Call (B2 input) | Answer | Fuel | Peak linear memory | Time |
+|---|---|---|---|---|
+| `medial-paths` on `medial.json`'s `b2-simplified` shape (xy_error 1e-4) | 2,374 lines, 8,681 points (the recorded counts) | 1,750.2 M | 3.2 MiB (52 pages) | 0.27 s |
+| `check` on `b2-vcarve-plain/expected.nc.gz` (v-60deg-1f, wood preset, 18000 rpm) | the 5 recorded findings | 104,594.2 M | 21.4 MiB (342 pages) | 14.9 s |
+
+The checker's cost is the exact V-bit sweep (`check.cut.too_deep` and the engagement), not the reading. The Node
+run on the same machine: the default golden set in 7.1 s wall, `--all` in 111 s, ending with 8.3 MiB and 65.3 MiB of
+linear memory in its one long-lived instance (linear memory never shrinks, so these are the peaks of the whole run,
+not of one case).
+
 ## Platform matrix
 
 The engine's runtime dependencies are numpy, shapely, matplotlib, Pillow, contourpy and pyvoronoi

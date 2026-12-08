@@ -1,0 +1,21 @@
+// The component smoke's world (ADR 0014, roadmap phase 4 step 4): the independent checker and the medial axis, with
+// no imports at all, so a host links it without WASI.
+package gcodile:smoke@0.1.0;
+
+world smoke {
+  /// One medial axis line: its points, the distance to the boundary at each, and the junction ids of its ends.
+  record medial-path {
+    xy: list<tuple<f64, f64>>,
+    rho: list<f64>,
+    a: u32,
+    b: u32,
+  }
+
+  /// gcodile-verify `check` on a JSON request (the shape of gcodile-wasm's `check`):
+  /// `{text, strict, dialect-toml, machine, stock, tool?, preset?, strict-inlay?, faced?, rpm?}`, with the keys in
+  /// snake_case. Returns the findings as JSON.
+  export check: func(request: string) -> result<string, string>;
+
+  /// gcodile-vcarve `medial-paths` on a region given as JSON (`{polygons: [{outer: {points}, holes}]}`).
+  export medial-paths: func(region: string, xy-error: f64, max-rho: option<f64>) -> result<list<medial-path>, string>;
+}

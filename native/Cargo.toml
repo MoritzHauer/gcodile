@@ -7,8 +7,10 @@ members = [
     "crates/gcodile-py",
     "crates/gcodile-vcarve",
     "crates/gcodile-verify",
+    "crates/gcodile-wasm",
 ]
 exclude = [
+    "tools/component-host",
     "tools/component-smoke",
 ]
 

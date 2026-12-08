@@ -109,8 +109,28 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "native -> target"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-tools@1.264.0,cargo-deny@0.22.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       - name: Build every workspace crate but gcodile-py for wasm32-unknown-unknown (new core crates join by default)
         run: cargo build --target wasm32-unknown-unknown --release --workspace --exclude gcodile-py --locked
+      - name: The headless gcodile-wasm module imports nothing (ADR 0014)
+        run: python3 ../scripts/check_wasm_imports.py target/wasm32-unknown-unknown/release/gcodile_wasm.wasm
+      - name: Golden cases in Node through gcodile-wasm, empty import object (the large cases run with --all)
+        run: node crates/gcodile-wasm/node/run_goldens.mjs target/wasm32-unknown-unknown/release/gcodile_wasm.wasm
+      - name: Zero-WASI component smoke - core module for wasm32-unknown-unknown, zero imports, component new
+        working-directory: native/tools/component-smoke
+        run: |
+          cargo build --target wasm32-unknown-unknown --release --locked
+          python3 ../../../scripts/check_wasm_imports.py target/wasm32-unknown-unknown/release/gcodile_component_smoke.wasm
+          wasm-tools component new target/wasm32-unknown-unknown/release/gcodile_component_smoke.wasm -o target/smoke.component.wasm
+          wasm-tools validate --features component-model target/smoke.component.wasm
+      - name: The component smoke's own Cargo.lock under native/deny.toml (it is outside the workspace rust-deny checks)
+        working-directory: native/tools/component-smoke
+        run: cargo deny --locked --config ../../deny.toml check
 
   rust-deny:
     runs-on: ubuntu-latest

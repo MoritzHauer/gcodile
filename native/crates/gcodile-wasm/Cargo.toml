@@ -1,0 +1,25 @@
+[package]
+name = "gcodile-wasm"
+description = "Headless WebAssembly harness (ADR 0014): the phase 4 core crates' entry points as plain exports for the golden cases run in Node"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# A leaf crate (scripts/check_rust_layers.py, LEAF_CRATES): it alone defines the getrandom hook of its .wasm (K13).
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gcodile-dialect.workspace = true
+gcodile-model.workspace = true
+gcodile-post.workspace = true
+gcodile-vcarve.workspace = true
+gcodile-verify.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# getrandom 0.3 (boostvoronoi -> ahash) with the custom backend that native/.cargo/config.toml selects for wasm32:
+# only for the error type of the hook in src/lib.rs, no features (never `wasm_js`).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.3", default-features = false }

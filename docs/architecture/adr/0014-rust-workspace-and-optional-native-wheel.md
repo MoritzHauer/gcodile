@@ -53,7 +53,7 @@ Phase 4 creates these crates and no others:
 | `gcodile-verify` | checker, sweep (the engagement check), heightmap | model, dialect only ([ADR 0015](0015-verifier-independence-across-two-languages.md)) | core |
 | `gcodile-vcarve` | in phase 4 only the medial walk (behind `medial`'s public API, with boostvoronoi until `gcodile-geom` takes it in phase 5a, [ADR 0016](0016-geometry-backend-and-tolerance-policy.md)) and `simplify` | model | core |
 | `gcodile-py` | the PyO3 binding, module `_gcodile_native` (kept for now under OD8) | model, dialect, post, verify, vcarve | leaf |
-| `gcodile-wasm` | the headless Node.js harness: a `cdylib` for `wasm32-unknown-unknown` that exports the phase 4 core crates' entry points to the golden tests run in Node; its exports and its `getrandom` hook sit under `#[cfg(target_arch = "wasm32")]`, so the host jobs below (`rust-check`, `rust-msrv`) build it as an empty library | every phase 4 core crate | leaf |
+| `gcodile-wasm` | the headless Node.js harness: a `cdylib` for `wasm32-unknown-unknown` that exports the phase 4 core crates' entry points to the golden tests run in Node; its JSON handlers (`api`) build on every target, so the host jobs below (`rust-check`, `rust-msrv`) lint and test them; only its `extern "C"` exports and its `getrandom` hook sit under `#[cfg(target_arch = "wasm32")]` | every phase 4 core crate | leaf |
 | `gcodile-component-smoke` | the zero-WASI Component Model smoke guest (`wit-bindgen`, then `wasm-tools component new`), its own `cdylib` in `native/tools/component-smoke/`, listed in the workspace's `exclude` so the workspace build and `cargo test` never build it | verify, vcarve | leaf |
 
 The rest of the goal's crate graph ([target/README.md](../target/README.md#crate-graph)) is added in its phase by its
@@ -174,7 +174,7 @@ CI change for the owner to approve: job-level, on `pull_request` only, covering 
 | R1, later PRs | `gcodile-dialect`, `gcodile-post`, and their kernels `parse` and `post` in `gcodile-py`, which the Python engine uses when present; each new core crate joins the `rust-wasm` build |
 | R2, the first kernels that pass arrays (`heightmap`, `sweep_engagement`) | `gcodile-verify`; `rust-numpy` and the buffer-protocol array passing; the checker cross product in `test-native`; the wheel builds and import-and-`ABI_VERSION` smoke tests on the other three platforms, since from here the wheel carries the kernels that pay for a wheel (B7's check, 7.2 s of 10.5 s); R1's `parse` and `post` are small plain-data calls that a user on those platforms loses nothing by running in Python |
 | R3, the first crate that pulls in `getrandom` (`gcodile-vcarve` through boostvoronoi) | `gcodile-vcarve`, built as a core `rlib` for `wasm32` under the cfg already set in R1 |
-| Phase 4 step 4, the first leaf WebAssembly binaries | `gcodile-wasm` and `gcodile-component-smoke` with the deterministic `getrandom` hook, the zero-import check on the linked `.wasm`, the golden cases in Node, the component build |
+| Phase 4 step 4, the first leaf WebAssembly binaries | `gcodile-wasm` and `gcodile-component-smoke` with the deterministic `getrandom` hook, the zero-import check on the linked `.wasm`, the golden cases in Node, the component build. **Built**: `native/crates/gcodile-wasm`, `native/tools/component-smoke` and its Wasmtime measuring host `native/tools/component-host` |
 
 The CI changes themselves land in those PRs, with the owner's approval.
 

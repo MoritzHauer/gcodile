@@ -21,4 +21,5 @@ bench/.cache/
 # Rust build artifacts (scoped under native/ so docs/architecture/target/ stays tracked)
 native/target/
 native/tools/component-smoke/target/
+native/tools/component-host/target/
 

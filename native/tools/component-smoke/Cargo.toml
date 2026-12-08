@@ -1,0 +1,30 @@
+[package]
+name = "gcodile-component-smoke"
+description = "Zero-WASI Component Model smoke guest (ADR 0014, roadmap phase 4 step 4): gcodile-verify's check and gcodile-vcarve's medial_paths behind a small WIT world"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Its own workspace and Cargo.lock, listed in native/Cargo.toml's `exclude`: the workspace build, clippy and
+# `cargo test` never build it. A leaf crate (scripts/check_rust_layers.py, LEAF_CRATES): it defines its core module's
+# getrandom hook, as gcodile-wasm does.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+gcodile-dialect = { version = "0.1.0", path = "../../crates/gcodile-dialect" }
+gcodile-model = { version = "0.1.0", path = "../../crates/gcodile-model" }
+gcodile-vcarve = { version = "0.1.0", path = "../../crates/gcodile-vcarve" }
+gcodile-verify = { version = "0.1.0", path = "../../crates/gcodile-verify" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+wit-bindgen = { version = "=0.57.1", default-features = false, features = ["macros"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.3", default-features = false }
+
+[profile.release]
+opt-level = 3
