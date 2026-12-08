@@ -44,6 +44,10 @@ loosened. A guard fails when a value gets worse than `baseline.json` beyond its 
 ```
 
 Times depend on what else runs on the machine. The results file notes the `uptime` load before and after.
+It also notes the native wheel (`native`: the effective `GCODILE_NATIVE` mode, whether `_gcodile_native` loaded,
+its ABI and verify version) and, per case, the kernels the case got from it (`native_kernels`); `bench.compare`
+shows both when they differ. `GCODILE_NATIVE=1 .venv/bin/python -m bench.run --out bench/results/native-<sha>.json`
+measures the native run; compare it with `--baseline` set to a pure-Python run on the same machine.
 
 ## Updating the baseline
 
@@ -51,10 +55,13 @@ When a change makes the engine faster or more accurate (or changes it on purpose
 and commit the new baseline in the same PR:
 
 ```bash
-.venv/bin/python -m bench.run --repeat 3 --out bench/baseline.json
+GCODILE_NATIVE=0 .venv/bin/python -m bench.run --repeat 3 --out bench/baseline.json
 ```
 
-Then tighten the budgets in `test_budgets.py` towards the review's targets where the new numbers allow it.
+The baseline stays a pure-Python measurement (`GCODILE_NATIVE=0`): the nightly bench installs no native wheel.
+Since 2026-12-08 it is measured on an Intel Core i5-6200U (calibration 0.354 s); time budgets are seconds on
+that machine. Then tighten the budgets in `test_budgets.py` towards the review's targets where the new numbers
+allow it.
 
 ## The engine comparison (opt-in, slow)
 

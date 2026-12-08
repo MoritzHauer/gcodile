@@ -36,11 +36,13 @@ pytestmark = pytest.mark.bench
 BASE: dict[str, Any] = json.loads(BASELINE.read_text(encoding="utf-8"))
 
 # seconds (or lines) on the baseline's machine; the review's example in the comment where it is tighter
-BUDGET_B1_WALL = 5.0              # measured 1.36 s; the review's 5 s
-BUDGET_B2_PLAIN_WALL = 14.0       # measured 11.1 s; review target: 30 s
+# (baseline machine since 2026-12-08: Intel Core i5-6200U, calibration 0.354 s; the one before, a Ryzen 7 PRO 4750U
+# at 0.239 s, was x1.48 faster, so a budget carried over is the old one times 1.48)
+BUDGET_B1_WALL = 5.0              # measured 2.13 s; the review's 5 s
+BUDGET_B2_PLAIN_WALL = 20.7       # measured 16.6 s (14.0 s on the old machine, x1.48); review target: 30 s
 BUDGET_B2_LINES = 57_000          # measured 44.9 k; review target: 90 k lines
-BUDGET_IMPORT_MAIN = 1.0          # measured 0.234 s; review target: 600 ms
-BUDGET_B6_ENGINE = 3.0            # review: 3 s (measured 1.25 s)
+BUDGET_IMPORT_MAIN = 0.6          # measured 0.341 s; the review's 600 ms
+BUDGET_B6_ENGINE = 3.0            # review: 3 s (measured 1.25 s on the old machine; skipped on the new one: no inkex)
 
 # (case, guard, absolute tolerance, relative tolerance): fails when new > baseline + max(abs, rel * |baseline|)
 GUARDS: list[tuple[str, str, float, float]] = [

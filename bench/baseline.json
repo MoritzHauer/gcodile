@@ -1,171 +1,171 @@
 {
- "sha": "14f4e6af1624",
- "date": "2026-12-01T22:17:55+0100",
+ "sha": "5991e043246c",
+ "date": "2026-12-08T15:43:41+0100",
  "workers": 1,
  "repeat": 3,
  "machine": {
-  "cpu": "AMD Ryzen 7 PRO 4750U with Radeon Graphics",
-  "threads": 16,
-  "memory_gb": 30.6,
-  "os": "Linux-6.8.0-62-generic-x86_64-with-glibc2.39",
-  "python": "3.12.3",
-  "numpy": "2.5.4",
+  "cpu": "Intel(R) Core(TM) i5-6200U CPU @ 2.30GHz",
+  "threads": 4,
+  "memory_gb": 7.7,
+  "os": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "numpy": "2.5.5",
   "shapely": "2.2.0",
   "geos": "3.14.1",
   "ci": false
  },
- "load_before": "22:17:55 up  3:10,  1 user,  load average: 1,31, 1,92, 2,21",
+ "native": {
+  "mode": "off",
+  "loaded": false,
+  "abi": 1,
+  "verify": "0.1.0"
+ },
+ "load_before": "15:43:41 up 15 days, 20:29,  0 users,  load average: 0.76, 1.02, 0.95",
  "cases": {
   "B1": {
    "id": "B1",
-   "wall": 1.361,
-   "cpu": 4.664,
+   "wall": 2.13,
+   "cpu": 2.781,
    "rss_mb": {
-    "self": 181.5,
-    "children": 0.0
+    "self": 186.1,
+    "children": 61.3
    },
    "stages": {
     "project.build_project": {
      "calls": 1,
-     "seconds": 0.883
+     "seconds": 1.3272
     },
     "job.build_job": {
      "calls": 1,
-     "seconds": 0.8779
+     "seconds": 1.3214
     },
     "milled.analyse": {
      "calls": 1,
-     "seconds": 0.4005
+     "seconds": 0.5994
     },
     "sim.render": {
      "calls": 1,
-     "seconds": 0.378
+     "seconds": 0.578
     },
     "matplotlib.figure.Figure.savefig": {
      "calls": 1,
-     "seconds": 0.2837
+     "seconds": 0.4404
     },
     "job.toolpaths_of": {
      "calls": 1,
-     "seconds": 0.037
-    },
-    "check.check": {
-     "calls": 1,
-     "seconds": 0.024
-    },
-    "gcode.parse": {
-     "calls": 1,
-     "seconds": 0.0107
+     "seconds": 0.0508
     },
     "sim.simulate_files": {
      "calls": 1,
-     "seconds": 0.0091
+     "seconds": 0.0136
+    },
+    "gcode.parse": {
+     "calls": 1,
+     "seconds": 0.0127
     },
     "post.to_gcode": {
      "calls": 1,
-     "seconds": 0.005
+     "seconds": 0.0066
     },
     "project.make_plan": {
      "calls": 1,
-     "seconds": 0.0
+     "seconds": 0.0001
     }
    },
    "skipped": [],
+   "native_kernels": [],
    "files": 1,
    "lines": 2261,
    "bytes": 43016,
    "minutes": 1.47,
    "errors": 0,
    "walls": [
-    1.436,
-    1.361,
-    1.447
+    2.13,
+    2.207,
+    2.132
    ],
    "repeat": 3
   },
   "B2-plain": {
    "id": "B2-plain",
-   "wall": 11.094,
-   "cpu": 13.575,
+   "wall": 16.631,
+   "cpu": 17.178,
    "rss_mb": {
-    "self": 200.7,
-    "children": 0.0
+    "self": 207.4,
+    "children": 61.2
    },
    "stages": {
     "project.build_project": {
      "calls": 1,
-     "seconds": 10.5669
+     "seconds": 15.8327
     },
     "job.build_job": {
      "calls": 1,
-     "seconds": 10.5608
-    },
-    "check.check": {
-     "calls": 1,
-     "seconds": 6.1073
+     "seconds": 15.8236
     },
     "check.vbit_engagement": {
      "calls": 1,
-     "seconds": 5.8568
+     "seconds": 9.3445
     },
     "sweep.engagement": {
      "calls": 1,
-     "seconds": 5.8125
+     "seconds": 9.2886
     },
     "job.toolpaths_of": {
      "calls": 1,
-     "seconds": 2.7501
+     "seconds": 3.9003
     },
     "vcarve.VCarve.plan": {
      "calls": 1,
-     "seconds": 2.7501
+     "seconds": 3.9003
     },
     "vcarve.carve_lines": {
      "calls": 1,
-     "seconds": 1.4063
+     "seconds": 1.9962
     },
     "medial.medial_paths": {
      "calls": 1,
-     "seconds": 1.1502
+     "seconds": 1.5527
     },
     "vcarve.simplify": {
      "calls": 1,
-     "seconds": 0.9488
+     "seconds": 1.4132
     },
     "sim.render": {
      "calls": 1,
-     "seconds": 0.7047
-    },
-    "milled.analyse": {
-     "calls": 1,
-     "seconds": 0.3542
+     "seconds": 0.9527
     },
     "matplotlib.figure.Figure.savefig": {
      "calls": 1,
-     "seconds": 0.342
+     "seconds": 0.5294
+    },
+    "milled.analyse": {
+     "calls": 1,
+     "seconds": 0.5284
     },
     "vcarve.cut_in_levels": {
      "calls": 1,
-     "seconds": 0.3308
+     "seconds": 0.3986
     },
     "gcode.parse": {
      "calls": 1,
-     "seconds": 0.2775
+     "seconds": 0.3193
     },
     "post.to_gcode": {
      "calls": 1,
-     "seconds": 0.105
+     "seconds": 0.1276
     },
     "sim.simulate_files": {
      "calls": 1,
-     "seconds": 0.0776
+     "seconds": 0.0927
     },
     "project.make_plan": {
      "calls": 1,
-     "seconds": 0.0002
+     "seconds": 0.0005
     }
    },
    "skipped": [],
+   "native_kernels": [],
    "files": 1,
    "lines": 44936,
    "vbit_lines": 44936,
@@ -183,103 +183,100 @@
     "area_symdiff_mm2": 306.13,
     "parts": 5,
     "parts_lost": 0,
-    "worst_bite": 0.5
+    "worst_bite": 0.5016838751831156
    },
-   "guards_seconds": 19.983,
+   "guards_seconds": 41.388,
    "walls": [
-    11.094,
-    11.482,
-    11.207
+    16.887,
+    16.631,
+    16.648
    ],
    "repeat": 3
   },
   "B2-clear": {
    "id": "B2-clear",
-   "wall": 13.638,
-   "cpu": 16.045,
+   "wall": 20.879,
+   "cpu": 21.417,
    "rss_mb": {
-    "self": 247.1,
-    "children": 0.0
+    "self": 248.0,
+    "children": 61.1
    },
    "stages": {
     "project.build_project": {
      "calls": 1,
-     "seconds": 13.1201
+     "seconds": 20.0714
     },
     "job.build_job": {
      "calls": 1,
-     "seconds": 13.1133
+     "seconds": 20.0623
     },
     "job.toolpaths_of": {
      "calls": 1,
-     "seconds": 6.0309
+     "seconds": 8.7103
     },
     "vcarve.VCarve.plan": {
      "calls": 1,
-     "seconds": 6.0309
-    },
-    "check.check": {
-     "calls": 2,
-     "seconds": 5.011
+     "seconds": 8.7103
     },
     "check.vbit_engagement": {
      "calls": 1,
-     "seconds": 4.7015
+     "seconds": 8.1514
     },
     "sweep.engagement": {
      "calls": 1,
-     "seconds": 4.611
+     "seconds": 8.0351
     },
     "vcarve.carve_lines": {
      "calls": 1,
-     "seconds": 1.3956
-    },
-    "medial.medial_paths": {
-     "calls": 1,
-     "seconds": 1.1394
+     "seconds": 1.9479
     },
     "vcarve.reached": {
      "calls": 2,
-     "seconds": 1.086
+     "seconds": 1.6617
     },
-    "sim.render": {
-     "calls": 2,
-     "seconds": 0.9989
+    "medial.medial_paths": {
+     "calls": 1,
+     "seconds": 1.5064
     },
     "vcarve.simplify": {
      "calls": 1,
-     "seconds": 0.9899
+     "seconds": 1.4351
+    },
+    "sim.render": {
+     "calls": 2,
+     "seconds": 1.4062
     },
     "matplotlib.figure.Figure.savefig": {
      "calls": 2,
-     "seconds": 0.5767
+     "seconds": 0.9213
     },
     "milled.analyse": {
      "calls": 1,
-     "seconds": 0.3648
+     "seconds": 0.5685
     },
     "vcarve.cut_in_levels": {
      "calls": 1,
-     "seconds": 0.326
+     "seconds": 0.4003
     },
     "gcode.parse": {
      "calls": 2,
-     "seconds": 0.3006
+     "seconds": 0.3355
     },
     "post.to_gcode": {
      "calls": 2,
-     "seconds": 0.1139
+     "seconds": 0.1404
     },
     "sim.simulate_files": {
      "calls": 1,
-     "seconds": 0.0852
+     "seconds": 0.1112
     },
     "project.make_plan": {
      "calls": 1,
-     "seconds": 0.0002
+     "seconds": 0.0005
     }
    },
    "skipped": [],
+   "native_kernels": [],
    "files": 2,
    "lines": 49793,
    "vbit_lines": 48825,
@@ -297,79 +294,76 @@
     "area_symdiff_mm2": 21.23,
     "parts": 5,
     "parts_lost": 0,
-    "worst_bite": 0.5
+    "worst_bite": 0.504026785002538
    },
-   "guards_seconds": 19.447,
+   "guards_seconds": 40.487,
    "walls": [
-    13.775,
-    13.836,
-    13.638
+    20.879,
+    20.881,
+    20.923
    ],
    "repeat": 3
   },
   "B3": {
    "id": "B3",
-   "wall": 34.521,
-   "cpu": 36.852,
+   "wall": 50.536,
+   "cpu": 50.845,
    "rss_mb": {
-    "self": 606.4,
-    "children": 0.0
+    "self": 607.5,
+    "children": 61.2
    },
    "stages": {
     "inlay_package.make_inlay_package": {
      "calls": 1,
-     "seconds": 34.0771
+     "seconds": 49.7527
     },
     "inlay_fit.verify_pair": {
      "calls": 1,
-     "seconds": 18.9946
+     "seconds": 26.7901
     },
     "inlay.plan_pair": {
      "calls": 1,
-     "seconds": 7.7662
-    },
-    "check.check": {
-     "calls": 4,
-     "seconds": 3.9032
+     "seconds": 11.9344
     },
     "check.vbit_engagement": {
      "calls": 2,
-     "seconds": 3.2057
+     "seconds": 5.2327
     },
     "sweep.engagement": {
      "calls": 2,
-     "seconds": 3.0396
+     "seconds": 5.0279
     },
     "vcarve.simplify": {
      "calls": 7,
-     "seconds": 2.862
+     "seconds": 4.2742
     },
     "matplotlib.figure.Figure.savefig": {
      "calls": 4,
-     "seconds": 1.3734
+     "seconds": 2.0406
     },
     "gcode.parse": {
      "calls": 6,
-     "seconds": 0.7006
+     "seconds": 0.9475
     },
     "post.to_gcode": {
      "calls": 4,
-     "seconds": 0.177
+     "seconds": 0.2163
     },
     "vcarve.carve_lines": {
      "calls": 2,
-     "seconds": 0.1169
+     "seconds": 0.1512
     },
     "medial.medial_paths": {
      "calls": 2,
-     "seconds": 0.1128
+     "seconds": 0.1453
     },
     "vcarve.cut_in_levels": {
      "calls": 2,
-     "seconds": 0.0254
+     "seconds": 0.0319
     }
    },
    "skipped": [],
+   "native_kernels": [],
    "ok": true,
    "files": 4,
    "lines": 75059,
@@ -386,254 +380,249 @@
     ]
    },
    "walls": [
-    34.896,
-    44.599,
-    34.521
+    50.607,
+    51.644,
+    50.536
    ],
    "repeat": 3
   },
   "B4": {
    "id": "B4",
-   "wall": 9.653,
-   "cpu": 16.064,
+   "wall": 14.833,
+   "cpu": 16.465,
    "rss_mb": {
-    "self": 405.8,
-    "children": 0.0
+    "self": 537.1,
+    "children": 61.2
    },
    "stages": {
     "project.build_project": {
      "calls": 1,
-     "seconds": 9.1796
+     "seconds": 14.01
     },
     "job.build_job": {
      "calls": 6,
-     "seconds": 6.6152
+     "seconds": 9.9529
     },
     "milled.analyse": {
      "calls": 6,
-     "seconds": 3.6365
+     "seconds": 5.368
     },
     "sim.render": {
      "calls": 6,
-     "seconds": 2.1053
+     "seconds": 3.4253
     },
     "matplotlib.figure.Figure.savefig": {
      "calls": 7,
-     "seconds": 1.7391
+     "seconds": 2.959
     },
     "project.make_plan": {
      "calls": 1,
-     "seconds": 0.4595
+     "seconds": 0.6607
     },
     "job.toolpaths_of": {
      "calls": 10,
-     "seconds": 0.4511
-    },
-    "check.check": {
-     "calls": 6,
-     "seconds": 0.3117
+     "seconds": 0.6032
     },
     "sim.simulate_files": {
      "calls": 6,
-     "seconds": 0.075
+     "seconds": 0.1077
     },
     "gcode.parse": {
      "calls": 6,
-     "seconds": 0.0708
+     "seconds": 0.0786
     },
     "post.to_gcode": {
      "calls": 6,
-     "seconds": 0.0331
+     "seconds": 0.0441
     }
    },
    "skipped": [],
+   "native_kernels": [],
    "files": 6,
    "lines": 14432,
    "bytes": 284607,
    "minutes": 11.22,
    "errors": 0,
    "walls": [
-    9.653,
-    9.757,
-    10.159
+    14.833,
+    14.933,
+    14.908
    ],
    "repeat": 3
   },
   "B5": {
    "id": "B5",
-   "wall": 4.631,
-   "cpu": 6.808,
+   "wall": 5.714,
+   "cpu": 5.986,
    "rss_mb": {
-    "self": 1077.8,
-    "children": 0.0
+    "self": 1073.4,
+    "children": 61.3
    },
    "stages": {
     "workflow.build.build": {
      "calls": 1,
-     "seconds": 3.6933
+     "seconds": 4.306
     },
     "workflow.steps.trace": {
      "calls": 1,
-     "seconds": 0.4044
+     "seconds": 0.5935
     },
     "matplotlib.figure.Figure.savefig": {
      "calls": 2,
-     "seconds": 0.3497
+     "seconds": 0.5373
     }
    },
    "skipped": [],
+   "native_kernels": [],
    "steps": {
-    "trace": 0.404,
-    "simulate": 3.693,
-    "export": 0.008
+    "trace": 0.593,
+    "simulate": 4.306,
+    "export": 0.009
    },
    "errors": 0,
    "warnings": 1,
    "files": 19,
    "walls": [
-    4.787,
-    4.631,
-    4.674
+    5.782,
+    5.97,
+    5.714
    ],
    "repeat": 3
   },
   "B6": {
    "id": "B6",
-   "wall": 2.281,
-   "cpu": 10.796,
+   "wall": 0.854,
+   "cpu": 1.183,
    "rss_mb": {
-    "self": 73.2,
-    "children": 179.9
+    "self": 74.8,
+    "children": 74.8
    },
    "stages": {},
-   "skipped": [],
-   "returncode": 0,
-   "make_seconds": 1.564,
-   "engine_seconds": 1.254,
-   "files": 1,
-   "lines": 1717,
-   "stderr": "",
+   "skipped": "no Python with inkex (set INKEX_PYTHON, or install Inkscape)",
+   "native_kernels": [],
    "walls": [
-    2.281,
-    2.35,
-    2.381
+    0.854,
+    0.86,
+    0.887
    ],
    "repeat": 3
   },
   "B7": {
    "id": "B7",
-   "wall": 10.52,
-   "cpu": 12.812,
+   "wall": 15.901,
+   "cpu": 16.222,
    "rss_mb": {
-    "self": 155.8,
-    "children": 0.0
+    "self": 157.4,
+    "children": 61.2
    },
    "stages": {
     "check.check": {
      "calls": 1,
-     "seconds": 6.9147
+     "seconds": 10.6742
     },
     "check.vbit_engagement": {
      "calls": 1,
-     "seconds": 6.6576
+     "seconds": 10.3276
     },
     "sweep.engagement": {
      "calls": 1,
-     "seconds": 6.6119
+     "seconds": 10.2772
     },
     "job.toolpaths_of": {
      "calls": 1,
-     "seconds": 2.7389
+     "seconds": 3.9434
     },
     "vcarve.VCarve.plan": {
      "calls": 1,
-     "seconds": 2.7388
+     "seconds": 3.9434
     },
     "vcarve.carve_lines": {
      "calls": 1,
-     "seconds": 1.3893
+     "seconds": 1.9944
     },
     "medial.medial_paths": {
      "calls": 1,
-     "seconds": 1.1331
+     "seconds": 1.5535
     },
     "vcarve.simplify": {
      "calls": 1,
-     "seconds": 0.9612
+     "seconds": 1.4526
     },
     "vcarve.cut_in_levels": {
      "calls": 1,
-     "seconds": 0.3268
+     "seconds": 0.4055
     },
     "gcode.parse": {
      "calls": 1,
-     "seconds": 0.256
+     "seconds": 0.3065
     },
     "post.to_gcode": {
      "calls": 1,
-     "seconds": 0.103
+     "seconds": 0.1246
     }
    },
    "skipped": [],
-   "prepare": 2.861,
-   "check_seconds": 7.191,
+   "native_kernels": [],
+   "prepare": 4.086,
+   "check_seconds": 11.013,
    "returncode": 0,
    "lines": 44936,
    "errors": 0,
    "worst_bite": 0.5,
    "walls": [
-    10.616,
-    10.52,
-    10.589
+    15.941,
+    15.901,
+    16.056
    ],
    "repeat": 3
   },
   "G1": {
    "id": "G1",
-   "wall": 1.737,
-   "cpu": 3.955,
+   "wall": 2.547,
+   "cpu": 2.875,
    "rss_mb": {
-    "self": 201.2,
-    "children": 0.0
+    "self": 204.5,
+    "children": 61.3
    },
    "stages": {
     "job.toolpaths_of": {
      "calls": 1,
-     "seconds": 1.1799
+     "seconds": 1.6936
     },
     "vcarve.VCarve.plan": {
      "calls": 1,
-     "seconds": 1.1799
+     "seconds": 1.6936
     },
     "vcarve.reached": {
      "calls": 2,
-     "seconds": 0.1623
+     "seconds": 0.2497
     },
     "vcarve.simplify": {
      "calls": 1,
-     "seconds": 0.1473
+     "seconds": 0.2234
     },
     "vcarve.carve_lines": {
      "calls": 1,
-     "seconds": 0.0549
+     "seconds": 0.0759
     },
     "medial.medial_paths": {
      "calls": 1,
-     "seconds": 0.0525
+     "seconds": 0.072
     },
     "vcarve.cut_in_levels": {
      "calls": 1,
-     "seconds": 0.024
+     "seconds": 0.0271
     },
     "post.to_gcode": {
      "calls": 2,
-     "seconds": 0.0186
+     "seconds": 0.0237
     }
    },
    "skipped": [],
+   "native_kernels": [],
    "files": 2,
    "lines": 8271,
-   "generate_seconds": 1.2,
+   "generate_seconds": 1.72,
    "guards": {
     "cell": 0.05,
     "wall_rms": 0.0223,
@@ -646,19 +635,19 @@
     "parts": 1,
     "parts_lost": 0,
     "errors": 0,
-    "worst_bite": 0.51
+    "worst_bite": 0.511651712967631
    },
-   "guards_seconds": 2.387,
+   "guards_seconds": 3.658,
    "walls": [
-    1.776,
-    1.86,
-    1.737
+    2.547,
+    2.591,
+    2.586
    ],
    "repeat": 3
   }
  },
- "calibration": 0.239,
- "import_main": 0.234,
- "load_after": "22:24:48 up  3:17,  1 user,  load average: 3,63, 2,92, 2,59",
- "seconds": 413.8
+ "calibration": 0.354,
+ "import_main": 0.341,
+ "load_after": "15:54:39 up 15 days, 20:40,  0 users,  load average: 1.29, 1.29, 1.15",
+ "seconds": 657.8
 }
