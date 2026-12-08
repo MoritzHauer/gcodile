@@ -6,6 +6,8 @@ _Generated - do not edit by hand. Change `job.py` and rebuild._
 
 **Machine:** Shapeoko 3 XXL (`shapeoko-3-xxl`)
 
+**Checked by:** `gcodile-verify 0.1.0`
+
 ## Stock
 - multiplex, **99 x 91 mm**, thickness **8 mm** (measure it!)
 - Clamp outside the toolpath (see the preview)

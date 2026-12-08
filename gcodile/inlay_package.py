@@ -75,6 +75,7 @@ class InlayResult:
     pictures: list[str] = field(default_factory=list)
     manifest: dict[str, str] = field(default_factory=dict)      # every file of the pair: name -> sha256
     machine: str = ""
+    checker: str = ""       # the checker(s) that judged the pair's files (ADR 0015), `check.checker_names`
     setup: str = ""         # same setup sheet as on disk, for frontends to show the command's instructions
 
     @property
@@ -228,10 +229,13 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
         raise InlayProblem("INLAY_LONG_JOB", total=duration(total), pocket=duration(res.minutes("pocket")),
                            plug=duration(res.minutes("plug")))
     findings: list[dict] = []
+    checkers: list[str] = []
     for f, prog, preset, planned in parsed:
         stock = f.stock or (plan.base if f.role == "pocket" else plan.board)
-        for x in check.check(prog, machine, stock, f.tool, preset, strict_inlay=True, before=before.get(f.role),
-                             faced=f.raised):
+        found, checker = check.checked(prog, machine, stock, f.tool, preset, strict_inlay=True,
+                                       before=before.get(f.role), faced=f.raised)
+        checkers.append(checker)
+        for x in found:
             findings.append({"file": f.name, "level": x.level, "text": x.text})
             if x.level != "ERROR":
                 continue
@@ -243,6 +247,7 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
             else:
                 res.problems.append(InlayProblem("INLAY_CHECK_FAILED", why=f"{f.name}: {x.text}"))
         before.setdefault(f.role, []).append((planned, f.tool))
+    res.checker = check.checker_names(checkers)
     if res.problems:
         return
     fit = verify_pair(spec, [(f.role, planned, f.tool) for f, _, _, planned in parsed])
@@ -326,6 +331,7 @@ def setup_sheet(plan: InlayPlan, res: InlayResult) -> str:
         "",
         f"**Machine:** {plan.config.machine.title}",
         "",
+        *([f"**Checked by:** `{res.checker}`", ""] if res.checker else []),
         f"**Engines:** geometry {engines['geometry']}, Voronoi {engines['voronoi']}",   # ADR 0016
         "",
         "## Boards",

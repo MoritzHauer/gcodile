@@ -31,7 +31,7 @@
           "level": "INFO",
           "text": "Deepest V-bit cut per pass 0.50 mm (max 0.5 mm)",
           "code": "check.info.vbit_cut_depth",
-          "value": null
+          "value": 0.5016838751831156
         },
         {
           "level": "INFO",
@@ -76,7 +76,7 @@
           "level": "INFO",
           "text": "Deepest V-bit cut per pass 0.51 mm (max 0.5 mm)",
           "code": "check.info.vbit_cut_depth",
-          "value": null
+          "value": 0.5105366568529779
         },
         {
           "level": "INFO",

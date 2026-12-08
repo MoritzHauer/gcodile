@@ -28,6 +28,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
   Their changes live in `params.json` and `overrides/` next to it (`gcodile code`, the app), never in job.py
   (`docs/code-projects.md`).
   `out/` is generated locally by `gcodile build` and gitignored; only `projects/heart/out/` stays committed as an example. Never edit it by hand.
+  Rebuild it with the native wheel installed: its `SETUP.md` names the checker that ran (`gcodile-verify <version>`).
 - **Through cuts:** slightly too deep beats not cutting through. Default overcut is 0.8 mm (limit `max_spoilboard_cut`).
 - One `.nc` file per tool. Tool changes are manual, and Z gets zeroed again after each one.
 - G-code: ASCII only, G21/G90, the first move is a vertical `G0 Z<safe>`. Spindle commands only when the profile says `spindle_control = "gcode"`.
@@ -44,6 +45,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 
 ## Extending
 - New mill operation: a class with `generate(job) -> Toolpath` (see `Profile` in `gcodile/ops.py`), plus a test that proves the result through the simulation (see `test_heart_has_tabs_and_cuts_through`).
-- New safety rule: in `gcodile/check.py`, with a case in `test_checker_catches`.
+- New safety rule: in `gcodile/check.py` and into `gcodile-verify` (`native/crates/gcodile-verify/src/check.rs`,
+  ADR 0015), with a case in `test_checker_catches`; `tests/test_verify_parity.py` holds the two to the same findings.
 - The checker only works on parsed output. Keep it that way, so it can check files from other software too.
 - Laser support (ROADMAP phase 3) gets its own modules (`gcodile/laser/`). Don't bolt it into the mill code.

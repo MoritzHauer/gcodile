@@ -39,6 +39,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from . import medial, settings
+from .check import checker_names
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
 from .job import Built, Job, Progress, build_job
 from .model.vprofile import VProfile
@@ -79,12 +80,14 @@ class Result:
     minutes: float | None = None
     files: dict[str, str] = field(default_factory=dict)
     router: list[dict] | None = None   # version 2: every router file in the order to run it, with its cutter and time
+    checker: str = ""   # the checker that judged the files (ADR 0015), e.g. "gcodile-verify 0.1.0"; "" when none ran
     backends: dict[str, str] | None = None   # ADR 0016: the geometry and Voronoi engines the job used
 
     def as_dict(self) -> dict:
         d = {"ok": self.ok, "errors": [p.as_dict() for p in self.errors],
              "warnings": [p.as_dict() for p in self.warnings], "zero_point": self.zero_point,
-             "minutes": None if self.minutes is None else round(self.minutes, 1), "files": self.files}
+             "minutes": None if self.minutes is None else round(self.minutes, 1), "files": self.files,
+             "checker": self.checker}
         if self.router is not None:
             d["router"] = self.router
         if self.backends is not None:
@@ -352,7 +355,7 @@ def package(path: Path, out: Path, progress: Progress | None = None) -> Result:
     except InputError as e:   # a toolpath that cannot be made (the operation's label is in the message)
         clear(out, name)
         return Result(False, errors=[_labelled(e.finding().text, carved)])
-    res = Result(True, minutes=built.minutes)
+    res = Result(True, minutes=built.minutes, checker=checker_names(o.checker for o in built.outputs))
     if carved:   # ADR 0016: which engines drew the V-carving
         res.backends = medial.backends()
     for o in built.outputs:
@@ -411,6 +414,7 @@ def setup_sheet(data: dict, built: Built, res: Result) -> str:
         "",
         f"**Machine:** {job.machine.title}",
         *engine_lines(res.backends),
+        *(["", f"**Checked by:** `{res.checker}`"] if res.checker else []),
         "",
         "## Board",
         f"- **{st.size_x:g} x {st.size_y:g} mm** (the Inkscape page), thickness **{st.thickness:g} mm**: measure it. "
@@ -521,6 +525,7 @@ def setup_sheets(data: dict, built: Built, res: Result) -> str:
         "",
         f"**Machine:** {job.machine.title}",
         *engine_lines(res.backends),
+        *(["", f"**Checked by:** `{res.checker}`"] if res.checker else []),
         "",
         "## Board",
         f"- **{st.size_x:g} x {st.size_y:g} mm** (the Inkscape page), thickness **{st.thickness:g} mm**: measure it. "

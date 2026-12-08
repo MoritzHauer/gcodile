@@ -554,9 +554,153 @@ fn post(
     written.map_err(PyValueError::new_err)
 }
 
+/// A small model record from its `schemas.to_dict` JSON (ADR 0014: JSON only for small records).
+fn record<T: serde::de::DeserializeOwned>(json: &str, what: &str) -> PyResult<T> {
+    serde_json::from_str(json)
+        .map_err(|e| PyValueError::new_err(format!("{what}: invalid JSON: {e}")))
+}
+
+/// The moves of a parsed file from its arrays: `segments` `(K, 6)` start and end, `lines` `(K,)`, and for the file
+/// being checked `rapid` `(K,)` and `feed` `(K,)` (NaN = no feed).
+fn segments_of(
+    segments: &Bound<'_, PyArray2<f64>>,
+    lines: &Bound<'_, PyArray1<i64>>,
+    rapid: Option<&Bound<'_, PyArray1<bool>>>,
+    feed: Option<&Bound<'_, PyArray1<f64>>>,
+) -> PyResult<Vec<Segment>> {
+    let segments = readonly(segments, "segments")?;
+    let line = line_numbers(&readonly(lines, "lines")?)?;
+    let (k, cols) = segments.as_array().dim();
+    if cols != 6 {
+        return Err(PyValueError::new_err(
+            "segments must be (K, 6): start and end per move",
+        ));
+    }
+    if line.len() != k {
+        return Err(PyValueError::new_err("segments and lines differ in length"));
+    }
+    if !segments.as_array().is_standard_layout() {
+        return Err(not_contiguous("segments"));
+    }
+    let rapid = rapid.map(|r| readonly(r, "rapid")).transpose()?;
+    let rapid = rapid
+        .as_ref()
+        .map(|r| r.as_slice().map_err(|_| not_contiguous("rapid")))
+        .transpose()?;
+    let feed = feed.map(|f| readonly(f, "feed")).transpose()?;
+    let feed = feed
+        .as_ref()
+        .map(|f| f.as_slice().map_err(|_| not_contiguous("feed")))
+        .transpose()?;
+    if rapid.is_some_and(|r| r.len() != k) || feed.is_some_and(|f| f.len() != k) {
+        return Err(PyValueError::new_err(
+            "segments, rapid and feed differ in length",
+        ));
+    }
+    let flat = segments
+        .as_slice()
+        .map_err(|_| not_contiguous("segments"))?;
+    let (rows, _) = flat.as_chunks::<6>();
+    Ok(rows
+        .iter()
+        .zip(line)
+        .enumerate()
+        .map(|(i, (r, line))| Segment {
+            start: [r[0], r[1], r[2]],
+            end: [r[3], r[4], r[5]],
+            rapid: rapid.is_some_and(|v| v[i]),
+            feed: feed.map(|v| v[i]).filter(|f| !f.is_nan()),
+            line,
+        })
+        .collect())
+}
+
+/// One finding as `(level, text, code, value)`, the fields of `problems.Finding`.
+type FindingTuple = (String, String, String, Option<f64>);
+
+/// Kernel `check` (`gcodile/check.py:check`, crate `gcodile-verify`): the findings of a parsed file, the independent
+/// second checker of ADR 0015.
+///
+/// Keyword-only. The program comes as arrays (`segments` `(K, 6)` float64 start and end per move, `lines` int64,
+/// `rapid` bool, `feed` float64 with NaN for no feed) and its plain fields; machine, stock, tool and preset as their
+/// `schemas.to_dict` JSON; the dialect as its TOML text (read and checked once per text, then kept). `before` is a
+/// list of `(segments, lines, tool_json)` of the files run earlier on the same stock. The checker runs without the
+/// GIL. A machine that is not a mill is a `ValueError` (the caller raises `InputError` before).
+type BeforeEntry<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<i64>>, String);
+
+#[pyfunction]
+#[pyo3(signature = (
+    *, segments, lines, rapid, feed, problems, seen, spindle, lengths, machine_json, stock_json, tool_json,
+    preset_json, dialect_toml, strict_inlay, before, faced, rpm
+))]
+#[allow(clippy::too_many_arguments)] // keyword-only: the fields of Program and the arguments of check.check
+fn check<'py>(
+    py: Python<'py>,
+    segments: &Bound<'py, PyArray2<f64>>,
+    lines: &Bound<'py, PyArray1<i64>>,
+    rapid: &Bound<'py, PyArray1<bool>>,
+    feed: &Bound<'py, PyArray1<f64>>,
+    problems: Vec<String>,
+    seen: Vec<String>,
+    spindle: Vec<f64>,
+    lengths: Vec<usize>,
+    machine_json: &str,
+    stock_json: &str,
+    tool_json: Option<&str>,
+    preset_json: Option<&str>,
+    dialect_toml: String,
+    strict_inlay: bool,
+    before: Vec<BeforeEntry<'py>>,
+    faced: f64,
+    rpm: Option<i64>,
+) -> PyResult<Vec<FindingTuple>> {
+    let prog = gcodile_dialect::Program {
+        segments: segments_of(segments, lines, Some(rapid), Some(feed))?,
+        problems,
+        notes: Vec::new(),
+        seen: seen.into_iter().collect(),
+        spindle,
+        lengths,
+    };
+    let machine: Machine = record(machine_json, "machine_json")?;
+    let stock: Stock = record(stock_json, "stock_json")?;
+    let tool: Option<Tool> = tool_json.map(|j| record(j, "tool_json")).transpose()?;
+    let preset: Option<Preset> = preset_json.map(|j| record(j, "preset_json")).transpose()?;
+    let mut earlier: Vec<(gcodile_dialect::Program, Tool)> = Vec::with_capacity(before.len());
+    for (segs, lines, tool_json) in &before {
+        let program = gcodile_dialect::Program {
+            segments: segments_of(segs, lines, None, None)?,
+            ..gcodile_dialect::Program::default()
+        };
+        earlier.push((program, record(tool_json, "before tool_json")?));
+    }
+    // Rust errors only while the GIL is released; the PyErr is built after it is back
+    let findings = py.detach(|| -> Result<Vec<Finding>, VerifyError> {
+        let dialect = cached_dialect(&dialect_toml).map_err(VerifyError::InvalidInput)?;
+        let before: Vec<(&gcodile_dialect::Program, &Tool)> =
+            earlier.iter().map(|(p, t)| (p, t)).collect();
+        let opts = gcodile_verify::CheckOptions {
+            tool: tool.as_ref(),
+            preset: preset.as_ref(),
+            strict_inlay,
+            before: &before,
+            faced,
+            rpm,
+        };
+        gcodile_verify::check(&prog, &machine, &stock, &dialect, &opts)
+    });
+    Ok(findings
+        .map_err(verify_err)?
+        .into_iter()
+        .map(|f| (f.level.to_string(), f.text, f.code, f.value))
+        .collect())
+}
+
 #[pymodule]
 fn _gcodile_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ABI_VERSION", 1u32)?;
+    m.add("VERIFY_VERSION", gcodile_verify::VERSION)?;
+    m.add_function(wrap_pyfunction!(check, m)?)?;
     m.add_function(wrap_pyfunction!(model_roundtrip_json, m)?)?;
     m.add_function(wrap_pyfunction!(all_finding_codes, m)?)?;
     m.add_function(wrap_pyfunction!(parse, m)?)?;

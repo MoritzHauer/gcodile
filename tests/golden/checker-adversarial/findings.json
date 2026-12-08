@@ -155,7 +155,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "WARNING",
@@ -234,7 +234,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 0.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 0.0
         },
         {
           "level": "INFO",
@@ -301,7 +301,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 0.89 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 0.8947368421052628
         },
         {
           "level": "INFO",
@@ -374,7 +374,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 0.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 0.0
         },
         {
           "level": "INFO",
@@ -441,7 +441,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 0.70 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 0.7000000000000028
         },
         {
           "level": "INFO",
@@ -502,13 +502,13 @@
           "level": "INFO",
           "text": "Deepest cut per pass 2.90 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 2.9000000000000004
         },
         {
           "level": "WARNING",
           "text": "pocket floor only 0.30 mm thick over 147 mm\u00b2 (near X 20.0 Y 18.5): it breaks through if the sheet is thinner than 6 mm",
           "code": "check.floor.too_thin",
-          "value": null
+          "value": 147.25
         },
         {
           "level": "INFO",
@@ -581,7 +581,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 0.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 0.0
         },
         {
           "level": "INFO",
@@ -654,7 +654,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "INFO",
@@ -727,7 +727,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "INFO",
@@ -794,7 +794,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "INFO",
@@ -957,7 +957,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "INFO",
@@ -1030,7 +1030,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 0.10 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 0.09999999999999964
         },
         {
           "level": "INFO",
@@ -1097,7 +1097,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 0.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 0.0
         },
         {
           "level": "INFO",
@@ -1164,7 +1164,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "INFO",
@@ -1225,7 +1225,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "WARNING",
@@ -1292,7 +1292,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "ERROR",
@@ -1359,7 +1359,7 @@
           "level": "INFO",
           "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)",
           "code": "check.info.cut_depth",
-          "value": null
+          "value": 1.0
         },
         {
           "level": "ERROR",
@@ -1432,7 +1432,7 @@
           "level": "INFO",
           "text": "Deepest V-bit cut per pass 0.50 mm (max 0.5 mm)",
           "code": "check.info.vbit_cut_depth",
-          "value": null
+          "value": 0.5
         },
         {
           "level": "INFO",
@@ -1483,7 +1483,7 @@
           "level": "INFO",
           "text": "Deepest V-bit cut per pass 0.50 mm (max 0.5 mm)",
           "code": "check.info.vbit_cut_depth",
-          "value": null
+          "value": 0.5
         },
         {
           "level": "INFO",
@@ -1530,7 +1530,7 @@
           "level": "INFO",
           "text": "Deepest V-bit cut per pass 0.20 mm (max 0.5 mm)",
           "code": "check.info.vbit_cut_depth",
-          "value": null
+          "value": 0.20000000000000018
         },
         {
           "level": "INFO",
