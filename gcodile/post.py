@@ -4,9 +4,14 @@ The words that tell one controller from another (preamble, postamble, end word, 
 style, default decimals, line limit, whether arcs can be written) come from the dialect file the machine profile
 names (`mill.dialect`, `gcodile/dialect.py`, ADR 0013). What the writer decides stays here: the tolerances, the
 arc fit, the air frame and the number format.
+
+With the optional native extension installed, `to_gcode` runs the same writer in Rust (`gcodile-post`, kernel
+`post`, ADR 0014); `GCODILE_NATIVE=0` or `GCODILE_NATIVE_DISABLE=post` keeps it in Python. With arcs off both write
+the same bytes; with arcs on the fitted path and the checker's verdict are the same (ADR 0013).
 """
 from __future__ import annotations
 
+import functools
 import math
 import textwrap
 from dataclasses import dataclass
@@ -14,12 +19,14 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .dialect import Dialect, load_dialect
+from . import _native
+from .dialect import Dialect, load_dialect, parse_dialect_toml
 from .problems import InputError
 from .toolpath import Move, Toolpath
 
 if TYPE_CHECKING:
     from .job import Job
+    from .model.types import Tool
 
 _GRBL = load_dialect("grbl")
 
@@ -251,6 +258,47 @@ def to_gcode(job: Job, toolpaths: list[Toolpath], precision: int | None = None, 
     tool = job.tool(toolpaths[0].tool_id)
     st, mill, rpm = job.stock, job.machine.as_mill(), toolpaths[0].rpm
     d = load_dialect(mill.dialect)
+    native = _native.kernel("post") if _native_fits(d, rpm, precision) else None
+    if native is not None:
+        try:
+            return str(native(
+                job_name=job.name, machine_id=job.machine.id, material=st.material,
+                size=(st.size_x, st.size_y, st.thickness), zero=st.zero, tool_id=tool.id,
+                tool_diameter=tool.diameter, rpm=rpm, safe_z=mill.safe_z,
+                spindle_by_gcode=mill.spindle_control == "gcode", machine_arcs=bool(mill.arcs),
+                air_frame=bool(job.air_frame), toolpaths=[(tp.label, tp.moves) for tp in toolpaths],
+                dialect_toml=d.source, precision=precision, arcs=bool(arcs)))
+        except ValueError as e:  # what the Rust writer refuses: the same message as in `_to_gcode`
+            raise InputError(str(e)) from None
+    return _to_gcode(job, toolpaths, tool, d, precision, bool(arcs))
+
+
+@functools.lru_cache(maxsize=8)
+def _from_source(source: str) -> Dialect:
+    return parse_dialect_toml(source)
+
+
+def _native_fits(d: Dialect, rpm: object, precision: object) -> bool:
+    """Whether the native writer (kernel `post`, crate `gcodile-post`) writes what `_to_gcode` would: it reads
+    the dialect from its TOML text (a `Dialect` built or changed by hand has none, or a stale one), the rpm as a
+    64-bit integer and at most 100 decimals; anything else stays in Python."""
+    if not d.source:
+        return False
+    if not isinstance(rpm, int) or isinstance(rpm, bool) or not -(2 ** 63) <= rpm < 2 ** 63:
+        return False
+    if precision is not None and (not isinstance(precision, int) or isinstance(precision, bool)
+                                  or not -(2 ** 63) <= precision <= 100):
+        return False
+    try:
+        return _from_source(d.source) == d
+    except InputError:
+        return False
+
+
+def _to_gcode(job: Job, toolpaths: list[Toolpath], tool: Tool, d: Dialect, precision: int | None,
+              arcs: bool) -> str:
+    """`to_gcode` in Python: the reference the native writer matches byte for byte with arcs off."""
+    st, mill, rpm = job.stock, job.machine.as_mill(), toolpaths[0].rpm
     places = d.format.decimals
     precision = places if precision is None else precision
     if precision < 1:

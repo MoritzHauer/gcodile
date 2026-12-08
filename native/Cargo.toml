@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/gcodile-dialect",
     "crates/gcodile-model",
+    "crates/gcodile-post",
     "crates/gcodile-py",
     "crates/gcodile-vcarve",
 ]
@@ -19,6 +20,7 @@ publish = false
 [workspace.dependencies]
 gcodile-dialect = { version = "0.1.0", path = "crates/gcodile-dialect" }
 gcodile-model = { version = "0.1.0", path = "crates/gcodile-model" }
+gcodile-post = { version = "0.1.0", path = "crates/gcodile-post" }
 gcodile-vcarve = { version = "0.1.0", path = "crates/gcodile-vcarve" }
 pyo3 = "0.29"
 serde = { version = "1", features = ["derive"] }

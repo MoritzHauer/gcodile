@@ -173,6 +173,87 @@ fn simplify(py: Python<'_>, moves: &Bound<'_, PyAny>, tan: f64, tol: f64) -> PyR
         .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
+/// Kernel `post` (`gcodile/post.py:to_gcode`, crate `gcodile-post`): the G-code text of one tool's file.
+///
+/// Keyword-only. The job's fields come flat (`size` = stock x, y, thickness; `zero` = `StockData.zero`), the dialect
+/// as its TOML text (read and checked once per text, then kept), and `toolpaths` as an iterable of
+/// `(label, moves)`, where `moves` is an iterable of objects with the attributes `x`, `y`, `z` and `feed` (`None`
+/// for a rapid), such as `gcodile.toolpath.Move`: they are read here, so the caller builds nothing per move.
+/// `precision` `None` = the dialect's decimals. Whatever the writer refuses is a `ValueError` with its message (an
+/// `InputError` in Python). The writer runs without the GIL.
+#[pyfunction]
+#[pyo3(signature = (
+    *, job_name, machine_id, material, size, zero, tool_id, tool_diameter, rpm, safe_z, spindle_by_gcode,
+    machine_arcs, air_frame, toolpaths, dialect_toml, precision, arcs
+))]
+#[allow(clippy::too_many_arguments)] // keyword-only: the flat fields of PostContext the writer reads
+fn post(
+    py: Python<'_>,
+    job_name: String,
+    machine_id: String,
+    material: String,
+    size: (f64, f64, f64),
+    zero: String,
+    tool_id: String,
+    tool_diameter: f64,
+    rpm: i64,
+    safe_z: f64,
+    spindle_by_gcode: bool,
+    machine_arcs: bool,
+    air_frame: bool,
+    toolpaths: &Bound<'_, PyAny>,
+    dialect_toml: String,
+    precision: Option<i64>,
+    arcs: bool,
+) -> PyResult<String> {
+    let (x, y, z, feed) = (
+        pyo3::intern!(py, "x"),
+        pyo3::intern!(py, "y"),
+        pyo3::intern!(py, "z"),
+        pyo3::intern!(py, "feed"),
+    );
+    let mut paths: Vec<(String, Vec<Move>)> = Vec::new();
+    for item in toolpaths.try_iter()? {
+        let (label, moves): (String, Bound<'_, PyAny>) = item?.extract()?;
+        let mut parsed: Vec<Move> = Vec::with_capacity(moves.len().unwrap_or(0));
+        for m in moves.try_iter()? {
+            let m = m?;
+            parsed.push(Move {
+                x: m.getattr(x)?.extract()?,
+                y: m.getattr(y)?.extract()?,
+                z: m.getattr(z)?.extract()?,
+                feed: m.getattr(feed)?.extract()?,
+            });
+        }
+        paths.push((label, parsed));
+    }
+    let written = py.detach(|| -> Result<String, String> {
+        let dialect = cached_dialect(&dialect_toml)?;
+        let job = gcodile_post::PostJob {
+            job_name: &job_name,
+            machine_id: &machine_id,
+            material: &material,
+            size_x: size.0,
+            size_y: size.1,
+            thickness: size.2,
+            zero: &zero,
+            tool_id: &tool_id,
+            tool_diameter,
+            rpm,
+            safe_z,
+            spindle_by_gcode,
+            machine_arcs,
+            air_frame,
+        };
+        let refs: Vec<gcodile_post::PostPath<'_>> = paths
+            .iter()
+            .map(|(label, moves)| gcodile_post::PostPath { label, moves })
+            .collect();
+        gcodile_post::write_gcode(&job, &refs, &dialect, precision, arcs).map_err(|e| e.to_string())
+    });
+    written.map_err(PyValueError::new_err)
+}
+
 #[pymodule]
 fn _gcodile_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ABI_VERSION", 1u32)?;
@@ -180,5 +261,6 @@ fn _gcodile_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(all_finding_codes, m)?)?;
     m.add_function(wrap_pyfunction!(parse, m)?)?;
     m.add_function(wrap_pyfunction!(simplify, m)?)?;
+    m.add_function(wrap_pyfunction!(post, m)?)?;
     Ok(())
 }

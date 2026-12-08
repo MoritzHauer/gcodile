@@ -323,8 +323,10 @@ def test_dialect_depending_on_post_fails() -> None:
     ("gcodile-model", "gcodile-ops"),
     ("gcodile-dialect", "gcodile-ops"),
     ("gcodile-dialect", "gcodile-vcarve"),
+    ("gcodile-post", "gcodile-ops"),
+    ("gcodile-post", "gcodile-vcarve"),
 ])
-def test_model_and_dialect_reach_only_their_allowed_workspace_crates(crate: str, target: str) -> None:
+def test_model_dialect_and_post_reach_only_their_allowed_workspace_crates(crate: str, target: str) -> None:
     # before gcodile-verify exists too: the rule does not lean on the verifier check
     m = base().dep("gcodile-dialect", "gcodile-model").dep(target, "serde").dep(crate, target)
     errs = layers.check_unfiltered(m.build())
