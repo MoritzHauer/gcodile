@@ -1173,3 +1173,352 @@ def test_native_post_arcs_keep_the_path_and_the_verdict(monkeypatch, case):
         want = _golden_text(GOLDEN_DIR / case / arcs_name)
         assert _verdict(got, job, tps[0]) == _verdict(want, job, tps[0]), f"{case}/{name}"
     assert calls == [(precision, True) for *_, precision, _ in files]
+
+
+# ---------------------------------------------------------------- kernel `medial_paths` (gcodile-vcarve, ADR 0016)
+
+MEDIAL_DIR = GOLDEN_DIR / "medial-and-geos-edge"
+
+
+def _square_region(holes: bool = False) -> Any:
+    from gcodile.model.geometry import Polygon2D, Region, Ring2D
+
+    hole = (Ring2D(((3.0, 3.0), (3.0, 7.0), (7.0, 7.0), (7.0, 3.0))),) if holes else ()
+    return Region((Polygon2D(Ring2D(((0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0))), hole),))
+
+
+def test_medial_paths_dispatches_to_the_kernel_and_falls_back(monkeypatch):
+    """`medial_paths_from_rings` hands the closed rings to the kernel and does not load pyvoronoi; GCODILE_NATIVE=0
+    and GCODILE_NATIVE_DISABLE=medial_paths walk in Python (here: without pyvoronoi, so EngineMissing); a refusal of
+    the kernel is an `InputError` with its message; `backends()` names the Voronoi engine in use (ADR 0016)."""
+    from gcodile import medial
+    from gcodile.model.errors import InputError
+    from gcodile.package import Result
+
+    calls: list[tuple[Any, ...]] = []
+
+    def fake_medial(polygons, xy_error, max_rho=None):
+        calls.append((polygons, xy_error, max_rho))
+        return [(np.array([[1.0, 2.0], [3.0, 4.0]]), np.array([0.5, 1.5]), 7, 9)]
+
+    fake = _fake_module(medial_paths=fake_medial)
+    monkeypatch.setitem(sys.modules, "_gcodile_native", fake)
+    monkeypatch.setitem(sys.modules, "pyvoronoi", None)     # the kernel needs no pyvoronoi
+    [p] = medial.medial_paths_from_rings(_square_region(holes=True), xy_error=0.001, max_rho=2)
+    assert isinstance(p, medial.MedialPath) and (p.a, p.b) == (7, 9) and type(p.a) is int
+    assert p.xy.tolist() == [[1.0, 2.0], [3.0, 4.0]] and p.rho.tolist() == [0.5, 1.5]
+    [(polygons, xy_error, max_rho)] = calls
+    assert (xy_error, max_rho) == (0.001, 2.0) and type(max_rho) is float
+    [(outer, holes)] = polygons
+    assert outer.dtype == np.float64 and outer.tolist() == [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]
+    assert [h.tolist() for h in holes] == [[[3, 3], [3, 7], [7, 7], [7, 3], [3, 3]]]
+    medial.medial_paths_from_rings(_square_region())
+    assert calls[-1][1:] == (0.0001, None) and calls[-1][0][0][1] == []
+    assert medial.backends() == {"geometry": "shapely/GEOS", "voronoi": "boostvoronoi (gcodile-vcarve)"}
+
+    # nothing to do calls nothing; the Python checks before the walk stay in Python
+    from gcodile.model.geometry import Region
+    del calls[:]
+    assert medial.medial_paths_from_rings(Region(())) == []
+    assert calls == []
+
+    def refuses(polygons, xy_error, max_rho=None):
+        calls.append(polygons)
+        raise ValueError("the outline crosses or touches itself near X1.000 Y2.000")
+
+    monkeypatch.setattr(fake, "medial_paths", refuses)
+    with pytest.raises(InputError, match=r"^the outline crosses or touches itself near X1\.000 Y2\.000$"):
+        medial.medial_paths_from_rings(_square_region())
+    assert len(calls) == 1
+
+    for env, value in (("GCODILE_NATIVE", "0"), ("GCODILE_NATIVE_DISABLE", "medial_paths")):
+        monkeypatch.setenv(env, value)
+        with pytest.raises(medial.EngineMissing):
+            medial.medial_paths_from_rings(_square_region())
+        assert medial.backends() == {"geometry": "shapely/GEOS", "voronoi": "pyvoronoi"}
+        monkeypatch.delenv(env)
+    assert len(calls) == 1
+
+    # package.Result: the backends only when set (an additive field, contracts.md)
+    assert "backends" not in Result(True).as_dict()
+    named = {"geometry": "shapely/GEOS", "voronoi": "pyvoronoi"}
+    assert Result(True, backends=named).as_dict()["backends"] == named
+
+
+def _medial_points(paths: list[Any]) -> tuple[np.ndarray, np.ndarray]:
+    """The lines' points as (x, y, rho) and their segments, n x 2 x 3: the distance moves with the line."""
+    pts = [np.column_stack([p.xy, p.rho]) for p in paths]
+    segs = [np.stack([q[:-1], q[1:]], axis=1) for q in pts]
+    return np.vstack(pts).reshape(-1, 3), np.vstack(segs).reshape(-1, 2, 3)
+
+
+def _hausdorff(a: list[Any], b: list[Any], reach: float) -> float:
+    """Symmetric Hausdorff distance (point to polyline, in x, y and rho) between two sets of medial lines."""
+    pa, sa = _medial_points(a)
+    pb, sb = _medial_points(b)
+    return max(_farthest(pa, sb, reach), _farthest(pb, sa, reach))
+
+
+def test_native_medial_paths_match_python_on_the_recorded_shapes(monkeypatch):
+    """The kernel against the Python walk (pyvoronoi) on every shape of medial.json: the same number of lines and
+    junctions, about as many points, the lines within 1e-4 mm (xy and rho; a split of the curve refinement that
+    tips the other way at the threshold moves a point by up to `xy_error`), and the same refusals. pyvoronoi is not
+    loaded while the kernel runs."""
+    from gcodile import medial
+    from gcodile.model import Region, from_dict
+    from gcodile.model.errors import InputError
+
+    _installed_native()
+    doc = json.loads((MEDIAL_DIR / "medial.json").read_text(encoding="utf-8"))
+    assert len(doc["valid"]) >= 9 and len(doc["invalid"]) >= 4
+    for entry in doc["valid"]:
+        name = entry["name"]
+        reg = from_dict(Region, entry["region"])
+
+        def walk(reg=reg, entry=entry):
+            return medial.medial_paths_from_rings(reg, xy_error=entry["xy_error"], max_rho=entry["max_rho"])
+
+        monkeypatch.setenv("GCODILE_NATIVE", "0")
+        ref = walk()
+        with monkeypatch.context() as mp:
+            mp.setitem(sys.modules, "pyvoronoi", None)
+            mp.setenv("GCODILE_NATIVE", "1")
+            got = walk()
+        assert len(got) == len(ref) == entry["path_count"], name
+        junctions = {n for p in got for n in (p.a, p.b)}
+        assert len(junctions) == entry["junction_count"], name
+        points, want = sum(len(p.xy) for p in got), entry["total_points"]
+        assert abs(points - want) <= max(2, 0.01 * want), (name, points, want)
+        assert all(p.xy.shape == (len(p.rho), 2) and p.xy.dtype == np.float64 for p in got), name
+        assert all(type(p.a) is int and type(p.b) is int for p in got), name
+        tol = max(1e-4, entry["xy_error"])
+        assert _hausdorff(got, ref, 1.0) <= tol, name
+        rho = np.concatenate([p.rho for p in got])
+        assert rho.min() == pytest.approx(entry["min_rho"], abs=1e-6), name
+        assert rho.max() == pytest.approx(entry["max_rho_observed"], abs=1e-6), name
+    monkeypatch.setenv("GCODILE_NATIVE", "1")
+    for entry in doc["invalid"]:
+        with pytest.raises(InputError, match=entry["expected_error_substring"]):
+            medial.medial_paths_from_rings(from_dict(Region, entry["region"]))
+    assert medial.backends()["voronoi"] == medial.NATIVE_VORONOI
+
+
+def _touching_regions() -> dict[str, Any]:
+    """Valid multipolygons with a ring whose every vertex lies on another ring: an island diamond in a hole, its
+    corners on the hole's edge middles, and a triangle in a C shape's notch, touching it at three corners."""
+    from gcodile.model.geometry import Polygon2D, Region, Ring2D
+
+    hole = Ring2D(((4.0, 4.0), (10.0, 4.0), (16.0, 4.0), (16.0, 10.0), (16.0, 16.0), (10.0, 16.0), (4.0, 16.0),
+                   (4.0, 10.0)))
+    diamond = Ring2D(((10.0, 4.0), (16.0, 10.0), (10.0, 16.0), (4.0, 10.0)))
+    outer = Ring2D(((0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)))
+    c_shape = Ring2D(((0.0, 0.0), (10.0, 0.0), (10.0, 3.0), (6.0, 3.0), (3.0, 5.0), (6.0, 7.0), (10.0, 7.0),
+                      (10.0, 10.0), (0.0, 10.0)))
+    triangle = Ring2D(((10.0, 3.0), (10.0, 7.0), (3.0, 5.0)))
+    return {
+        "island": Region((Polygon2D(outer, (hole,)), Polygon2D(diamond, ()))),
+        "notch": Region((Polygon2D(c_shape, ()), Polygon2D(triangle, ()))),
+    }
+
+
+def test_native_medial_paths_accept_rings_touching_at_every_vertex(monkeypatch):
+    """A ring with every vertex on another ring is placed by the middle of an edge: the kernel takes these valid
+    multipolygons as the Python walk does, with the same lines."""
+    from gcodile import medial
+
+    _installed_native()
+    for name, reg in _touching_regions().items():
+        monkeypatch.setenv("GCODILE_NATIVE", "0")
+        ref = medial.medial_paths_from_rings(reg, xy_error=0.001)
+        monkeypatch.setenv("GCODILE_NATIVE", "1")
+        got = medial.medial_paths_from_rings(reg, xy_error=0.001)
+        assert ref and len(got) == len(ref), name
+        assert _hausdorff(got, ref, 1.0) <= 1e-3, name
+
+
+ENGINES = {"1": "**Engines:** geometry shapely/GEOS, Voronoi boostvoronoi (gcodile-vcarve)",
+           "0": "**Engines:** geometry shapely/GEOS, Voronoi pyvoronoi"}
+
+
+@pytest.mark.parametrize("mode", ["1", "0"])
+def test_setup_sheet_names_the_medial_engines(monkeypatch, tmp_path, mode):
+    """`gcodile build`'s SETUP.md names the engines that drew a VCarve or a VEngrave (ADR 0016), the kernel's under
+    GCODILE_NATIVE=1 and pyvoronoi under 0; a job without V-carving names none."""
+    from shapely.geometry import box
+
+    from gcodile.config import Stock, load_machine
+    from gcodile.job import Job, build_job
+    from gcodile.ops import Profile
+    from gcodile.vcarve import VCarve, VEngrave
+
+    if mode == "1":
+        _installed_native()
+    monkeypatch.setenv("GCODILE_NATIVE", mode)
+    bar = box(10, 19, 40, 21)
+    machine = load_machine("shapeoko-3-xxl")
+    for name, op in (("carve", VCarve(bar, "v-60deg-1f", 2.0, clear_floor=False)),
+                     ("engrave", VEngrave(bar, "v-60deg-1f"))):
+        out = tmp_path / name
+        build_job(Job(name, machine, Stock(50, 40, 12, material="multiplex"), [op]), out, view3d=False)
+        sheet = (out / "SETUP.md").read_text(encoding="utf-8")
+        assert ENGINES[mode] in sheet.splitlines(), name
+    plain = Job("plain", machine, Stock(50, 40, 6), [Profile(box(10, 10, 40, 30), "flat-4mm-2f", 1.0)])
+    build_job(plain, tmp_path / "plain", view3d=False)
+    assert "**Engines:**" not in (tmp_path / "plain" / "SETUP.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("mode", ["1", "0"])
+def test_package_reports_the_medial_engines(monkeypatch, tmp_path, mode):
+    """`gcodile package` (the Inkscape extension's job.json) puts the engines of a V-carve into its result
+    (`Result.backends`, contracts.md) and on its SETUP.md (ADR 0016)."""
+    from gcodile import medial
+    from gcodile.package import package
+
+    if mode == "1":
+        _installed_native()
+    monkeypatch.setenv("GCODILE_NATIVE", mode)
+    data = {"format": "gcodile-job", "version": 2, "units": "mm", "name": "bar",
+            "stock": {"width": 50, "height": 40, "thickness": 8}, "cutter": "flat-4mm-2f",
+            "machine": "shapeoko-3-xxl", "options": {"tabs": False, "air_frame": False},
+            "operations": [{"kind": "vcarve", "id": "Bar", "label": "Bar", "depth": 2.0, "bit": "v-60deg-1f",
+                            "clear": False, "open": False,
+                            "rings": [[[10, 19], [40, 19], [40, 21], [10, 21]]]}]}
+    src = tmp_path / "job.json"
+    src.write_text(json.dumps(data), encoding="utf-8")
+    res = package(src, tmp_path / "out")
+    assert res.ok, res.errors
+    voronoi = medial.NATIVE_VORONOI if mode == "1" else medial.PYTHON_VORONOI
+    assert res.backends == {"geometry": medial.GEOMETRY_BACKEND, "voronoi": voronoi}
+    assert res.as_dict()["backends"] == res.backends
+    sheet = Path(res.files["setup"]).read_text(encoding="utf-8")
+    assert ENGINES[mode] in sheet.splitlines()
+
+
+def _recorder() -> Any:
+    spec = importlib.util.spec_from_file_location("record_goldens_native", ROOT / "scripts" / "record_goldens.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _carve(rec: Any, spec: Any, tmp: Path, mode: str,
+           monkeypatch: pytest.MonkeyPatch) -> tuple[Any, list[tuple[Path, Any, Any]]]:
+    """A golden case's job, built from its frozen input (`spec`) with the Python walk (mode "0") or the kernel ("1"),
+    posted per cutter (arcs off) into `tmp`: (job, [(file, tool, its toolpaths)])."""
+    from gcodile.job import toolpaths_of
+    from gcodile.ops import prepare_pockets
+    from gcodile.post import to_gcode
+
+    case = spec.name
+    files = []
+    # scoped: the caller's GCODILE_NATIVE comes back afterwards
+    with monkeypatch.context() as mp:
+        mp.setenv("GCODILE_NATIVE", mode)
+        job = prepare_pockets(rec.job_from_spec(spec))
+        tps, _ = toolpaths_of(job)
+        by_tool: dict[str, list[Any]] = {t: [] for t in job.tool_order}
+        for tp in tps:
+            by_tool.setdefault(tp.tool_id, []).append(tp)
+        tmp.mkdir(parents=True, exist_ok=True)
+        mp.setenv("GCODILE_NATIVE_DISABLE", "post")    # the same writer for both: only the medial walk differs
+        for tid, group in by_tool.items():
+            if group:
+                path = tmp / f"{case}-{mode}-{tid}.nc"
+                path.write_text(to_gcode(job, group, precision=3, arcs=False), encoding="ascii")
+                files.append((path, job.tool(tid), group))
+    return job, files
+
+
+def _findings(job: Any, files: list[tuple[Path, Any, Any]]) -> list[list[Any]]:
+    """The Python checker on every file, each on the stock the files before it left."""
+    from gcodile import gcode
+    from gcodile.check import check
+
+    progs = [gcode.parse(p.read_text(encoding="ascii")) for p, _, _ in files]
+    out = []
+    for k, ((_, tool, group), prog) in enumerate(zip(files, progs)):
+        before = [(progs[j], files[j][1]) for j in range(k)]
+        out.append(check(prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=group[0].rpm,
+                         before=before))
+    return out
+
+
+@pytest.mark.parametrize("case", ["star-clear", "b2-vcarve-plain", "b2-vcarve-clear", "sign-vengrave"])
+def test_native_medial_paths_pass_the_adr_0016_gates(monkeypatch, tmp_path, case):
+    """ADR 0016's gate A for the medial walk on the golden V-carves and the V-engraved sign, the kernel's build
+    against the Python one: removed material no worse (`bench/metrics.py:quality` within the bench guards'
+    tolerances), the same findings of the Python checker (codes and severities exact, values within 0.001 mm,
+    ADR 0015) and worst bite, and the toolpath shape reported per cutter against max(0.02, 0.002 x the offset)
+    (a diagnostic, printed, not a gate)."""
+    from bench import metrics
+    from bench.test_budgets import GUARDS
+    from gcodile.model import JobSpec, VCarveSpec, from_dict
+    from gcodile.model.vprofile import VProfile
+    from gcodile.vcarve import VEngrave
+
+    _installed_native()
+    rec = _recorder()
+    spec = from_dict(JobSpec, json.loads((GOLDEN_DIR / case / "input.json").read_text(encoding="utf-8")))
+    job, py_files = _carve(rec, spec, tmp_path / "py", "0", monkeypatch)
+    _, rs_files = _carve(rec, spec, tmp_path / "rs", "1", monkeypatch)
+    assert [t.id for _, t, _ in rs_files] == [t.id for _, t, _ in py_files]
+
+    stock = (float(job.stock.size_x), float(job.stock.size_y), float(job.stock.thickness))
+    carves = [o for o in spec.operations if isinstance(o, VCarveSpec)]
+    if carves:
+        [carve] = carves
+        region = rec._region_to_shapely(carve.region)
+        vtool = job.tool(carve.tool)
+        max_depth = carve.max_depth
+    else:   # VEngrave operations: union of the carved regions and deepest allowed depth
+        from shapely.ops import unary_union
+
+        engraves = [o for o in job.operations if isinstance(o, VEngrave)]
+        assert engraves
+        region = unary_union([o.region() for o in engraves])
+        vtool = job.tool(engraves[0].tool)
+        max_depth = max(o.depth_limit(VProfile.from_tool(vtool), job.stock.thickness) for o in engraves)
+
+    # removed material
+    q_py = metrics.quality([(p, t) for p, t, _ in py_files], region, stock, vtool, max_depth, cell=0.05)
+    q_rs = metrics.quality([(p, t) for p, t, _ in rs_files], region, stock, vtool, max_depth, cell=0.05)
+    guard_case = "B2-plain"
+    tolerances = {k: (a, r) for c, k, a, r in GUARDS if c == guard_case}
+    for key in ("wall_rms", "max_gouge", "max_left", "floor_uncut_mm2", "outside_cut_mm2", "area_symdiff_mm2",
+                "parts_lost"):
+        a, r = tolerances[key]
+        limit = q_py[key] + max(a, r * abs(q_py[key]))
+        assert q_rs[key] <= limit + 1e-12, f"{case} {key}: {q_rs[key]} > {q_py[key]} (limit {limit:g})"
+
+    # checker verdict and worst bite
+    def order(f: Any) -> tuple[str, str, float]:
+        return (f.level, f.code or "", -1.0 if f.value is None else f.value)
+
+    with monkeypatch.context() as mp:
+        mp.setenv("GCODILE_NATIVE", "0")    # the Python reference checker judges both builds
+        f_py, f_rs = _findings(job, py_files), _findings(job, rs_files)
+    for (_, tool, _), a, b in zip(py_files, f_py, f_rs):
+        sa, sb = sorted(a, key=order), sorted(b, key=order)
+        assert [(f.level, f.code) for f in sb] == [(f.level, f.code) for f in sa], f"{case} {tool.id}"
+        for fa, fb in zip(sa, sb):
+            assert (fa.value is None) == (fb.value is None), f"{case} {tool.id} {fa.code}"
+            if fa.value is not None:
+                assert abs(fa.value - fb.value) <= 1e-3, f"{case} {tool.id} {fa.code}: {fb.value} vs {fa.value}"
+        if tool.type == "vbit":
+            bite_py, bite_rs = metrics.bite_of(a), metrics.bite_of(b)
+            assert (bite_py is None) == (bite_rs is None), f"{case} {tool.id} worst bite"
+            if bite_py is not None:
+                bite_tol = tolerances["worst_bite"][0]
+                assert bite_rs <= bite_py + bite_tol, f"{case} {tool.id} worst bite {bite_rs} > {bite_py}"
+
+    # the toolpath shape: reported, not gated
+    from gcodile import gcode
+    offset = max_depth * math.tan(math.radians(vtool.angle) / 2)
+    bound = max(0.02, 0.002 * offset)
+    for (pp, tool, _), (pr, _, _) in zip(py_files, rs_files):
+        a = _cut_segments(gcode.parse(pp.read_text(encoding="ascii")))
+        b = _cut_segments(gcode.parse(pr.read_text(encoding="ascii")))
+        d = max(_farthest(a.reshape(-1, 3), b, 1.0), _farthest(b.reshape(-1, 3), a, 1.0))
+        flag = "FLAGGED" if d > bound else "ok"
+        print(f"ADR 0016 toolpath shape {case} {tool.id}: Hausdorff {d:.6f} mm, bound {bound:.4f} mm: {flag}")

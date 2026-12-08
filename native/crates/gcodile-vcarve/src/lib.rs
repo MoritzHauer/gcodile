@@ -1,10 +1,32 @@
-//! V-carving kernels. For now only [`simplify`], the native twin of `gcodile/vcarve.py:simplify`.
+//! V-carving kernels: [`simplify`], the native twin of `gcodile/vcarve.py:simplify`, and [`medial_paths`], the
+//! native twin of `gcodile/medial.py:medial_paths_from_rings` (ADR 0016).
 //!
 //! A core crate (ADR 0014): no I/O, no threads, no clock, no third-party type in the public API.
 
 use core::fmt;
 
 use gcodile_model::Move;
+
+pub mod medial;
+
+pub use medial::{INT_LIMIT, MedialPath, SCALE, medial_paths};
+
+/// Errors of [`medial_paths`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VCarveError {
+    /// The input cannot be carved as given; the message says why (the same words as the Python code).
+    Input(String),
+}
+
+impl fmt::Display for VCarveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Input(msg) => f.write_str(msg),
+        }
+    }
+}
+
+impl std::error::Error for VCarveError {}
 
 /// Errors of the V-carve kernels.
 #[derive(Debug, Clone, Copy, PartialEq)]

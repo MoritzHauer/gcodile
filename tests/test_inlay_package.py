@@ -1,6 +1,7 @@
 """V-carve inlay, step 6: the command that makes a pair, and what it leaves in the folder. On small coupons;
 the public fixture is made for all three owned bits in tests/test_inlay_acceptance.py."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -124,6 +125,9 @@ def test_missing_engine(folder, monkeypatch):
         raise medial.EngineMissing("pyvoronoi is not installed")
 
     monkeypatch.setattr(medial, "_engine", gone)
+    # the Python walk: the native kernel (ADR 0016) needs no pyvoronoi
+    disabled = os.environ.get("GCODILE_NATIVE_DISABLE", "")
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", f"{disabled},medial_paths" if disabled else "medial_paths")
     res = make_inlay_package(read_inlay(data()), folder)
     assert [p.code for p in res.problems] == ["INLAY_ENGINE_MISSING"]
     assert names(folder) == ["notes.txt", "other.nc", "result.json"]

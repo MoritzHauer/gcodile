@@ -5,5 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+# ADR 0016: boostvoronoi lives only here in phase 4 (never in gcodile-verify, gcodile-model or gcodile-py), and no
+# boostvoronoi type appears in this crate's public API (scripts/check_rust_layers.py, ADR 0014).
+# boostvoronoi pulls in ahash, held at 0.8.12 in Cargo.lock: 0.8.13 and later turn on getrandom/wasm_js for wasm32
+# (wasm-bindgen, js-sys). native/deny.toml bans them; keep `cargo update` from lifting it.
 [dependencies]
+boostvoronoi = { version = "0.11", default-features = false }
 gcodile-model.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -3,8 +3,8 @@
 use gcodile_dialect::Segment;
 use gcodile_model::{
     ALL_FINDING_CODES, DrawingPreview, Finding, JobSpec, LaserSpec, LibraryData, Machine, Material,
-    MillSpec, Move, OperationSpec, PathSet, Polygon2D, PostContext, Preset, Provenance, Region,
-    Ring2D, Stock, TabsSpec, Tool, ToolType, Toolpath, ToolpathPreview, VProfile,
+    MillSpec, Move, OperationSpec, PathSet, Point2, Polygon2D, PostContext, Preset, Provenance,
+    Region, Ring2D, Stock, TabsSpec, Tool, ToolType, Toolpath, ToolpathPreview, VProfile,
     VerifiedFileSummary,
 };
 use gcodile_verify::{CutsView, VerifyError};
@@ -179,6 +179,66 @@ fn simplify(py: Python<'_>, moves: &Bound<'_, PyAny>, tan: f64, tol: f64) -> PyR
     }
     py.detach(|| gcodile_vcarve::simplify_indices(&parsed, tan, tol))
         .map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+/// One medial line for Python: `(xy (n, 2), rho (n,), a, b)`.
+type MedialTuple<'py> = (
+    Bound<'py, PyArray2<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    usize,
+    usize,
+);
+
+/// `(n, 2)` float64 points as a ring.
+fn ring2(arr: &PyReadonlyArray2<'_, f64>) -> PyResult<Ring2D> {
+    let view = arr.as_array();
+    if view.dim().1 != 2 {
+        return Err(PyValueError::new_err("a ring must be an (n, 2) array"));
+    }
+    Ok(Ring2D {
+        points: view
+            .rows()
+            .into_iter()
+            .map(|r| Point2::new(r[0], r[1]))
+            .collect(),
+    })
+}
+
+/// Kernel `medial_paths` (`gcodile/medial.py:medial_paths_from_rings`, crate `gcodile-vcarve`): the medial axis
+/// lines of the region.
+///
+/// `polygons` is a list of `(outer, holes)`, each ring an `(n, 2)` float64 array (closed or not), `holes` a list of
+/// them. Returns one `(xy, rho, a, b)` per line. A region the diagram cannot hold is a `ValueError` with the Python
+/// code's message (an `InputError` in Python). The diagram is built without the GIL.
+#[pyfunction]
+#[pyo3(signature = (polygons, xy_error, max_rho = None))]
+fn medial_paths<'py>(
+    py: Python<'py>,
+    polygons: Vec<(PyReadonlyArray2<'py, f64>, Vec<PyReadonlyArray2<'py, f64>>)>,
+    xy_error: f64,
+    max_rho: Option<f64>,
+) -> PyResult<Vec<MedialTuple<'py>>> {
+    let mut region = Region {
+        polygons: Vec::with_capacity(polygons.len()),
+    };
+    for (outer, holes) in &polygons {
+        region.polygons.push(Polygon2D {
+            outer: ring2(outer)?,
+            holes: holes.iter().map(ring2).collect::<PyResult<_>>()?,
+        });
+    }
+    let paths = py
+        .detach(|| gcodile_vcarve::medial_paths(&region, xy_error, max_rho))
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    paths
+        .into_iter()
+        .map(|p| {
+            let n = p.xy.len();
+            let flat: Vec<f64> = p.xy.into_iter().flatten().collect();
+            let xy = flat.into_pyarray(py).reshape([n, 2])?;
+            Ok((xy, p.rho.into_pyarray(py), p.a, p.b))
+        })
+        .collect()
 }
 
 fn verify_err(e: VerifyError) -> PyErr {
@@ -502,6 +562,7 @@ fn _gcodile_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(parse, m)?)?;
     m.add_function(wrap_pyfunction!(post, m)?)?;
     m.add_function(wrap_pyfunction!(simplify, m)?)?;
+    m.add_function(wrap_pyfunction!(medial_paths, m)?)?;
     m.add_function(wrap_pyfunction!(heightmap, m)?)?;
     m.add_function(wrap_pyfunction!(sweep_engagement, m)?)?;
     m.add_function(wrap_pyfunction!(sweep_surface, m)?)?;

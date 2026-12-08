@@ -379,7 +379,7 @@ numbers are proposals and may shift when they are written. Each is Proposed in i
 | 0013 | [Posts as data](../adr/0013-posts-as-data.md) | 4 | accepted, not built; extends 0004 and 0005; goal entry T7 |
 | 0014 | [Rust workspace and optional native wheel](../adr/0014-rust-workspace-and-optional-native-wheel.md): the crate graph, the WebAssembly-clean rule, `cargo deny`, `scripts/check_rust_layers.py`, the CI jobs and when each lands, the Python fallback | 4 | accepted, not built; amends 0003; PyO3 wheel kept for now under OD8; phase 4's entry gate |
 | 0015 | [Verifier independence across two languages](../adr/0015-verifier-independence-across-two-languages.md): the parity rule, both checkers per rule | 4 | accepted, not built; extends 0001; goal entry T4 |
-| 0016 | [Geometry backend and tolerance policy](../adr/0016-geometry-backend-and-tolerance-policy.md): the frozen Python golden baseline, the gates for Rust | 4-5a | accepted, not built; hard-to-change entry 5; goal entry T5 |
+| 0016 | [Geometry backend and tolerance policy](../adr/0016-geometry-backend-and-tolerance-policy.md): the frozen Python golden baseline, the gates for Rust | 4-5a | accepted; in force since R3's `medial_paths` kernel (boostvoronoi in `gcodile-vcarve`, gate A in `tests/test_native.py`); hard-to-change entries 5 and 12 (goal entry T5) |
 | 0017 | Plugin and extension model: data, an entry-point registry, nothing binary | 2 | new |
 | 0018 | Licence | when the owner answers OD6 | new |
 | 0019 | SolidCraft in-app component | 5b | new; SolidCraft (`tangency-labs/solidcraft`, OD3) in-app confirmed under OD1 |
@@ -407,7 +407,8 @@ numbers are proposals and may shift when they are written. Each is Proposed in i
 
 These are **goal entries**. They do not apply today, and [hard-to-change.md](../hard-to-change.md) does not list
 them. Each joins it, with the next free number, in the PR that lands its phase. T7 joined as entry 11 with the R1
-dialect files (`grbl.toml`, `gcodile-dialect`). Today's entries in
+dialect files (`grbl.toml`, `gcodile-dialect`), T5 as entry 12 with the first Rust generator kernel (R3,
+`medial_paths` in `gcodile-vcarve`). Today's entries in
 [hard-to-change.md](../hard-to-change.md) all stay.
 
 | Id | Entry | Applies from | Why it is hard | Touch only with |

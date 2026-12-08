@@ -50,10 +50,14 @@ install (D15).
 An optional native wheel (`gcodile-native`, extension module `_gcodile_native`) is built separately with maturin from
 `native/` (`maturin build --release -m crates/gcodile-py/Cargo.toml`; `abi3-py311`, one wheel per platform for Python
 3.11 and later; [ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)). So far it holds
-`ABI_VERSION` (1), the model round-trip, the finding codes and six kernels: `parse` (`gcodile-dialect`'s G-code
+`ABI_VERSION` (1), the model round-trip, the finding codes and seven kernels: `parse` (`gcodile-dialect`'s G-code
 reader, which `gcode.parse` uses for a shipped dialect; `GCODILE_NATIVE_DISABLE=parse` turns it off), `post`
 (`gcodile-post`'s G-code writer, which `post.to_gcode` uses; `GCODILE_NATIVE_DISABLE=post` turns it off), `simplify`
-(`gcodile-vcarve`'s move simplifier, which `vcarve.simplify` uses; `GCODILE_NATIVE_DISABLE=simplify` turns it off), and
+(`gcodile-vcarve`'s move simplifier, which `vcarve.simplify` uses; `GCODILE_NATIVE_DISABLE=simplify` turns it off),
+`medial_paths` (`gcodile-vcarve`'s medial axis on boostvoronoi, a pure-Rust port of Boost.Polygon's Voronoi, which
+`medial.medial_paths_from_rings` uses for V-carve, V-engrave and V-inlay; `GCODILE_NATIVE_DISABLE=medial_paths` turns
+it off; with it loaded pyvoronoi is not imported, and the setup sheets and `package.Result.backends` name the engine
+that drew the lines, [ADR 0016](adr/0016-geometry-backend-and-tolerance-policy.md)), and
 `gcodile-verify`'s array kernels `heightmap` (the heightmap carve with the deepest pass, which `heightmap._carve` uses for
 a C-contiguous float64 grid), `sweep_engagement` and `sweep_surface` (the exact V-bit engagement and sweep surface, which
 `sweep.engagement` and `sweep.surface` use), each switched off by its name in `GCODILE_NATIVE_DISABLE`. The array
@@ -76,6 +80,9 @@ lists)*. pyvoronoi 1.2.8 publishes wheels for cp311 to cp314 on `win_amd64`, `ma
 `manylinux_2_28` (x86_64, aarch64) only *(PyPI file list, checked 2026-11-22)*. Elsewhere pip builds it from the
 sdist, which needs a C++ compiler and the Boost headers. pyvoronoi is imported only by `gcodile/medial.py`, on
 first use, but it is a required dependency, so without a wheel the whole install fails, not only V-carve (R2).
+With the native wheel loaded, the medial axis runs on boostvoronoi inside it and pyvoronoi is not imported at all, but
+it stays a required dependency: it is the Python fallback for every platform without the native wheel, and
+`GCODILE_NATIVE=0` needs it (ADR 0016).
 
 | Platform | pyvoronoi wheel | Engine install | Inkscape extension | Tested in CI |
 |---|---|---|---|---|

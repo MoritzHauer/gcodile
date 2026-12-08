@@ -2,6 +2,7 @@
 on small coupons so that the default test run stays short."""
 import functools
 import math
+import os
 
 import numpy as np
 import pytest
@@ -491,4 +492,7 @@ def test_refuses_without_room_tools_or_engine(monkeypatch):
     def missing():
         raise medial.EngineMissing("pyvoronoi is not installed")
     monkeypatch.setattr(medial, "_engine", missing)
+    # the Python walk: the native kernel (ADR 0016) needs no pyvoronoi
+    disabled = os.environ.get("GCODILE_NATIVE_DISABLE", "")
+    monkeypatch.setenv("GCODILE_NATIVE_DISABLE", f"{disabled},medial_paths" if disabled else "medial_paths")
     assert problem([ELL]).code == "INLAY_ENGINE_MISSING"
