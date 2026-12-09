@@ -164,7 +164,12 @@ point in that order, of equally near rings the one entered left-top first, and o
 the one whose own left-top point comes first, all with ties within `TIE` = 1e-9 mm on every distance and on both
 axes (`gcodile/ops.py`'s Pocket docstring; `tests/test_pocket_order.py` pins it on vertex rotations, windings and a
 mirror-symmetric pocket with islands). The toolpaths then no longer change with GEOS's vertex order or version, and
-`gcodile-ops` follows the same rules. The goldens `pocket-and-trace`, `b2-vcarve-clear` and `notch-inlay-nc` were
+`gcodile-ops` follows the same rules. Trace's order is canonical the same way, since a plate's strokes come from
+`unary_union`, which nodes them and returns the pieces in its own order and direction: a closed line counter-clockwise
+from its left-top point, an open line entered at its nearer end (the left-top one of equally near ends), the first
+move to the left-top entry point, then the nearest line, of equally near ones the one entered left-top first, and of
+lines entered at the same point the one whose first step goes left-top first (`tests/test_trace_order.py`); no golden
+changed for it. The goldens `pocket-and-trace`, `b2-vcarve-clear` and `notch-inlay-nc` were
 re-recorded for it (ADR 0016: determinism, never to make a kernel pass): the same pockets in the new order, the
 same findings but the run-time estimate and the deepest cut's line, the same simulated result but one heightmap
 cell; `notch-inlay-nc`'s V floor rows, rest machining after its pockets, moved by up to 1.4e-4 mm.

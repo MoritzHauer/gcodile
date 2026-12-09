@@ -95,7 +95,7 @@ fn orient_cw(mut p: Polygon2D) -> Polygon2D {
 
 /// `_left_top`: the left-most point, the top-most of those within [`TIE`] of it; of points within `TIE` of that one
 /// in y as well, the first.
-fn left_top(pts: &[Point2]) -> usize {
+pub(crate) fn left_top(pts: &[Point2]) -> usize {
     let min_x = pts.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
     let near = |p: &Point2| p.x <= min_x + TIE;
     let max_y = pts
@@ -109,7 +109,7 @@ fn left_top(pts: &[Point2]) -> usize {
 }
 
 /// `_cmp_left_top`: left-most first, then top-most first; within [`TIE`] two points are equal.
-fn cmp_left_top(a: Point2, b: Point2) -> Ordering {
+pub(crate) fn cmp_left_top(a: Point2, b: Point2) -> Ordering {
     if (a.x - b.x).abs() > TIE {
         return if a.x < b.x {
             Ordering::Less

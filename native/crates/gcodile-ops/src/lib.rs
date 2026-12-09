@@ -15,14 +15,15 @@
 //! geometry alone, not on the vertex order GEOS or `gcodile-geom` returns.
 //!
 //! The pocket's cut order is canonical too (regions, rings and entry points by a rule of the geometry, ties within
-//! [`TIE`]), in Python as here.
+//! [`TIE`]), in Python as here, and so is the trace's (lines, their entry ends and a closed line's start and
+//! winding). The trace takes no offset, so it agrees with Python within `1e-6` mm on every case.
 //!
-//! Slice scope (phase 5a): [`profile`] with tabs, [`pocket`] and its [`cutting_shape`]. Trace and the shared pass
-//! helpers follow.
+//! Slice scope (phase 5a): [`profile`] with tabs, [`pocket`] and its [`cutting_shape`], [`trace`].
 
 mod path;
 mod pocket;
 mod profile;
+mod trace;
 
 use core::fmt;
 
@@ -31,6 +32,7 @@ use gcodile_model::ModelError;
 
 pub use pocket::{SEAM, TIE, cutting_shape, pocket};
 pub use profile::profile;
+pub use trace::trace;
 
 /// mm above the stock top where rapids stop and feed moves begin (`gcodile/ops.py`'s `RETRACT`).
 pub const RETRACT: f64 = 1.0;

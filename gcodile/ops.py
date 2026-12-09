@@ -326,7 +326,17 @@ def _polygons(g: BaseGeometry) -> list[Polygon]:
 class Trace:
     """Follow lines with the tool centre to a depth: single-stroke text, engraved lines. The groove is as wide as
     the cutter. An open line is cut back and forth, one depth pass each way, without lifting; a closed one
-    (first point = last point) lap after lap. Nearest line next."""
+    (first point = last point) lap after lap. Nearest line next.
+
+    The cut order is canonical, a rule of the geometry alone, not of the order or direction the lines come in (a
+    plate's strokes come from GEOS, which nodes them and splits them at every crossing), so `gcodile-ops` can follow
+    it. Values within `TIE` count as equal, as in Pocket.
+    - A closed line runs counter-clockwise (as a climb Profile on the line) from its left-most, top-most point;
+      an open line is entered at its nearer end, the left-top one of equally near ends.
+    - The first move goes to the left-top one of these entry points (both ends of every open line, the start of
+      every closed one); the next line is the nearest one, of equally near lines the one entered left-top first,
+      and of lines entered at the same point the one whose first step goes left-top first.
+    """
     lines: list                  # LineStrings or point lists, mm
     tool: str
     depth: float                 # mm below stock top (positive)
@@ -343,21 +353,29 @@ class Trace:
         feed = self.feed or preset.feed
         plunge = self.plunge or preset.plunge
         safe = job.machine.as_mill().safe_z
-        todo = [_densify_open(np.array(getattr(ln, "coords", ln), dtype=float), 0.5) for ln in self.lines]
+        todo = [_trace_line(np.array(getattr(ln, "coords", ln), dtype=float)) for ln in self.lines]
         todo = [p for p in todo if len(p) >= 2]
         if not todo:
             raise InputError(f"{self.label}: no line to follow")
         n_passes = int(np.ceil(self.depth / stepdown - 1e-9))
         levels = [-self.depth * (i + 1) / n_passes for i in range(n_passes)]
-        moves = [Move.at(todo[0][0], safe)]
-        here = todo[0][0]
+        ends = np.array([q for p in todo for q in (p[0], p[-1])])
+        here = ends[_left_top(ends)]
+        moves = [Move.at(here, safe)]
         while todo:
-            # the nearest line, entered at its nearer end
-            j = min(range(len(todo)), key=lambda i: min(np.linalg.norm(todo[i][0] - here),
-                                                       np.linalg.norm(todo[i][-1] - here)))
+            # each line entered at its nearer end, the left-top one of equally near ends (a closed line at its start)
+            d = np.linalg.norm(np.array([(p[0], p[-1]) for p in todo]) - here, axis=2)
+            todo = [p[::-1] if dd[1] < dd[0] - TIE or (dd[1] <= dd[0] + TIE and _cmp_left_top(tuple(p[-1]),
+                                                                                             tuple(p[0])) < 0)
+                    else p for p, dd in zip(todo, d)]
+            # the nearest line; of equally near ones the one entered left-top first, then the one going left-top first
+            gap = np.linalg.norm(np.array([p[0] for p in todo]) - here, axis=1)
+            near = np.flatnonzero(gap <= gap.min() + TIE)
+            j = int(near[_left_top(np.array([todo[i][0] for i in near]))])
+            same = [int(i) for i in near if _cmp_left_top(tuple(todo[i][0]), tuple(todo[j][0])) == 0]
+            if len(same) > 1:
+                j = same[_left_top(np.array([todo[i][1] for i in same]))]
             pts = todo.pop(j)
-            if np.linalg.norm(pts[-1] - here) < np.linalg.norm(pts[0] - here):
-                pts = pts[::-1]
             closed = np.allclose(pts[0], pts[-1])
             moves += [Move.at(pts[0], safe), Move.at(pts[0], RETRACT), Move.at(pts[0], 0.0, plunge)]
             for z in levels:
@@ -399,6 +417,22 @@ def _cmp_regions(a: Polygon, b: Polygon) -> int:
 def _first_nearest(d: np.ndarray) -> int:
     """The first index whose distance is within TIE of the smallest."""
     return int(np.flatnonzero(d <= d.min() + TIE)[0])
+
+
+def _trace_line(pts: np.ndarray) -> np.ndarray:
+    """A line to trace, densified: an open one as given, a closed one (ends within np.allclose) as a ring run
+    counter-clockwise from its left-top point and closed exactly on it."""
+    if len(pts) < 2 or not np.allclose(pts[0], pts[-1]):
+        return _densify_open(pts, 0.5)
+    ring = pts[:-1]
+    area = 0.0  # twice the signed area, summed in order (gcodile-ops sums it the same way)
+    for (ax, ay), (bx, by) in zip(ring.tolist(), np.roll(ring, -1, axis=0).tolist()):
+        area += ax * by - bx * ay
+    if area < 0:
+        ring = ring[::-1]
+    ring = _densify(ring, 0.5)
+    ring = np.roll(ring, -_left_top(ring), axis=0)
+    return np.vstack([ring, ring[:1]])
 
 
 def _densify_open(pts: np.ndarray, max_step: float) -> np.ndarray:

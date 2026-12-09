@@ -1,5 +1,5 @@
-"""Record the Python reference for `gcodile-ops`' parity tests: `native/crates/gcodile-ops/tests/fixtures/profile.json`
-and `pocket.json`.
+"""Record the Python reference for `gcodile-ops`' parity tests: `native/crates/gcodile-ops/tests/fixtures/profile.json`,
+`pocket.json` and `trace.json`.
 
 Usage:
     .venv/bin/python scripts/record_ops_fixtures.py           # rewrite the fixture
@@ -31,8 +31,16 @@ them), the floor clearing of `b2-vcarve-clear` and `star-clear`, and the two fla
 its golden toolpath within `GEOM_TOL`. The `rect-*` pocket cases cut one rectangle in all 4 vertex rotations x 2
 windings; the script refuses to write unless all eight give the same toolpath (Pocket's start and order are canonical).
 
-Regenerate after a change to `gcodile/ops.py`'s `Profile` or `Pocket`, the tool or machine data the cases use, or the
-goldens, in a PR that says why. The goldens themselves are never touched here.
+The trace fixture (`trace.json`) has the same form with a `TraceSpec`, its move coordinates rounded to 1e-9 mm as
+well. Its golden case is the one Trace of the golden corpus, `pocket-and-trace`'s zig-zag (no golden goes through
+`package.py`'s engrave or `plate.py`'s mill-groove), held to its golden toolpath within `GEOM_TOL`. The synthetic cases
+cover an open line and the same line reversed, a closed rectangle in all 4 vertex rotations x 2 windings (the script
+refuses to write unless all eight give the same toolpath, as Trace's order is canonical), several lines where the
+nearest-next order matters, with exact ties, strokes as `unary_union` splits them, pass counts, cutters, feeds and
+rpm, and the refusals. A line set that several cases use is stored once under `shapes` and named in the case.
+
+Regenerate after a change to `gcodile/ops.py`'s `Profile`, `Pocket` or `Trace`, the tool or machine data the cases
+use, or the goldens, in a PR that says why. The goldens themselves are never touched here.
 """
 from __future__ import annotations
 
@@ -41,12 +49,14 @@ import gzip
 import importlib.util
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = ROOT / "native" / "crates" / "gcodile-ops" / "tests" / "fixtures" / "profile.json"
 POCKET_FIXTURE = FIXTURE.with_name("pocket.json")
+TRACE_FIXTURE = FIXTURE.with_name("trace.json")
 GOLDEN_DIR = ROOT / "tests" / "golden"
 GEOM_TOL = 1e-6  # tests/test_goldens.py
 DIGITS = 9       # decimals kept of the pocket fixture's move coordinates: 1e-9 mm, far below GEOM_TOL
@@ -401,12 +411,162 @@ def record_pockets() -> dict[str, Any]:
     }
 
 
+def _trace(lines: list[list[tuple[float, float]]], **kw: Any) -> dict[str, Any]:
+    op: dict[str, Any] = {
+        "kind": "trace", "lines": {"lines": [[list(p) for p in ln] for ln in lines]}, "tool": "flat-2mm-2f",
+        "depth": 1.0, "stepdown": None, "feed": None, "plunge": None, "rpm": None, "label": "trace",
+    }
+    op.update(kw)
+    return op
+
+
+def _trace_cases() -> list[tuple[str, str, dict[str, Any], dict[str, Any] | None]]:
+    """(name, what it covers, job, golden toolpath or None)."""
+    import math
+
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+
+    spec = json.loads((GOLDEN_DIR / "pocket-and-trace" / "input.json").read_text(encoding="utf-8"))
+    [golden_op] = [o for o in spec["operations"] if o["kind"] == "trace"]
+    with gzip.open(GOLDEN_DIR / "pocket-and-trace" / "toolpaths.json.gz", "rt", encoding="utf-8") as f:
+        recorded = json.load(f)
+    [golden_tp] = [tp for file in recorded["files"] for tp in file["toolpaths"] if tp["label"] == golden_op["label"]]
+    stock = {"size_x": 99.0, "size_y": 91.0, "thickness": 6.0, "material": "multiplex", "origin": [0.0, 0.0]}
+
+    def job(op: dict[str, Any], st: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {"machine_id": "shapeoko-3-xxl", "stock": st or stock, "op": op}
+
+    corners = _box(10.0, 10.0, 30.0, 25.0)  # 20 x 15, counter-clockwise
+    rects = []
+    for rot in range(4):
+        for winding in ("ccw", "cw"):
+            pts = corners[rot:] + corners[:rot]
+            pts = pts if winding == "ccw" else pts[::-1]
+            name = f"rect-r{rot}-{winding}"
+            rects.append(_case(name, f"closed 20 x 15 rectangle, rotation {rot}, {winding}: the same toolpath for all "
+                               "eight", job(_trace([[*pts, pts[0]]], label="rect"))))
+    wave = [(12.0, 40.0), (20.0, 52.5), (31.3, 44.1), (40.0, 60.0), (52.0, 47.0)]
+    strokes = [[(10.0, 10.0), (40.0, 10.0)], [(45.0, 12.0), (45.0, 35.0), (60.0, 40.0)],
+               [(20.0, 30.0), (12.0, 22.0)], [(70.0, 20.0), (80.0, 30.0), (70.0, 40.0), (70.0, 20.0)]]
+    star = [[(40.0, 40.0), (40.0 + 15.0 * math.cos(a * math.pi / 3), 40.0 + 15.0 * math.sin(a * math.pi / 3))]
+            for a in (3, 0, 4, 1, 5, 2)]
+    split = unary_union([LineString([(10.0, 10.0), (50.0, 10.0)]), LineString([(30.0, 0.0), (30.0, 30.0)]),
+                         LineString([(15.0, 25.0), (45.0, 25.0), (45.0, 5.0)])])
+    return [
+        ("pocket-and-trace", "golden: the open zig-zag, the 2 mm cutter, preset feeds, depth 1 in one pass",
+         {"machine_id": spec["machine_id"], "stock": spec["stock"], "op": golden_op}, golden_tp),
+        _case("open", "an open polyline, 3 passes: back and forth",
+              job(_trace([wave], depth=2.0, stepdown=0.7, label="open"))),
+        _case("open-reversed", "the same line drawn the other way: entered at its left-top end, the same toolpath",
+              job(_trace([wave[::-1]], depth=2.0, stepdown=0.7, label="open"))),
+        *rects,
+        _case("rect-3-passes", "the closed rectangle, 3 passes: lap after lap",
+              job(_trace([[*corners, corners[0]]], depth=1.5, stepdown=0.6, label="rect 3 passes"))),
+        _case("nearly-closed", "ends 1e-4 mm apart, within np.allclose: closed",
+              job(_trace([[(20.0, 20.0), (40.0, 20.0), (30.0, 35.0), (20.0001, 20.0)]], label="nearly closed"))),
+        _case("strokes", "several lines, open and closed, 3 passes: nearest next, each at its nearer end",
+              job(_trace(strokes, depth=2.0, stepdown=0.8, label="strokes"))),
+        _case("strokes-reordered", "the same lines in another order and direction: the same toolpath",
+              job(_trace([strokes[3][::-1], strokes[1][::-1], strokes[0], strokes[2][::-1]], depth=2.0,
+                         stepdown=0.8, label="strokes"))),
+        _case("star-tie", "six strokes from one point: exact ties on every distance, broken by the first step",
+              job(_trace(star, stepdown=0.5, label="star"))),
+        _case("equidistant", "two lines equally near, and a line whose ends are equally near: left-top first",
+              job(_trace([[(10.0, 20.0), (20.0, 20.0)], [(20.0, 10.0), (30.0, 10.0)], [(20.0, 30.0), (30.0, 30.0)],
+                          [(30.0, 40.0), (50.0, 40.0)]], label="equidistant"))),
+        _case("geos-split", "strokes as unary_union nodes and splits them (as a plate's mill-groove gets them)",
+              job(_trace([[(float(x), float(y)) for x, y in g.coords] for g in getattr(split, "geoms", [])],
+                         stepdown=0.5, label="split"))),
+        _case("single-pass", "depth 0.5 under the stepdown: one pass",
+              job(_trace(strokes, depth=0.5, label="single pass"))),
+        _case("passes-uneven", "depth 2.3, stepdown 0.8: 3 even passes of 0.767",
+              job(_trace(strokes, depth=2.3, stepdown=0.8, label="uneven"))),
+        _case("cutter-4mm", "the 4 mm cutter, feed, plunge, rpm and stepdown set: 3 passes",
+              job(_trace(strokes, tool="flat-4mm-2f", depth=1.5, stepdown=0.6, feed=700.0, plunge=250.0, rpm=18000,
+                         label="4 mm cutter"))),
+        _case("mdf-6mm", "mdf stock (its own material, the wood preset), the 6 mm cutter: one pass at its 6 mm stepdown",
+              job(_trace(strokes, tool="flat-6mm-2f", depth=3.0, label="mdf 6 mm"), {**stock, "material": "mdf"})),
+        _case("dot", "a closed line of one point and a line of one point: a plunge, the single point dropped",
+              job(_trace([[(15.0, 15.0), (15.0, 15.0)], [(20.0, 20.0)]], label="dot"))),
+        _case("no-line", "only lines of fewer than two points: refused",
+              job(_trace([[(15.0, 15.0)], []], label="nothing"))),
+        _case("unknown-tool", "a tool the library lacks: refused",
+              job(_trace(strokes, tool="flat-99mm", label="strokes"))),
+    ]
+
+
+def record_traces() -> dict[str, Any]:
+    rec = _load_recorder()
+    rec.isolate_settings()
+    from gcodile import check, gcode
+    from gcodile.model import JobSpec, from_dict, to_dict
+    from gcodile.post import to_gcode
+    from gcodile.problems import InputError
+
+    out = []
+    rects = []
+    cases = _trace_cases()
+    strokes = next(c[2]["op"]["lines"] for c in cases if c[0] == "strokes")
+    shared = {"strokes": json.loads(json.dumps(strokes))}
+    for name, covers, job_data, golden_tp in cases:
+        spec_dict = {
+            "name": name, "machine_id": job_data["machine_id"], "stock": job_data["stock"],
+            "operations": [job_data["op"]], "notes": [], "air_frame": False, "arcs": False, "tool_order": [],
+        }
+        spec_dict = json.loads(json.dumps(spec_dict))
+        entry: dict[str, Any] = {"name": name, "covers": covers, **json.loads(json.dumps(job_data))}
+        if entry["op"]["lines"] == shared["strokes"]:  # stored once, under "shapes"
+            entry["op"]["lines"] = "strokes"
+        lines = spec_dict["operations"][0]["lines"]["lines"]
+        short = any(len(ln) < 2 for ln in lines)
+        if short:  # a LineString needs two points: these go in as point lists, the other form Trace takes
+            spec_dict["operations"][0]["lines"]["lines"] = []
+        try:
+            job = rec.job_from_spec(from_dict(JobSpec, spec_dict))
+            [op] = job.operations
+            if short:
+                op = replace(op, lines=lines)
+                job = replace(job, operations=[op])
+            tp = op.generate(job)
+        except InputError as e:
+            entry["error"] = str(e)
+            out.append(entry)
+            continue
+        tp_dict = json.loads(json.dumps(to_dict(tp)))
+        if golden_tp is not None and not _close(tp_dict, golden_tp):
+            raise SystemExit(f"{name}: the regenerated toolpath leaves the golden one by more than {GEOM_TOL} mm")
+        if name.startswith("rect-r"):
+            rects.append((name, tp_dict))
+        tool = job.tool(op.tool)
+        nc = to_gcode(job, [tp], precision=3, arcs=False)
+        prog = gcode.parse(nc, strict=False)
+        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=tp.rpm)
+        entry["toolpath"] = {**tp_dict, "moves": [
+            {**m, "x": round(m["x"], DIGITS), "y": round(m["y"], DIGITS), "z": round(m["z"], DIGITS)}
+            for m in tp_dict["moves"]]}
+        entry["findings"] = [to_dict(f) for f in found]
+        out.append(entry)
+    for name, tp_dict in rects[1:]:
+        if not _close(tp_dict, rects[0][1]):
+            raise SystemExit(f"{name}: the toolpath depends on the rectangle's vertex order ({rects[0][0]} differs)")
+    return {
+        "format": "gcodile-ops-trace-fixture",
+        "version": 1,
+        "recorded_by": "scripts/record_ops_fixtures.py",
+        "environment": rec._environment_info(),
+        "shapes": shared,
+        "cases": out,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--verify", action="store_true", help="compare with the committed fixtures, write nothing")
     args = parser.parse_args()
     fresh = [(FIXTURE, json.dumps(record(), separators=(",", ":")) + "\n"),
-             (POCKET_FIXTURE, json.dumps(record_pockets(), separators=(",", ":")) + "\n")]
+             (POCKET_FIXTURE, json.dumps(record_pockets(), separators=(",", ":")) + "\n"),
+             (TRACE_FIXTURE, json.dumps(record_traces(), separators=(",", ":")) + "\n")]
     if args.verify:
         stale = [path for path, text in fresh if not path.exists() or path.read_text(encoding="utf-8") != text]
         for path in stale:
