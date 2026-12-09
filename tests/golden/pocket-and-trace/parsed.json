@@ -2,9 +2,9 @@
   "files": {
     "expected_01_flat-4mm-2f.nc.gz": {
       "strict": false,
-      "segment_count": 4192,
-      "rapid_count": 60,
-      "cut_count": 4132,
+      "segment_count": 4221,
+      "rapid_count": 63,
+      "cut_count": 4158,
       "bounds": {
         "min": [
           0.0,
@@ -27,9 +27,9 @@
         "M2"
       ],
       "spindle": [],
-      "line_count": 4204,
+      "line_count": 4233,
       "max_line_length": 55,
-      "lengths_sha256": "55f85fa595dcd5568c5e30d228302e208731acf43833a503696b424fd45af0d0",
+      "lengths_sha256": "589f4a3ccdb3417e77c5d53ad422ec88da03f3961917c5714a86abb3827c43ce",
       "problems": [],
       "notes": []
     },

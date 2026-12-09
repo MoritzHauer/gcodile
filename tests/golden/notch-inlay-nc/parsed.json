@@ -2,9 +2,9 @@
   "files": {
     "expected_01_pocket_flat-4mm-2f.nc.gz": {
       "strict": true,
-      "segment_count": 381,
+      "segment_count": 380,
       "rapid_count": 9,
-      "cut_count": 372,
+      "cut_count": 371,
       "bounds": {
         "min": [
           0.0,
@@ -27,9 +27,9 @@
         "M2"
       ],
       "spindle": [],
-      "line_count": 389,
+      "line_count": 388,
       "max_line_length": 55,
-      "lengths_sha256": "30b6e05caae219c32a9dfdabd60a17953c1b17156c5f6a866a03589bf53caccf",
+      "lengths_sha256": "f6b281d89b12bd8ecd248f75003317e417cc8ccd53b6ab21e1091e159de24d70",
       "problems": [],
       "notes": []
     },
@@ -68,9 +68,9 @@
     },
     "expected_03_plug_flat-4mm-2f.nc.gz": {
       "strict": true,
-      "segment_count": 1234,
+      "segment_count": 1225,
       "rapid_count": 15,
-      "cut_count": 1219,
+      "cut_count": 1210,
       "bounds": {
         "min": [
           0.0,
@@ -93,9 +93,9 @@
         "M2"
       ],
       "spindle": [],
-      "line_count": 1243,
+      "line_count": 1234,
       "max_line_length": 55,
-      "lengths_sha256": "4b21a1138651f6f45ac6f473201b4eeb600f7ef608e1f6b24988797b356b53c4",
+      "lengths_sha256": "7d6903574b5eb8126363b816988de77cb2c88d9018f7aa085dc354d5048e8a80",
       "problems": [],
       "notes": []
     },
@@ -128,7 +128,7 @@
       "spindle": [],
       "line_count": 190326,
       "max_line_length": 55,
-      "lengths_sha256": "7c4f4bd3421b49c9a47151aba79b23aae3b4e2f1f2f0cd292caa007a1aa23475",
+      "lengths_sha256": "8a6490fd5268df00183ca2bcd3cbcc48e2f8dd5c8d9f1bae2c363ba7ba32aa5e",
       "problems": [],
       "notes": []
     }

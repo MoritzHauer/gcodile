@@ -155,6 +155,20 @@ the same assertions. Line numbers are at the commit that added the tests.
 The bow-tie result is the one a port is most likely to miss: a non-zero or even-odd fill keeps both lobes, GEOS's
 `buffer(0)` keeps one.
 
+Vertex and component order is GEOS-dependent too, and no backend reproduces it. `Pocket.generate` used to start
+at the first vertex of GEOS's first region and enter each ring at the first of equally near points in GEOS's
+vertex order; the golden `pocket-and-trace` had exact ties there (a mirror-symmetric pocket), and other choices fell
+on 1e-14 mm differences. Since phase 5a's Pocket slice its start and order are canonical, rules of the geometry
+alone: regions left-top first (left-most, top-most point), each ring read from its left-top point, the first nearest
+point in that order, of equally near rings the one entered left-top first, and of rings entered at the same point
+the one whose own left-top point comes first, all with ties within `TIE` = 1e-9 mm on every distance and on both
+axes (`gcodile/ops.py`'s Pocket docstring; `tests/test_pocket_order.py` pins it on vertex rotations, windings and a
+mirror-symmetric pocket with islands). The toolpaths then no longer change with GEOS's vertex order or version, and
+`gcodile-ops` follows the same rules. The goldens `pocket-and-trace`, `b2-vcarve-clear` and `notch-inlay-nc` were
+re-recorded for it (ADR 0016: determinism, never to make a kernel pass): the same pockets in the new order, the
+same findings but the run-time estimate and the deepest cut's line, the same simulated result but one heightmap
+cell; `notch-inlay-nc`'s V floor rows, rest machining after its pockets, moved by up to 1.4e-4 mm.
+
 ### Known gaps of `gcodile-geom` against GEOS
 
 Measured against shapely 2 / GEOS 3.14.1 on random inputs (300 polygons offset round and mitre by +-d, 200 open

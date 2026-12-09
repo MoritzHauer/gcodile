@@ -52,9 +52,9 @@
           "value": null
         }
       ],
-      "minutes": 0.377941781,
+      "minutes": 0.382615889,
       "worst_bite": 3.0,
-      "doc_line": 75,
+      "doc_line": 103,
       "heightmap": {
         "res": 0.5,
         "shape": [
@@ -178,9 +178,9 @@
           "value": null
         }
       ],
-      "minutes": 1.725939441,
+      "minutes": 1.728917438,
       "worst_bite": 3.8,
-      "doc_line": 170,
+      "doc_line": 66,
       "heightmap": {
         "res": 0.5,
         "shape": [
@@ -253,7 +253,7 @@
           "value": null
         }
       ],
-      "minutes": 36.935523635,
+      "minutes": 36.935535296,
       "worst_bite": 0.5,
       "doc_line": 106,
       "heightmap": null

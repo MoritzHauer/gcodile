@@ -11,11 +11,11 @@
   "parts_lost": 0,
   "efficiency": {
     "files": 2,
-    "bytes": 973015,
-    "lines": 49793,
+    "bytes": 972662,
+    "lines": 49777,
     "arcs": 0,
-    "cut_m": 15.691,
-    "rapid_m": 4.492,
+    "cut_m": 15.692,
+    "rapid_m": 4.507,
     "entries": 726,
     "minutes": 121.85
   },

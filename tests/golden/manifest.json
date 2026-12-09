@@ -8,7 +8,7 @@
     "embedded_filename": false,
     "checksum_scope": "decompressed"
   },
-  "recorded_at_git_sha": "49b06b8d799eb8042253b74778d09cdb120a443b",
+  "recorded_at_git_sha": "11bfcea8dc9d3487e8962fa98dad0f637d7d0fa9",
   "environment": {
     "python": "3.13.5",
     "numpy": "2.5.5",
@@ -29,9 +29,9 @@
   ],
   "files": {
     "b2-vcarve-clear/expected_01_flat-4mm-2f.nc.gz": {
-      "sha256": "e87d1a33989e39dab6fb67f26a3e80caf79ed64b41c60b079f041c2695679008",
-      "size_bytes": 19600,
-      "stored_bytes": 6287,
+      "sha256": "e68ddfccca5ccdc2c557aa1f07076bff0e778222153aaf6fe98d184c45c07571",
+      "size_bytes": 19247,
+      "stored_bytes": 6027,
       "compressed": true
     },
     "b2-vcarve-clear/expected_02_v-60deg-1f.nc.gz": {
@@ -41,7 +41,7 @@
       "compressed": true
     },
     "b2-vcarve-clear/findings.json": {
-      "sha256": "0d6f918dfc43ba84b087b773585a1f5a708df824c019b6d67acf39ee814e90b2",
+      "sha256": "9c7dabac480fcb1b332ce5fd0de6b8e80a8436f3ce6b665c00174963bf753dec",
       "size_bytes": 2905,
       "stored_bytes": 2905,
       "compressed": false
@@ -53,21 +53,21 @@
       "compressed": false
     },
     "b2-vcarve-clear/metrics.json": {
-      "sha256": "6f1f7b84a6a9678bac5530fdc31cbb0977e3d9a58d4bb94cc3f0fedd058a28f8",
+      "sha256": "1a8cf2c9a29884e9101e7c89eeffdd0b4233ef54bcb44c03731dca80086ae643",
       "size_bytes": 433,
       "stored_bytes": 433,
       "compressed": false
     },
     "b2-vcarve-clear/parsed.json": {
-      "sha256": "6993a953314ec7d6f782013f39116cd09c37bc8eab1605d6db682393f0f3e3b2",
+      "sha256": "554d313a5026c1e92958605c83e1125cfa31855c30d768ef9a71ee74c77b8575",
       "size_bytes": 1339,
       "stored_bytes": 1339,
       "compressed": false
     },
     "b2-vcarve-clear/toolpaths.json.gz": {
-      "sha256": "131f76b6bfeca92b3873d4a690da9027a2cdcdf988d62956904168e9472d441b",
-      "size_bytes": 3444158,
-      "stored_bytes": 787451,
+      "sha256": "56874d9ec228bcc29375b004811c91f11a41782a2e35c242b2fa3f2e6ae324f0",
+      "size_bytes": 3442875,
+      "stored_bytes": 786619,
       "compressed": true
     },
     "b2-vcarve-plain/expected.nc.gz": {
@@ -197,9 +197,9 @@
       "compressed": true
     },
     "notch-inlay-nc/expected_01_pocket_flat-4mm-2f.nc.gz": {
-      "sha256": "45b5110eb15a323e95a3a2cad64855a5333a789bc97c3e69f033f1e2f79623bd",
-      "size_bytes": 8951,
-      "stored_bytes": 3084,
+      "sha256": "58043fefd10bb2ff720a8cf43bc937bd2e31c62e1241a17b03478ec6f08cd4c6",
+      "size_bytes": 8938,
+      "stored_bytes": 3072,
       "compressed": true
     },
     "notch-inlay-nc/expected_02_pocket_v-30deg-1f.nc.gz": {
@@ -209,19 +209,19 @@
       "compressed": true
     },
     "notch-inlay-nc/expected_03_plug_flat-4mm-2f.nc.gz": {
-      "sha256": "eaf0de6fb451fe02167d2db0aeb562c7fef1d753191d08ec04769f932db4bc34",
-      "size_bytes": 27404,
-      "stored_bytes": 7757,
+      "sha256": "f1185a18307f775f446afea5fb96d304b30c3672f0b428b053030b8b9ead282e",
+      "size_bytes": 27114,
+      "stored_bytes": 7619,
       "compressed": true
     },
     "notch-inlay-nc/expected_04_plug_v-30deg-1f.nc.gz": {
-      "sha256": "d7cb8cdd9be3f7f2a24b20d7fe484db69f2b587608221f143f879e74f64fcf5a",
-      "size_bytes": 4295492,
-      "stored_bytes": 1078372,
+      "sha256": "39f687cca43ad478d3a9159d813cea080b631a6afb1ff286e278f6a7fa1bd699",
+      "size_bytes": 4295488,
+      "stored_bytes": 1078371,
       "compressed": true
     },
     "notch-inlay-nc/findings.json": {
-      "sha256": "b5a180ce68a1b4439353752a1ea115f50227fb9b6207f7016d63745a4a55017b",
+      "sha256": "33088a3ef2723121e73ee350cdc32f0c2e0ddb27a6d92ad0450c547d17c9307d",
       "size_bytes": 6671,
       "stored_bytes": 6671,
       "compressed": false
@@ -239,21 +239,21 @@
       "compressed": false
     },
     "notch-inlay-nc/parsed.json": {
-      "sha256": "0475cd4704a5882e5712a8d25b108cfb2b7cf1afe5920ecb414349944d4ed9de",
+      "sha256": "6bb06f70c82aa2a3ab4c24632692374d4a43ed140223f4d5b5c646b3a9cf9e0e",
       "size_bytes": 2674,
       "stored_bytes": 2674,
       "compressed": false
     },
     "notch-inlay-nc/toolpaths.json.gz": {
-      "sha256": "302e626a79059d253e43e67dffa4ec3eab50031c367faa8e08f4add2fbd97a19",
-      "size_bytes": 15685617,
-      "stored_bytes": 3453534,
+      "sha256": "d74bb82b3e2eac75f7c1099f14a39644c0bfa08bef76c80c65b212caf6b2e61d",
+      "size_bytes": 15684803,
+      "stored_bytes": 3453096,
       "compressed": true
     },
     "pocket-and-trace/expected_01_flat-4mm-2f.nc.gz": {
-      "sha256": "563e206f76b9875d5bb7f4c696e0b011301ce75579e932030a9fbe93ca12c21a",
-      "size_bytes": 80763,
-      "stored_bytes": 17595,
+      "sha256": "6221499d5d5bce17ad9de53da611836bb7557c72cc297f635f2bbd13b57bc60c",
+      "size_bytes": 81471,
+      "stored_bytes": 17739,
       "compressed": true
     },
     "pocket-and-trace/expected_02_flat-2mm-2f.nc.gz": {
@@ -263,9 +263,9 @@
       "compressed": true
     },
     "pocket-and-trace/findings.json": {
-      "sha256": "db15eedbc0602b023bee2d0f446009ce8443ab4941d9edfc1687cdb98be94734",
-      "size_bytes": 3147,
-      "stored_bytes": 3147,
+      "sha256": "8199f07a6d63b39bf0c5822b8765cd329c2de5d56c630ede5b99dbe44edf849e",
+      "size_bytes": 3148,
+      "stored_bytes": 3148,
       "compressed": false
     },
     "pocket-and-trace/input.json": {
@@ -275,7 +275,7 @@
       "compressed": false
     },
     "pocket-and-trace/parsed.json": {
-      "sha256": "7f31bbe06751cb9a5a151f56d268fd84f0ad78d137a4f3c5956936ddbab03825",
+      "sha256": "c8f9e941f7fe90c28770ec5beebe947feb0b5442b1fbb017c749116816094f61",
       "size_bytes": 1324,
       "stored_bytes": 1324,
       "compressed": false
@@ -287,9 +287,9 @@
       "compressed": false
     },
     "pocket-and-trace/toolpaths.json.gz": {
-      "sha256": "37baee5700b2a4296b45cafab945aad9e605151b8705d6d2b7815ae073103260",
-      "size_bytes": 293817,
-      "stored_bytes": 28942,
+      "sha256": "c83e9dc29705827d18dcbf01bd665bf55e9153d1a1fb1f1e5cd364103b2d41ba",
+      "size_bytes": 295848,
+      "stored_bytes": 29323,
       "compressed": true
     },
     "sign-vengrave/expected.nc.gz": {

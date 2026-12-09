@@ -35,14 +35,14 @@
         },
         {
           "level": "INFO",
-          "text": "Estimated run time 3.7 min (ESTIMATE, with acceleration)",
+          "text": "Estimated run time 3.8 min (ESTIMATE, with acceleration)",
           "code": "check.info.runtime",
           "value": null
         }
       ],
-      "minutes": 3.72958024,
+      "minutes": 3.800455372,
       "worst_bite": 2.0,
-      "doc_line": 17,
+      "doc_line": 27,
       "heightmap": {
         "res": 0.5,
         "shape": [

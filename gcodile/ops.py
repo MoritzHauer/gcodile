@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
+from functools import cmp_to_key
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
 
 RETRACT = 1.0  # mm above stock top where rapids stop and feed moves begin
 SEAM = 1e-4     # mm: hairline gaps between a pocket and its relief are closed (Pocket.cutting_shape)
+TIE = 1e-9      # mm: distances and coordinates this close count as equal in Pocket's canonical order
 
 
 @dataclass
@@ -134,6 +136,15 @@ class Pocket:
     machining into a later through-cut's kerf or beyond the stock edge (prepare_pockets).
     Other sharp inside corners stay uncut. Feed links lift `link_clearance` above the
     current floor; safe-height rapids still use the machine profile.
+
+    The cut order is canonical, a rule of the geometry alone, not of the vertex or component order GEOS returns,
+    so it stays the same across GEOS versions and `gcodile-ops` can follow it. Values within `TIE` count as equal.
+    - Regions are taken left-top first (by each one's left-most, top-most point); the first move goes to that
+      point of the first region, and a later region is the nearest one, the left-top first of equally near ones.
+    - Each ring is read from its left-most, top-most point in its cutting direction; it is entered at the first
+      point in that order that is nearest the tool.
+    - The next ring is the nearest one; of equally near rings, the one whose entry point is left-top first, and of
+      rings that share that entry point, the one whose own left-top point comes first.
     """
     shape: BaseGeometry          # Polygon or MultiPolygon
     tool: str
@@ -179,7 +190,8 @@ class Pocket:
         area = shape.buffer(-tool.radius, quad_segs=16)  # where the tool centre may go
         if area.is_empty:
             raise InputError(f"{self.label}: no part of the pocket is wide enough for {tool.id}")
-        regions = [orient(p, sign=-1.0) for p in getattr(area, "geoms", [area]) if p.area >= 1e-9]
+        regions: list[Polygon] = [orient(p, sign=-1.0) for p in getattr(area, "geoms", [area]) if p.area >= 1e-9]
+        regions.sort(key=cmp_to_key(_cmp_regions))  # left-top first, not in GEOS's order
         rings: list[list[tuple[int, np.ndarray]]] = [[] for _ in regions]  # per region: (offset no, points)
         k = 0
         while True:
@@ -193,16 +205,17 @@ class Pocket:
                 inner = poly.representative_point()
                 home = min(range(len(regions)), key=lambda i: regions[i].distance(inner))
                 for ring in (poly.exterior, *poly.interiors):
-                    rings[home].append((k, _densify(np.array(ring.coords)[:-1], 0.5)))
+                    pts = _densify(np.array(ring.coords)[:-1], 0.5)
+                    rings[home].append((k, np.roll(pts, -_left_top(pts), axis=0)))
             k += 1
 
         n_passes = int(np.ceil(self.depth / stepdown - 1e-9))
         levels = [-self.depth * (i + 1) / n_passes for i in range(n_passes)]
-        moves = [Move.at(regions[0].exterior.coords[0], safe)]
+        moves = [Move.at(_left_top_point(np.array(regions[0].exterior.coords)[:-1]), safe)]
         here = np.array([moves[0].x, moves[0].y])
         todo = list(range(len(regions)))
         while todo:  # one region at a time, all depths, nearest region next
-            ri = min(todo, key=lambda i: regions[i].exterior.distance(Point(here)))
+            ri = todo[_first_nearest(np.array([regions[i].exterior.distance(Point(here)) for i in todo]))]
             todo.remove(ri)
             reach = regions[ri].buffer(1e-3)
             inside = False  # tool in the material (False = above the stock)
@@ -211,9 +224,15 @@ class Pocket:
                 for kk in sorted({k for k, _ in rings[ri]}, reverse=True):  # innermost first
                     group = [p for k, p in rings[ri] if k == kk]
                     while group:
-                        j = min(range(len(group)), key=lambda i: np.min(np.linalg.norm(group[i] - here, axis=1)))
-                        pts = group.pop(j)
-                        pts = np.roll(pts, -int(np.argmin(np.linalg.norm(pts - here, axis=1))), axis=0)
+                        entry = [_first_nearest(np.linalg.norm(p - here, axis=1)) for p in group]
+                        gap = np.array([np.linalg.norm(p[e] - here) for p, e in zip(group, entry)])
+                        near = np.flatnonzero(gap <= gap.min() + TIE)
+                        j = int(near[_left_top(np.array([group[i][entry[i]] for i in near]))])
+                        same = [int(i) for i in near if _cmp_left_top(tuple(group[i][entry[i]]),
+                                                                     tuple(group[j][entry[j]])) == 0]
+                        if len(same) > 1:  # rings that meet at the entry point: the one that starts left-top first
+                            j = same[_left_top(np.array([group[i][0] for i in same]))]
+                        pts = np.roll(group.pop(j), -entry[j], axis=0)
                         link = LineString([here, pts[0]]) if np.any(here != pts[0]) else Point(here)
                         if inside and not reach.covers(link):
                             moves.append(Move.at(here, safe))
@@ -349,6 +368,37 @@ class Trace:
             here = np.array([moves[-1].x, moves[-1].y])
             moves.append(Move.at(here, safe))
         return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)
+
+
+def _left_top(pts: np.ndarray) -> int:
+    """The index of the left-most point, the top-most of those within TIE of it; of points within TIE of that one
+    in y as well, the first."""
+    near = np.flatnonzero(pts[:, 0] <= pts[:, 0].min() + TIE)
+    return int(near[np.flatnonzero(pts[near, 1] >= pts[near, 1].max() - TIE)[0]])
+
+
+def _left_top_point(pts: np.ndarray) -> tuple[float, float]:
+    x, y = pts[_left_top(pts)]
+    return float(x), float(y)
+
+
+def _cmp_left_top(a: tuple[float, float], b: tuple[float, float]) -> int:
+    """Order two points left-most first, then top-most first; within TIE they are equal."""
+    if abs(a[0] - b[0]) > TIE:
+        return -1 if a[0] < b[0] else 1
+    if abs(a[1] - b[1]) > TIE:
+        return -1 if a[1] > b[1] else 1
+    return 0
+
+
+def _cmp_regions(a: Polygon, b: Polygon) -> int:
+    return _cmp_left_top(_left_top_point(np.array(a.exterior.coords)[:-1]),
+                         _left_top_point(np.array(b.exterior.coords)[:-1]))
+
+
+def _first_nearest(d: np.ndarray) -> int:
+    """The first index whose distance is within TIE of the smallest."""
+    return int(np.flatnonzero(d <= d.min() + TIE)[0])
 
 
 def _densify_open(pts: np.ndarray, max_step: float) -> np.ndarray:
