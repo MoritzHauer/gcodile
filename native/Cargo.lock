@@ -147,6 +147,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcodile-plan"
+version = "0.1.0"
+dependencies = [
+ "gcodile-model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gcodile-post"
 version = "0.1.0"
 dependencies = [

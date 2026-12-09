@@ -5,6 +5,7 @@ members = [
     "crates/gcodile-geom",
     "crates/gcodile-model",
     "crates/gcodile-ops",
+    "crates/gcodile-plan",
     "crates/gcodile-post",
     "crates/gcodile-py",
     "crates/gcodile-vcarve",

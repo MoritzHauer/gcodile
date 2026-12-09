@@ -317,7 +317,12 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     since gate A needs the flat-cutter ideal surface first (ADR 0016);
   - `gcodile-vcarve` (the full V-carve with levels, multi-cutter floor clearing, corner ladders and V-engrave);
   - `gcodile-plan` (pure-data job orchestration: order, minutes, setup-sheet data, draft preview data; zero I/O, zero
-    dependency on `gcodile-verify`);
+    dependency on `gcodile-verify`). **Started**: one file per cutter in `build_job`'s order and names, the run-time
+    total (CPython's compensated `sum`), tool changes and the checker line, a plain job's `SETUP.md` rendered from
+    data, and the model's draft file summaries and toolpath previews, on `gcodile-model` alone; the same files, the
+    same `SETUP.md` bytes and the run-time total bit for bit on whole builds of the eight plain milling golden jobs
+    (`notch-inlay-nc` is an inlay pair) and synthetic cases (`tests/plan_parity.rs`); the per-file estimate stays in `gcodile-verify` and comes in as data;
+    nesting, the plan sheet and phase 6's stacks, plates and inlays not yet;
   - full-pipeline headless `gcodile-wasm` Node.js smoke tests and full `B1`/`B2-clear` zero-WASI component linear
     memory, metered fuel and wall-time measurements against SolidCraft's plugin limits
     ([adapters.md](adapters.md#solidcraft-new-external-in-phase-3-in-app-in-phase-5b));

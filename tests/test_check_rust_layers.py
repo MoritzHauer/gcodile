@@ -357,3 +357,15 @@ def test_plan_depending_on_verify_fails() -> None:
 
 def test_plan_dev_dependency_on_verify_passes() -> None:
     assert errors(verify_base().dep("gcodile-plan", "gcodile-verify", "dev")) == []
+
+
+def test_plan_direct_dependency_on_verify_fails_in_both_passes() -> None:
+    meta = verify_base().dep("gcodile-plan", "gcodile-model").dep("gcodile-plan", "gcodile-verify").build()
+    for errs in (layers.check_unfiltered(meta), layers.check_wasm32(meta)):
+        assert any("gcodile-plan must not depend on gcodile-verify" in e for e in errs), errs
+
+
+def test_plan_is_a_core_crate() -> None:
+    # pure data in layer 2 (gcodile-plan): fenced like every core crate, no Python, no JS, no leaf crate
+    m = verify_base().dep("gcodile-plan", "gcodile-model").dep("gcodile-plan", "gcodile-py")
+    assert_fails(m, "core crate gcodile-plan is not WebAssembly-clean", "gcodile-py (leaf crate)")
