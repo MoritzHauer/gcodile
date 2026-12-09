@@ -58,6 +58,7 @@ DIALECT = "gcodile-dialect"
 PLAN = "gcodile-plan"
 MODEL = "gcodile-model"
 POST = "gcodile-post"
+GEOM = "gcodile-geom"
 SHARED_BASE_CRATES = frozenset({MODEL, DIALECT})
 
 # ADR 0014 crate table: the only workspace crates these may reach (normal + build closure).
@@ -69,14 +70,15 @@ ALLOWED_WORKSPACE_DEPS: dict[str, frozenset[str]] = {
 }
 
 GENERATOR_CRATES = frozenset({
-    "gcodile-geom",
+    GEOM,
     "gcodile-ops",
     "gcodile-vcarve",
     "gcodile-inlay",
     PLAN,
 })
 
-# ADR 0015: banned from the verifier's closure whatever the shared base says.
+# ADR 0015: banned from the verifier's closure whatever the shared base says. Every third-party crate that gcodile-geom
+# reaches outside the shared base must be listed here; _check_boundaries fails on one that is not.
 GEOMETRY_DENYLIST = frozenset({
     "geo",
     "geo-types",
@@ -84,6 +86,8 @@ GEOMETRY_DENYLIST = frozenset({
     "i_float",
     "i_shape",
     "i_tree",
+    "i_key_sort",
+    "libm",  # i_float's float maths: no geometry itself, but banned as part of the i_overlay closure
     "clipper2-rust",
     "raygeo",
     "boostvoronoi",
@@ -250,6 +254,17 @@ def _check_boundaries(g: Graph, label: str) -> list[str]:
     """ADR 0015 verifier independence and the layer rules (rules 1 and 2)."""
     errors: list[str] = []
     ws_names = set(g.by_name)
+    base_ids = [g.by_name[n] for n in sorted(SHARED_BASE_CRATES & ws_names)]
+    base = g.names(g.closure(base_ids)) | SHARED_BASE_CRATES | SHARED_VERIFY_ALLOWLIST
+
+    if GEOM in g.by_name:
+        geom_third_party = g.names(i for i in g.closure(g.by_name[GEOM]) if i not in g.workspace)
+        unlisted = sorted(geom_third_party - base - GEOMETRY_DENYLIST)
+        if unlisted:
+            errors.append(
+                f"[{label}] verifier independence (ADR 0015): {GEOM} reaches {unlisted}, which GEOMETRY_DENYLIST "
+                "does not list; add them there (or, for a crate that holds no geometry, to SHARED_VERIFY_ALLOWLIST)"
+            )
 
     if VERIFY in g.by_name:
         vid = g.by_name[VERIFY]
@@ -265,8 +280,6 @@ def _check_boundaries(g: Graph, label: str) -> list[str]:
         bad_geo = sorted(g.names(third_party) & GEOMETRY_DENYLIST)
         if bad_geo:
             errors.append(f"[{label}] verifier independence (ADR 0015): {VERIFY} pulls in geometry crates {bad_geo}")
-        base_ids = [g.by_name[n] for n in sorted(SHARED_BASE_CRATES & ws_names)]
-        base = g.names(g.closure(base_ids)) | SHARED_BASE_CRATES | SHARED_VERIFY_ALLOWLIST
         generator_ids = [g.by_name[n] for n in sorted(GENERATOR_CRATES & ws_names)]
         generator_third_party = g.names(i for i in g.closure(generator_ids) if i not in g.workspace)
         shared = sorted((g.names(third_party) & generator_third_party) - base)

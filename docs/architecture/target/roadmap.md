@@ -294,14 +294,20 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     exit record, 2026-12-08);
   - a spike of raygeo's Rust API (1-2 pd, counted inside phase 5a): `plan_clearing`, `plan_profile` and a configurable
     arc tolerance, against geo / i_overlay, which stays the default
-    ([geometry-and-tolerances.md](geometry-and-tolerances.md#backend-policy));
+    ([geometry-and-tolerances.md](geometry-and-tolerances.md#backend-policy)) (met: the choice stays closed,
+    [spikes/raygeo-2026-12.md](../spikes/raygeo-2026-12.md), #64);
   - entry tests written against the Python engine for the places where the Python result depends on GEOS's own
     behaviour: the round caps of the V-carve offsets (`QUAD = 64`, `gcodile/vcarve.py:36`; `REACH_QUAD = 16` at
     `:44`), the 0.1 µm mitre seam that closes hairline gaps (`gcodile/ops.py:160`), and the 12 `buffer(0)` repairs
-    in `gcodile/`.
+    in `gcodile/` (met: `tests/test_geos_entry.py`, #65; ported to Rust in
+    `gcodile-geom`'s `tests/geos_entry.rs`).
 - **Work** (existing milling behaviour only; new operation kinds such as `drill` stay out of phase 5a):
-  - `gcodile-geom` on geo / i_overlay and boostvoronoi (no third-party types in its public API);
-  - `gcodile-ops` (existing milling operations: profile with tabs, pocket, trace/engrave, shared passes);
+  - `gcodile-geom` on geo / i_overlay and boostvoronoi (no third-party types in its public API). **Started**: the
+    geometry primitives on i_overlay (offset, booleans, `buffer(0)` repair) and the Rust port of the entry tests'
+    pure geometry; the medial graph moves in later;
+  - `gcodile-ops` (existing milling operations: profile with tabs, pocket, trace/engrave, shared passes). **Started**:
+    the profile with tabs, on `gcodile-geom`, within `1e-6` mm of the Python engine on the golden and recorded cases
+    (`tests/profile_parity.rs`); no PyO3 kernel yet, since gate A needs the flat-cutter ideal surface first (ADR 0016);
   - `gcodile-vcarve` (the full V-carve with levels, multi-cutter floor clearing, corner ladders and V-engrave);
   - `gcodile-plan` (pure-data job orchestration: order, minutes, setup-sheet data, draft preview data; zero I/O, zero
     dependency on `gcodile-verify`);

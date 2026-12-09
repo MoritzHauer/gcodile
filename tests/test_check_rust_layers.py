@@ -273,7 +273,8 @@ def test_verifier_reaching_generator_transitively_fails() -> None:
     assert_fails(m, "gcodile-verify depends on ['gcodile-ops']")
 
 
-@pytest.mark.parametrize("crate", ["geo", "boostvoronoi", "i_overlay", "geo-types", "clipper2-rust", "raygeo"])
+@pytest.mark.parametrize("crate", ["geo", "boostvoronoi", "i_overlay", "i_key_sort", "geo-types", "clipper2-rust",
+                                   "raygeo"])
 def test_verifier_with_banned_geometry_crate_fails(crate: str) -> None:
     assert_fails(verify_base().dep("gcodile-verify", crate), "pulls in geometry crates", crate)
 
@@ -281,6 +282,14 @@ def test_verifier_with_banned_geometry_crate_fails(crate: str) -> None:
 def test_geometry_denylist_applies_even_without_a_generator() -> None:
     m = base().dep("gcodile-verify", "gcodile-model").dep("gcodile-verify", "i_shape")
     assert_fails(m, "geometry crates ['i_shape']")
+
+
+def test_geom_closure_outside_the_shared_base_must_be_on_the_denylist() -> None:
+    m = verify_base().dep("gcodile-geom", "gcodile-model").dep("gcodile-geom", "i_overlay")
+    m.dep("i_overlay", "i_float").dep("i_overlay", "i_key_sort").dep("i_overlay", "serde")  # serde: model's closure
+    assert errors(m) == []
+    m.dep("i_overlay", "i_new_part")
+    assert_fails(m, "gcodile-geom reaches ['i_new_part'], which GEOMETRY_DENYLIST does not list")
 
 
 def test_verifier_sharing_derived_crate_with_generator_fails() -> None:

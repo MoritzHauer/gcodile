@@ -86,7 +86,7 @@ forbidden_modules = ["gcodile"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["gcodile", "tests", "bench", "scripts/check_rust_layers.py", "scripts/check_wasm_imports.py"]
+files = ["gcodile", "tests", "bench", "scripts/check_rust_layers.py", "scripts/check_wasm_imports.py", "scripts/record_ops_fixtures.py"]
 # next step: check_untyped_defs = true (bodies of functions without annotations; 175 findings today)
 
 [[tool.mypy.overrides]]

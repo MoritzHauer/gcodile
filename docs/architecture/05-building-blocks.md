@@ -9,7 +9,7 @@
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/`: 10 modules and 4 `.inx` files |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
 | Machine, dialect and tool data | Package data, read with `importlib.resources` by `gcodile/config.py` (profiles, tools) and `gcodile/dialect.py` (controller dialects, ADR 0013) | `gcodile/data/machines/`, `gcodile/data/dialects/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
-| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-post`, `gcodile-vcarve` and `gcodile-verify` (WASM-clean; `gcodile-post` is the G-code writer, `gcodile-vcarve` the `simplify` and `medial_paths` kernels, `gcodile-verify` the independent checker's rules (ADR 0015) and the heightmap and exact-sweep kernels) and the leaf crates: optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) and the headless WebAssembly harness `gcodile-wasm` (`extern "C"` exports, run in Node by CI); outside the workspace the zero-WASI component smoke `gcodile-component-smoke` and its Wasmtime host | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-post/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-py/`, `native/crates/gcodile-wasm/`, `native/tools/component-smoke/`, `native/tools/component-host/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
+| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-post`, `gcodile-geom`, `gcodile-ops`, `gcodile-vcarve` and `gcodile-verify` (WASM-clean; `gcodile-post` is the G-code writer, `gcodile-geom` the geometry primitives on i_overlay, `gcodile-ops` the milling operations (so far the profile), `gcodile-vcarve` the `simplify` and `medial_paths` kernels, `gcodile-verify` the independent checker's rules (ADR 0015) and the heightmap and exact-sweep kernels) and the leaf crates: optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) and the headless WebAssembly harness `gcodile-wasm` (`extern "C"` exports, run in Node by CI); outside the workspace the zero-WASI component smoke `gcodile-component-smoke` and its Wasmtime host | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-post/`, `native/crates/gcodile-geom/`, `native/crates/gcodile-ops/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-py/`, `native/crates/gcodile-wasm/`, `native/tools/component-smoke/`, `native/tools/component-host/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
 | Benchmark | Its own processes, one per case | `bench/` |
 
 The engine's external contracts (file formats, the process protocol, the G-code dialect, the profiles) are in
@@ -156,7 +156,25 @@ The Rust workspace in `native/` ([ADR 0014](adr/0014-rust-workspace-and-optional
 G-code reader, in parity with `gcode.parse`; [ADR 0013](adr/0013-posts-as-data.md)), `gcodile-post` (core, depends
 only on `gcodile-model` and `gcodile-dialect`: the G-code writer of `gcodile/post.py` with its number format, comment
 wrapping, air frame and arc fit; byte for byte with arcs off, with arcs on gated by path and checker verdict as ADR
-0013 says), `gcodile-vcarve` (core, depends only on `gcodile-model` and `boostvoronoi`: `simplify`, the twin of
+0013 says), `gcodile-geom` (core, depends only on `gcodile-model` and `i_overlay`; phase 5a's first slice, the
+geometry primitives only: `buffer` of a `Region` and `buffer_paths` of a `PathSet` with round, mitre or bevel joins and
+round or flat caps at GEOS's `quad_segs` or an arc tolerance, `union`, `difference`, `intersection`, `repair` with
+the effect of GEOS's `buffer(0)` (one lobe of a bow-tie), `area` and `hausdorff_distance`; no i_overlay type leaves
+the crate, [ADR 0016](adr/0016-geometry-backend-and-tolerance-policy.md); its `tests/geos_entry.rs` ports the pure
+geometry of `tests/test_geos_entry.py`; known gap: `buffer_paths` with flat caps and mitre joins can differ from
+GEOS by up to 0.59 mm, which the engine never asks for (it uses mitre joins only on polygon buffers: `inlay.py`,
+`plate.py`, `ops.py:160`), [geometry-and-tolerances.md](target/geometry-and-tolerances.md#known-gaps-of-gcodile-geom-against-geos);
+`gcodile-ops` builds on it, and the medial graph stays in `gcodile-vcarve` until a
+later slice), `gcodile-ops` (core, depends only on `gcodile-model` and `gcodile-geom`, so i_overlay comes in through
+`gcodile-geom` alone; a generator, which `gcodile-verify` never reaches, ADR 0015; phase 5a's first slice of it, the
+profile only: `profile(spec, stock, library)`, the twin of `gcodile/ops.py`'s `Profile.generate`, takes a
+`ProfileSpec`, the `Stock` and the `LibraryData` (machine, tools, materials) and returns a `Toolpath`: the offset
+ring at `quad_segs = 16`, climb or conventional, the left-most start point, the passes spread evenly under the
+stepdown, the ramp, and the tabs, with the depth as given (a through cut's overcut is in it); its
+`tests/profile_parity.rs` holds it to the Python engine on the profile of the golden cases `heart-profile` and
+`pocket-and-trace` and on synthetic cases recorded by `scripts/record_ops_fixtures.py`: the same moves within the golden
+corpus' `1e-6` mm, the same posted G-code bytes, and the same checker findings; no kernel in `gcodile-py` yet, and
+pocket, trace and the shared passes follow), `gcodile-vcarve` (core, depends only on `gcodile-model` and `boostvoronoi`: `simplify`, the twin of
 `gcodile/vcarve.py:simplify`, and `medial_paths`, the twin of `gcodile/medial.py:medial_paths_from_rings` on the
 same integer grid, with boostvoronoi as its Voronoi diagram; [ADR 0016](adr/0016-geometry-backend-and-tolerance-policy.md)
 keeps boostvoronoi inside this crate, and no boostvoronoi type leaves `medial.rs`), `gcodile-verify` (core, depends only on `gcodile-model`,

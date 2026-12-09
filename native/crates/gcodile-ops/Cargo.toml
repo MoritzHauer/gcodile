@@ -1,0 +1,21 @@
+[package]
+name = "gcodile-ops"
+description = "The milling operations (phase 5a): design plus tool into toolpaths, on gcodile-geom"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# A core crate (ADR 0014), a generator (ADR 0015: gcodile-verify never reaches it). Its public API speaks
+# gcodile-model types only; geometry goes through gcodile-geom.
+[dependencies]
+gcodile-geom.workspace = true
+gcodile-model.workspace = true
+
+# tests only (dev-dependencies are exempt from the layer rules): the recorded Python toolpaths, and the posted Rust
+# toolpath read back by the independent checker to compare its verdict with the golden one
+[dev-dependencies]
+gcodile-dialect.workspace = true
+gcodile-post.workspace = true
+gcodile-verify.workspace = true
+serde_json.workspace = true

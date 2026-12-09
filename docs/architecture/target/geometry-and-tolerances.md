@@ -155,6 +155,17 @@ the same assertions. Line numbers are at the commit that added the tests.
 The bow-tie result is the one a port is most likely to miss: a non-zero or even-odd fill keeps both lobes, GEOS's
 `buffer(0)` keeps one.
 
+### Known gaps of `gcodile-geom` against GEOS
+
+Measured against shapely 2 / GEOS 3.14.1 on random inputs (300 polygons offset round and mitre by +-d, 200 open
+lines). Neither is a gate failure: the first is a path the engine never takes, the second only concerns invalid
+input. The first is pinned by an ignored test in `tests/geos_entry.rs`.
+
+| Gap | Size | Why | Scope |
+|---|---|---|---|
+| `buffer_paths` with flat caps and mitre joins, when a line's end segment is shorter than the distance and turns sharply | up to 0.59 mm (random line 122, d = 2.5, mitre limit 5; an ignored test keeps it reproducible) | at an inside turn GEOS joins the offset segments at their intersection (`OffsetSegmentGenerator::addInsideTurn`); `gcodile-geom` runs through the corner and leaves the loop to the positive winding, which the flat cap does not cover | the engine uses mitre joins only on polygon buffers (`inlay.py`, `plate.py`, `ops.py:160`) and no flat caps; round caps agree to 6e-15 mm |
+| `buffer` of a self-crossing ring (a bow-tie) by a positive distance | 0.12-0.63 mm in the cases tried | `gcodile-geom` repairs the region first (as `buffer(0)` would); GEOS offsets the crossing ring as it stands and puts an outside join at the crossing point | only invalid input: every valid region, and any region at a negative distance, agree (worst 5.5e-10 mm on the random set) |
+
 ## Verifier independence across two languages
 
 [ADR 0001](../adr/0001-checker-independent-of-generators.md) keeps the checker independent of the generators. The goal

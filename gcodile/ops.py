@@ -37,7 +37,11 @@ class Tabs:
 
 @dataclass
 class Profile:
-    """Cut along a contour, outside/inside/on the line, in several depth passes."""
+    """Cut along a contour, outside/inside/on the line, in several depth passes.
+
+    The cut starts on the ring's left-most point, the top-most of ties: a rule of the geometry alone, not of
+    the vertex order GEOS returns, so `gcodile-ops` starts at the same point.
+    """
     shape: Polygon
     tool: str
     depth: float                 # mm below stock top (positive)
@@ -115,8 +119,8 @@ class Profile:
         coords = np.array(ring.coords)[:-1]
         if ring.is_ccw != want_ccw:
             coords = coords[::-1]
-        # start on the left-most point: away from the heart's notch and point
-        return np.roll(coords, -int(np.argmin(coords[:, 0])), axis=0)
+        # start on the left-most point, the top-most of ties: away from the heart's notch and point
+        return np.roll(coords, -int(np.lexsort((-coords[:, 1], coords[:, 0]))[0]), axis=0)
 
 
 @dataclass
