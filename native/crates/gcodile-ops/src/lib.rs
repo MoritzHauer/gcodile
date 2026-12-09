@@ -14,9 +14,14 @@
 //! The start point is canonical: the ring's left-most point, the top-most of ties, in Python as here. It hangs on the
 //! geometry alone, not on the vertex order GEOS or `gcodile-geom` returns.
 //!
-//! Slice scope (phase 5a): [`profile`] only, with tabs. Pocket, trace and the shared pass helpers follow.
+//! The pocket's cut order is canonical too (regions, rings and entry points by a rule of the geometry, ties within
+//! [`TIE`]), in Python as here.
+//!
+//! Slice scope (phase 5a): [`profile`] with tabs, [`pocket`] and its [`cutting_shape`]. Trace and the shared pass
+//! helpers follow.
 
 mod path;
+mod pocket;
 mod profile;
 
 use core::fmt;
@@ -24,6 +29,7 @@ use core::fmt;
 use gcodile_geom::GeomError;
 use gcodile_model::ModelError;
 
+pub use pocket::{SEAM, TIE, cutting_shape, pocket};
 pub use profile::profile;
 
 /// mm above the stock top where rapids stop and feed moves begin (`gcodile/ops.py`'s `RETRACT`).

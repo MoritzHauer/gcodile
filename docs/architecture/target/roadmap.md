@@ -307,7 +307,11 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     pure geometry; the medial graph moves in later;
   - `gcodile-ops` (existing milling operations: profile with tabs, pocket, trace/engrave, shared passes). **Started**:
     the profile with tabs, on `gcodile-geom`, within `1e-6` mm of the Python engine on the golden and recorded cases
-    (`tests/profile_parity.rs`); no PyO3 kernel yet, since gate A needs the flat-cutter ideal surface first (ADR 0016);
+    (`tests/profile_parity.rs`); the pocket (offset rings, islands, the 0.1 µm mitre seam, ramps and links, the
+    canonical cut order of both engines), within `1e-6` mm and the same G-code bytes on 24 of its 27 golden and
+    recorded cases and within ADR 0016's diagnostic bound on three curved golden pockets where `gcodile-geom`'s
+    offset vertices leave GEOS's by up to 7 µm (`tests/pocket_parity.rs`, same findings on all); no PyO3 kernel yet,
+    since gate A needs the flat-cutter ideal surface first (ADR 0016);
   - `gcodile-vcarve` (the full V-carve with levels, multi-cutter floor clearing, corner ladders and V-engrave);
   - `gcodile-plan` (pure-data job orchestration: order, minutes, setup-sheet data, draft preview data; zero I/O, zero
     dependency on `gcodile-verify`);

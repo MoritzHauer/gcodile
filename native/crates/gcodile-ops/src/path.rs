@@ -3,6 +3,22 @@
 
 use gcodile_model::{Move, Point2};
 
+/// Python's `x or default` on an optional number: unset and zero both take the default.
+pub(crate) fn or_preset(v: Option<f64>, preset: f64) -> f64 {
+    v.filter(|&x| x != 0.0).unwrap_or(preset)
+}
+
+/// The shoelace area of a ring: positive when it runs counter-clockwise.
+pub(crate) fn signed_area(points: &[Point2]) -> f64 {
+    let n = points.len();
+    let mut sum = 0.0;
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i + 1) % n]);
+        sum += a.x * b.y - b.x * a.y;
+    }
+    0.5 * sum
+}
+
 /// `np.linalg.norm` of a 2-vector: `sqrt(dx*dx + dy*dy)`, not `hypot` (the rounding differs).
 pub(crate) fn norm(dx: f64, dy: f64) -> f64 {
     (dx * dx + dy * dy).sqrt()

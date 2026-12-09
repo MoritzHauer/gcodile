@@ -173,8 +173,14 @@ ring at `quad_segs = 16`, climb or conventional, the left-most start point, the 
 stepdown, the ramp, and the tabs, with the depth as given (a through cut's overcut is in it); its
 `tests/profile_parity.rs` holds it to the Python engine on the profile of the golden cases `heart-profile` and
 `pocket-and-trace` and on synthetic cases recorded by `scripts/record_ops_fixtures.py`: the same moves within the golden
-corpus' `1e-6` mm, the same posted G-code bytes, and the same checker findings; no kernel in `gcodile-py` yet, and
-pocket, trace and the shared passes follow), `gcodile-vcarve` (core, depends only on `gcodile-model` and `boostvoronoi`: `simplify`, the twin of
+corpus' `1e-6` mm, the same posted G-code bytes, and the same checker findings; the second slice, `pocket(spec, stock,
+library)` and `cutting_shape(spec)`, the twins of `Pocket.generate` and `Pocket.cutting_shape`: offset rings innermost
+first, islands, the 0.1 µm mitre seam, ramp entry, lifted feed links or a retract when a link leaves the region, and
+the canonical region, ring and entry order with `TIE` = 1e-9 mm; its `tests/pocket_parity.rs` holds it on every Pocket
+the golden corpus generates and on synthetic cases from the same script (`tests/fixtures/pocket.json`): the same
+moves within `1e-6` mm and the same G-code bytes except on three curved golden pockets where `gcodile-geom`'s offset
+places a few vertices up to 7 µm off GEOS's (held there to ADR 0016's diagnostic bound), the same checker findings on
+all; no kernel in `gcodile-py` yet, and trace and the shared passes follow), `gcodile-vcarve` (core, depends only on `gcodile-model` and `boostvoronoi`: `simplify`, the twin of
 `gcodile/vcarve.py:simplify`, and `medial_paths`, the twin of `gcodile/medial.py:medial_paths_from_rings` on the
 same integer grid, with boostvoronoi as its Voronoi diagram; [ADR 0016](adr/0016-geometry-backend-and-tolerance-policy.md)
 keeps boostvoronoi inside this crate, and no boostvoronoi type leaves `medial.rs`), `gcodile-verify` (core, depends only on `gcodile-model`,

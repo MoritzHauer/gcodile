@@ -5,7 +5,9 @@ use gcodile_model::{
     CutDirection, LibraryData, Move, Point2, ProfileSide, ProfileSpec, Region, Stock, Toolpath,
 };
 
-use crate::path::{densify, norm, pairwise_sum, remainder, searchsorted_right, simplify};
+use crate::path::{
+    densify, norm, or_preset, pairwise_sum, remainder, searchsorted_right, signed_area, simplify,
+};
 use crate::{OpsError, RETRACT};
 
 /// Segments per quarter circle of the offset (`buffer(offset, quad_segs=16)`).
@@ -14,21 +16,6 @@ const QUAD_SEGS: u32 = 16;
 const DENSIFY_STEP: f64 = 0.5;
 /// mm off a straight line that `_simplify` still merges.
 const SIMPLIFY_TOL: f64 = 1e-3;
-
-/// Python's `x or default` on an optional number: unset and zero both take the default.
-fn or_preset(v: Option<f64>, preset: f64) -> f64 {
-    v.filter(|&x| x != 0.0).unwrap_or(preset)
-}
-
-fn signed_area(points: &[Point2]) -> f64 {
-    let n = points.len();
-    let mut sum = 0.0;
-    for i in 0..n {
-        let (a, b) = (points[i], points[(i + 1) % n]);
-        sum += a.x * b.y - b.x * a.y;
-    }
-    0.5 * sum
-}
 
 /// Where the ring starts (`_ring`): its left-most point, away from the heart's notch and point, and among equal
 /// left-most points the top-most (`np.lexsort((-y, x))[0]`). The rule depends on the points alone, not on the
