@@ -13,5 +13,13 @@ publish.workspace = true
 boostvoronoi = { version = "0.11", default-features = false }
 gcodile-model.workspace = true
 
+# tests only (dev-dependencies are exempt from the layer rules): the recorded Python toolpaths (flate2 reads the
+# gzipped golden ones), the posted Rust toolpath read back by the independent checker to compare its verdict with the
+# recorded one, and gcodile-ops' constants this crate repeats
 [dev-dependencies]
+flate2.workspace = true
+gcodile-dialect.workspace = true
+gcodile-ops.workspace = true
+gcodile-post.workspace = true
+gcodile-verify.workspace = true
 serde_json.workspace = true

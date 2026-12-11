@@ -18,9 +18,9 @@
    3098
   ],
   "b2-vcarve-plain/expected.nc.gz/0": [
-   44942,
-   27788,
-   19165
+   44934,
+   27786,
+   19173
   ],
   "b2-vcarve-clear/expected_01_flat-4mm-2f.nc.gz/0": [
    949,
@@ -28,9 +28,9 @@
    705
   ],
   "b2-vcarve-clear/expected_02_v-60deg-1f.nc.gz/0": [
-   48832,
-   31590,
-   22927
+   48753,
+   31517,
+   22863
   ]
  }
 }

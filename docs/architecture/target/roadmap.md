@@ -315,7 +315,13 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     both engines), within `1e-6` mm and the same G-code bytes on all 23 of its golden and recorded cases and the
     same findings, as it takes no offset (`tests/trace_parity.rs`); no PyO3 kernel yet,
     since gate A needs the flat-cutter ideal surface first (ADR 0016);
-  - `gcodile-vcarve` (the full V-carve with levels, multi-cutter floor clearing, corner ladders and V-engrave);
+  - `gcodile-vcarve` (the full V-carve with levels, multi-cutter floor clearing, corner ladders and V-engrave).
+    **Started**: the carving without floor clearing from its two GEOS areas (the simplified outline and the cap
+    region, recorded): the medial lines clipped to the depth, the cap contour joined to their loose ends, the walk in
+    levels with the Python set order of its start, and the slowed plunges, within `1e-6` mm and the same G-code bytes
+    on all 12 of its golden and recorded cases and the same findings (`tests/carve_parity.rs`); next the outline
+    simplifier and the cap offset on `gcodile-geom` (the cap contour's start is GEOS's: no extreme-point rule keeps
+    both `medial-and-geos-edge` and `b2-vcarve-plain`), then floor clearing, then the `gcodile-wasm` wiring;
   - `gcodile-plan` (pure-data job orchestration: order, minutes, setup-sheet data, draft preview data; zero I/O, zero
     dependency on `gcodile-verify`). **Started**: one file per cutter in `build_job`'s order and names, the run-time
     total (CPython's compensated `sum`), tool changes and the checker line, a plain job's `SETUP.md` rendered from

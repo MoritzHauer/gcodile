@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import cmp_to_key
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -26,7 +27,7 @@ from shapely.ops import unary_union
 from . import _native
 from .medial import clip, medial_paths, polygons
 from .model.vprofile import DEPTH_RESERVE, MIN_BASE_FLOOR, VProfile
-from .ops import Pocket
+from .ops import TIE, Pocket, _cmp_left_top, _left_top
 from .passes import Cutting, cut_chains, cut_rows, hatch, ladder, polylines, serpentine
 from .problems import Finding, InputError
 from .toolpath import Move, Toolpath
@@ -57,7 +58,8 @@ ARC16 = 1 - math.cos(math.pi / 64)          # the same for the end mills' offset
 def simplify(moves: list[Move], tan: float, tol: float = SIMPLIFY) -> list[Move]:
     """Leave out points of straight or nearly straight runs of feed moves. A point may go when the path
     without it stays within `tol` mm of height: sideways that is tol * tan, as a V wall turns a sideways
-    error into a height error.
+    error into a height error. Of points whose errors are within TIE of the largest, the first is kept, so an
+    ULP of difference upstream (a platform's libm `hypot`, BLAS) does not pick another point (ADR 0016).
 
     Uses the native kernel `simplify` when `_gcodile_native` provides it (same result, `gcodile-vcarve`); a tan that
     is not finite and positive always takes the Python path, so its edge-case behaviour and errors stay Python's
@@ -91,7 +93,7 @@ def simplify(moves: list[Move], tan: float, tol: float = SIMPLIFY) -> list[Move]
             err = np.linalg.norm(a[lo + 1:hi] - (a[lo] + u[:, None] * delta), axis=1)
             k = int(np.argmax(err))
             if err[k] > tol:
-                k += lo + 1
+                k = int(np.argmax(err >= err[k] - TIE)) + lo + 1
                 keep.add(k)
                 stack += [(lo, k), (k, hi)]
         out += [run[k] for k in sorted(keep) if k > 0]
@@ -234,9 +236,9 @@ def cut_in_levels(c: Cutting, lines: list[np.ndarray], stepdown: float, tan: flo
                 part = stay[0] if stay else min(parts, key=lambda p: min(
                     math.dist(xy[n], c.pos[:2] if c.pos else here) for i in p for n in sub_edges[i]))
                 parts.remove(part)
-                ends = {n for i in part for n in sub_edges[i]}
+                ends = sorted({n for i in part for n in sub_edges[i]}, key=lambda n: xy[n])
                 here_node = next((n for n in ends if c.at(*xy[n])), None) if stay else None
-                start = here_node if here_node is not None else min(ends, key=lambda n: zmin[n])
+                start = here_node if here_node is not None else _deepest_left_top(ends, zmin, xy)
                 z0 = max(zmin[start], floor)
                 if here_node is not None and c.pos is not None and c.pos[2] <= 0:
                     c.to(xy[start][0], xy[start][1], z0)      # plunge in place to the next level
@@ -250,6 +252,14 @@ def cut_in_levels(c: Cutting, lines: list[np.ndarray], stepdown: float, tan: flo
         if c.pos is not None:
             here = np.array(c.pos[:2])
     c.lift()
+
+
+def _deepest_left_top(ends: list[int], zmin: dict[int, float], xy: dict[int, tuple[float, float]]) -> int:
+    """Where a walk starts: the deepest end, the left-top one of ends within TIE of that depth (`ops.py`'s rule).
+    A rule of the geometry alone; `ends` come sorted by position, so even points within TIE pick one."""
+    low = min(zmin[n] for n in ends)
+    deep = [n for n in ends if zmin[n] <= low + TIE]
+    return deep[_left_top(np.array([xy[n] for n in deep]))]
 
 
 # ---------------------------------------------------------------- the operation
@@ -312,6 +322,32 @@ def cap_region(region: BaseGeometry, profile: VProfile, max_depth: float, refere
     return region.buffer(-(profile.r0 + (max_depth + reference_z) * profile.tan), quad_segs=QUAD)
 
 
+def canonical(region: BaseGeometry) -> BaseGeometry:
+    """`region`'s parts and rings in an order of the geometry alone, so the order GEOS or a drawing gives them in
+    never reaches the toolpath: every outline clockwise and every hole counter-clockwise, each ring from its
+    left-top point, the parts by their outline's left-top point and each part's holes by theirs (`ops.py`'s
+    left-top rule, values within TIE equal; ties keep the given order)."""
+    def ring(coords, clockwise: bool) -> np.ndarray:
+        pts = np.asarray(coords)[:-1, :2]
+        x, y = pts[:, 0], pts[:, 1]
+        ccw = float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)) > 0
+        if ccw == clockwise:
+            pts = pts[::-1]
+        k = _left_top(pts)
+        return np.vstack([pts[k:], pts[:k + 1]])
+
+    # a ring starts at its left-top point, so the first point orders it
+    def cmp_start(a: np.ndarray, b: np.ndarray) -> int:
+        return _cmp_left_top((float(a[0, 0]), float(a[0, 1])), (float(b[0, 0]), float(b[0, 1])))
+
+    by_start = cmp_to_key(cmp_start)
+    parts = [(ring(p.exterior.coords, True), sorted((ring(h.coords, False) for h in p.interiors), key=by_start))
+             for p in polygons(region)]
+    parts.sort(key=lambda part: by_start(part[0]))
+    out = [Polygon(outline, holes) for outline, holes in parts]
+    return Polygon() if not out else out[0] if len(out) == 1 else MultiPolygon(out)
+
+
 def carve_lines(region: BaseGeometry, profile: VProfile, max_depth: float, reference_z: float = 0.0,
                 xy_error: float | None = None) -> list[np.ndarray]:
     """The final path of a V-carving as 3D polylines: the medial lines where the bit is above `max_depth`,
@@ -319,7 +355,8 @@ def carve_lines(region: BaseGeometry, profile: VProfile, max_depth: float, refer
 
     The medial lines come from the simplified outline (`simplify_outline`), the cap contours from the drawn one:
     the floor and the walls next to it are cut exactly as drawn (and as the floor clearing plans them), and a
-    medial line that ends up to OUTLINE short of its cap contour is joined to it at full depth."""
+    medial line that ends up to OUTLINE short of its cap contour is joined to it at full depth. The simplified
+    outline and the cap go in `canonical` order, so the order GEOS gives their rings in does not reach the lines."""
     t, r0 = profile.tan, profile.r0
     xy_error = MEDIAL_ERROR * t if xy_error is None else xy_error
     cap = r0 + (max_depth + reference_z) * t
@@ -328,14 +365,14 @@ def carve_lines(region: BaseGeometry, profile: VProfile, max_depth: float, refer
     reach = JOIN if simple is region else JOIN + OUTLINE
     lines: list[np.ndarray] = []
     loose: list[tuple[int, int]] = []                 # (line, 0 or -1): ends on the cap contour
-    for path in medial_paths(simple, xy_error, max_rho=cap):
+    for path in medial_paths(canonical(simple), xy_error, max_rho=cap):
         for xy, rho, _, _ in clip(path, lo, cap):
             z = np.minimum(0.0, reference_z - (rho - r0) / t)
             if z.min() > -1e-9:
                 continue
             lines.append(np.column_stack([xy, z]))
             loose += [(len(lines) - 1, k) for k in (0, -1) if abs(rho[k] - cap) < 1e-9]
-    rings = [np.asarray(r.coords)[:, :2] for p in polygons(cap_region(region, profile, max_depth, reference_z))
+    rings = [np.asarray(r.coords)[:, :2] for p in polygons(canonical(cap_region(region, profile, max_depth, reference_z)))
              for r in [p.exterior, *p.interiors]]
     rings = [r[np.concatenate([[True], np.hypot(*np.diff(r, axis=0).T) > 1e-9])] for r in rings]
     cuts: list[list[tuple[float, np.ndarray]]] = [[] for _ in rings]      # (place along the ring, point)
@@ -423,7 +460,8 @@ def reached(moves: list[Move], z: float, r0: float, tan: float = 0.0) -> BaseGeo
             s, e = (float(a3[0]), float(a3[1])), (float(b3[0]), float(b3[1]))
             groups.setdefault(r, set()).add((s, e) if s <= e else (e, s))   # a piece cut twice counts once
     parts = []
-    for r, segs in groups.items():
+    for r, group in groups.items():
+        segs = sorted(group)                # not the set's order: it follows the hash of floats
         lines = [sg for sg in segs if math.dist(*sg) > 1e-9]
         dots = [sg[0] for sg in segs if math.dist(*sg) <= 1e-9]
         if lines:

@@ -91,6 +91,9 @@ a Rust-only build. Speed against GEOS decides only (A). Next to them, the golden
 (`tests/test_goldens.py`: `1e-6` on coordinates, feeds and finding values, `CURVE_TOL` = `2e-4` mm for
 Douglas-Peucker ties, `1e-4` / `1e-3` / `1e-2` on the bench metrics, byte-identical posted G-code, a SHA-256
 manifest) are the frozen Python baseline that ADR 0016 adopts as they are.
+Since the V-carve canonical rules, Douglas-Peucker keeps the first point within `TIE` = `1e-9` of the largest
+error (measured in the kernel's tan-scaled coordinates), so an ULP of libm noise no longer shifts a feed run; only a
+difference across `TIE` itself still does, and that is what the `CURVE_TOL` rule still covers.
 
 | Gate | Kind | Applies to | Limit | Measured by |
 |---|---|---|---|---|

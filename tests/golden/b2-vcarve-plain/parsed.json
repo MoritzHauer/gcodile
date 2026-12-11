@@ -2,9 +2,9 @@
   "files": {
     "expected.nc.gz": {
       "strict": false,
-      "segment_count": 44928,
+      "segment_count": 44920,
       "rapid_count": 23,
-      "cut_count": 44905,
+      "cut_count": 44897,
       "bounds": {
         "min": [
           0.0,
@@ -27,17 +27,17 @@
         "M2"
       ],
       "spindle": [],
-      "line_count": 44936,
+      "line_count": 44928,
       "max_line_length": 55,
-      "lengths_sha256": "19c86eb72da25949fd3bc548d6e5b856772b3ad66ec2067b499253db0a56136d",
+      "lengths_sha256": "94b4cad4952fc6727ef696a1dc08e77695c262b541e421890be042a4977c2ae4",
       "problems": [],
       "notes": []
     },
     "expected_arcs.nc.gz": {
       "strict": false,
-      "segment_count": 19452,
+      "segment_count": 19451,
       "rapid_count": 23,
-      "cut_count": 19429,
+      "cut_count": 19428,
       "bounds": {
         "min": [
           0.0,
@@ -62,9 +62,9 @@
         "M2"
       ],
       "spindle": [],
-      "line_count": 15632,
+      "line_count": 15627,
       "max_line_length": 55,
-      "lengths_sha256": "1c003e537bbd1d9a37e1fc5a61768f7491f0e16be856836fc07c2c73dd7564c5",
+      "lengths_sha256": "60f38f878659c4a094e3efa66dae3ef0abb45581268820436db68b4940652c0a",
       "problems": [],
       "notes": []
     }

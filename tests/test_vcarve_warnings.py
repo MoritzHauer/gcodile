@@ -121,4 +121,4 @@ def test_lettering_gcode_is_unchanged():
     tps, _ = toolpaths_of(job)
     assert tps[-1].findings == []
     digest = hashlib.sha256(to_gcode(job, tps).encode()).hexdigest()
-    assert digest == "4516c2c601d2128c77ad7dab45bd5c2e6f886b88d002ca2d5e3c40575b42b4f5"
+    assert digest == "f0034ddca664d02a8474b8ac5aedf9ce40e1ec59e02a19bf78b97a04413c5385"

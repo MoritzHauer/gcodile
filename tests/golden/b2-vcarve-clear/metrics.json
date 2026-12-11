@@ -6,18 +6,18 @@
   "floor_mm2": 1377.02,
   "floor_uncut_mm2": 0.0,
   "outside_cut_mm2": 0.0,
-  "area_symdiff_mm2": 21.23,
+  "area_symdiff_mm2": 20.69,
   "parts": 5,
   "parts_lost": 0,
   "efficiency": {
     "files": 2,
-    "bytes": 972662,
-    "lines": 49777,
+    "bytes": 971526,
+    "lines": 49698,
     "arcs": 0,
-    "cut_m": 15.692,
-    "rapid_m": 4.507,
-    "entries": 726,
-    "minutes": 121.85
+    "cut_m": 15.688,
+    "rapid_m": 4.412,
+    "entries": 723,
+    "minutes": 121.59
   },
-  "worst_bite": 0.504026785
+  "worst_bite": 0.507674558
 }

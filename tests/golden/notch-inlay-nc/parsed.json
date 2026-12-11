@@ -35,8 +35,8 @@
     },
     "expected_02_pocket_v-30deg-1f.nc.gz": {
       "strict": true,
-      "segment_count": 28562,
-      "rapid_count": 140,
+      "segment_count": 28565,
+      "rapid_count": 143,
       "cut_count": 28422,
       "bounds": {
         "min": [
@@ -60,9 +60,9 @@
         "M2"
       ],
       "spindle": [],
-      "line_count": 28572,
+      "line_count": 28575,
       "max_line_length": 55,
-      "lengths_sha256": "e6750ba98d335870698e4abfea3a04fc4ee4877df1bb53bbaf1720429a1df2ff",
+      "lengths_sha256": "63d9f7f76fdf7861c4ac8cc542fd73811939376677b428a6a76baff15351c791",
       "problems": [],
       "notes": []
     },
@@ -128,7 +128,7 @@
       "spindle": [],
       "line_count": 190326,
       "max_line_length": 55,
-      "lengths_sha256": "8a6490fd5268df00183ca2bcd3cbcc48e2f8dd5c8d9f1bae2c363ba7ba32aa5e",
+      "lengths_sha256": "c6f3753074f38d120eba1b580e9668b47dd1f3c46593745fc7e893667b0956c2",
       "problems": [],
       "notes": []
     }

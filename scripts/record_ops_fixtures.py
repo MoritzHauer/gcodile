@@ -1,5 +1,5 @@
 """Record the Python reference for `gcodile-ops`' parity tests: `native/crates/gcodile-ops/tests/fixtures/profile.json`,
-`pocket.json` and `trace.json`.
+`pocket.json` and `trace.json`; and for `gcodile-vcarve`'s, `native/crates/gcodile-vcarve/tests/fixtures/carve.json`.
 
 Usage:
     .venv/bin/python scripts/record_ops_fixtures.py           # rewrite the fixture
@@ -39,8 +39,19 @@ refuses to write unless all eight give the same toolpath, as Trace's order is ca
 nearest-next order matters, with exact ties, strokes as `unary_union` splits them, pass counts, cutters, feeds and
 rpm, and the refusals. A line set that several cases use is stored once under `shapes` and named in the case.
 
-Regenerate after a change to `gcodile/ops.py`'s `Profile`, `Pocket` or `Trace`, the tool or machine data the cases
-use, or the goldens, in a PR that says why. The goldens themselves are never touched here.
+The V-carve fixture (`native/crates/gcodile-vcarve/tests/fixtures/carve.json`, for `gcodile-vcarve`'s first slice)
+records, per case, the V-bit's toolpath of a V-carving without floor clearing (`VCarve` with `clear_floor` off, and
+`VEngrave`) with the two GEOS areas it is built from as inputs: the simplified outline (`vcarve.simplify_outline`)
+and the cap region (`vcarve.cap_region`), each as a `Region` in GEOS's vertex order. Its golden cases are every such
+operation of the golden corpus: `b2-vcarve-plain` and both of `sign-vengrave`, held to their golden toolpaths within
+`GEOM_TOL`, and `medial-and-geos-edge`, whose golden pins the medial axis and GEOS edges but keeps no toolpath, so its
+case is held to the Python output recorded here. The synthetic ones cover cap contours with and without junctions, a
+hole, several parts, `reference_z`, stepdowns and the narrow strokes of a V-engraving. Moves are `[x, y, z, feed]`,
+rounded to 1e-9 mm; a case with a golden toolpath stores none and names its golden case (`golden`), whose
+`toolpaths.json.gz` the test reads instead. Both engines put the two areas in `vcarve.canonical` order themselves.
+
+Regenerate after a change to `gcodile/ops.py`'s `Profile`, `Pocket` or `Trace`, to `gcodile/vcarve.py`, the tool or
+machine data the cases use, or the goldens, in a PR that says why. The goldens themselves are never touched here.
 """
 from __future__ import annotations
 
@@ -57,6 +68,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = ROOT / "native" / "crates" / "gcodile-ops" / "tests" / "fixtures" / "profile.json"
 POCKET_FIXTURE = FIXTURE.with_name("pocket.json")
 TRACE_FIXTURE = FIXTURE.with_name("trace.json")
+CARVE_FIXTURE = ROOT / "native" / "crates" / "gcodile-vcarve" / "tests" / "fixtures" / "carve.json"
 GOLDEN_DIR = ROOT / "tests" / "golden"
 GEOM_TOL = 1e-6  # tests/test_goldens.py
 DIGITS = 9       # decimals kept of the pocket fixture's move coordinates: 1e-9 mm, far below GEOM_TOL
@@ -560,13 +572,137 @@ def record_traces() -> dict[str, Any]:
     }
 
 
+def _vcarve(region: dict[str, Any], **kw: Any) -> dict[str, Any]:
+    op: dict[str, Any] = {
+        "kind": "vcarve", "region": region, "open_lines": {"lines": []}, "tool": "v-60deg-1f", "max_depth": 2.0,
+        "reference_z": 0.0, "stepdown": None, "feed": None, "plunge": None, "rpm": None, "label": "V carving",
+        "clearing": [], "ridge": 0.05, "clear_floor": False,
+    }
+    op.update(kw)
+    return op
+
+
+def _carve_cases() -> list[tuple[str, str, dict[str, Any], str | None]]:
+    """(name, what it covers, job, golden case or None); a golden job holds the one operation by its label."""
+    import math
+
+    stock = {"size_x": 99.0, "size_y": 91.0, "thickness": 6.0, "material": "multiplex", "origin": [0.0, 0.0]}
+
+    def job(op: dict[str, Any]) -> dict[str, Any]:
+        return {"machine_id": "shapeoko-3-xxl", "stock": stock, "op": op}
+
+    out: list[tuple[str, str, dict[str, Any], str | None]] = []
+    for case, label in (("medial-and-geos-edge", "medial and GEOS edge reference"), ("b2-vcarve-plain", "V carving"),
+                        ("sign-vengrave", "letters"), ("sign-vengrave", "border")):
+        spec = json.loads((GOLDEN_DIR / case / "input.json").read_text(encoding="utf-8"))
+        [op] = [o for o in spec["operations"] if o["label"] == label]
+        # medial-and-geos-edge pins the medial axis and GEOS edges, not a toolpath: its V-carving has no golden one
+        has_toolpath = (GOLDEN_DIR / case / "toolpaths.json.gz").exists()
+        out.append((f"{case}: {label}", f"golden {case}: {op['kind']} {label}",
+                    {"machine_id": spec["machine_id"], "stock": spec["stock"], "op": op}, case if has_toolpath else None))
+    circle = [(50 + 9 * math.cos(2 * math.pi * k / 48), 40 + 9 * math.sin(2 * math.pi * k / 48)) for k in range(48)]
+    octagon = [(30 + 8 * math.cos(math.pi * (2 * k + 1) / 8), 30 + 8 * math.sin(math.pi * (2 * k + 1) / 8))
+               for k in range(8)]
+    ell = [(10.0, 10.0), (40.0, 10.0), (40.0, 14.0), (14.0, 14.0), (14.0, 40.0), (10.0, 40.0)]
+    thin = [(10.0, 10.0), (40.0, 10.0), (40.0, 12.5), (12.5, 12.5), (12.5, 40.0), (10.0, 40.0)]
+    out += [
+        ("rect", "a 30 x 12 rectangle: cap contour with four junctions, preset feeds",
+         job(_vcarve(_region(_poly(_box(10, 10, 40, 22))))), None),
+        ("rect-cw-ref", "the rectangle clockwise, reference_z -0.5, stepdown 0.3, feeds and rpm set",
+         job(_vcarve(_region(_poly(_box(10, 10, 40, 22)[::-1])), reference_z=-0.5, stepdown=0.3, feed=150.0,
+                     plunge=40.0, rpm=16000)), None),
+        ("circle", "a 48-gon: medial lines to the centre, a cap ring", job(_vcarve(_region(_poly(circle)))), None),
+        ("octagon", "an octagon, 30 degree bit, stepdown 0.4",
+         job(_vcarve(_region(_poly(octagon)), tool="v-30deg-1f", max_depth=3.0, stepdown=0.4)), None),
+        ("frame", "a square frame (a hole): cap rings outside and inside",
+         job(_vcarve(_region(_poly(_box(10, 10, 60, 60), [_box(25, 25, 45, 45)[::-1]])), max_depth=2.5)), None),
+        ("parts", "two rectangles and an L: nearest part next",
+         job(_vcarve(_region(_poly(_box(60, 50, 90, 62)), _poly(ell), _poly(_box(60, 10, 75, 30))),
+                     max_depth=1.5, stepdown=0.5)), None),
+        ("ell-engrave", "V-engraving a narrow L: no cap, depth from the stock",
+         job({"kind": "vengrave", "region": _region(_poly(thin)), "open_lines": {"lines": []}, "tool": "v-60deg-1f",
+              "width": None, "max_depth": None, "stepdown": None, "feed": None, "plunge": None, "rpm": None,
+              "label": "V engraving"}), None),
+        ("groove-engrave", "V-engraving an open zig-zag 1.5 mm wide (the region GEOS buffers)",
+         job({"kind": "vengrave", "region": {"polygons": []},
+              "open_lines": {"lines": [[[10.0, 70.0], [30.0, 80.0], [50.0, 70.0], [70.0, 82.0]]]},
+              "tool": "v-60deg-1f", "width": 1.5, "max_depth": None, "stepdown": 0.3, "feed": None, "plunge": None,
+              "rpm": None, "label": "groove"}), None),
+    ]
+    return out
+
+
+def _moves(tp: dict[str, Any]) -> list[list[float | None]]:
+    return [[round(m["x"], DIGITS), round(m["y"], DIGITS), round(m["z"], DIGITS), m["feed"]] for m in tp["moves"]]
+
+
+def record_carves() -> dict[str, Any]:
+    rec = _load_recorder()
+    rec.isolate_settings()
+    from gcodile import check, gcode, vcarve
+    from gcodile.medial import _region_from_shapely, polygons
+    from gcodile.model import JobSpec, from_dict, to_dict
+    from gcodile.model.vprofile import VProfile
+    from gcodile.post import to_gcode
+
+    out = []
+    for name, covers, job_data, golden in _carve_cases():
+        spec_dict = {
+            "name": name, "machine_id": job_data["machine_id"], "stock": job_data["stock"],
+            "operations": [job_data["op"]], "notes": [], "air_frame": False, "arcs": False, "tool_order": [],
+        }
+        spec_dict = json.loads(json.dumps(spec_dict))
+        job = rec.job_from_spec(from_dict(JobSpec, spec_dict))
+        [op] = job.operations
+        tool = job.tool(op.tool)
+        profile = VProfile.from_tool(tool)
+        preset = tool.preset(job.stock.preset)
+        if isinstance(op, vcarve.VEngrave):
+            region, depth, ref = op.region(), op.depth_limit(profile, job.stock.thickness), 0.0
+        else:
+            assert not op.clear_floor
+            region, depth, ref = op.region, op.max_depth, op.reference_z
+        simple = vcarve.simplify_outline(region)
+        cap = vcarve.cap_region(region, profile, depth, ref)
+        tp = op.generate(job)
+        tp_dict = json.loads(json.dumps(to_dict(tp)))
+        if golden is not None:
+            with gzip.open(GOLDEN_DIR / golden / "toolpaths.json.gz", "rt", encoding="utf-8") as f:
+                recorded = json.load(f)
+            [golden_tp] = [t for file in recorded["files"] for t in file["toolpaths"] if t["label"] == op.label]
+            if not _close(tp_dict, golden_tp):
+                raise SystemExit(f"{name}: the regenerated toolpath leaves the golden one by more than {GEOM_TOL} mm")
+        nc = to_gcode(job, [tp], precision=3, arcs=False)
+        prog = gcode.parse(nc, strict=False)
+        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=tp.rpm)
+        out.append({
+            "name": name, "covers": covers, "machine_id": job_data["machine_id"], "stock": job_data["stock"],
+            "label": op.label, "tool": tool.id, "max_depth": depth, "reference_z": ref,
+            "stepdown": op.stepdown or preset.stepdown, "feed": op.feed or preset.feed,
+            "plunge": op.plunge or preset.plunge, "rpm": tp.rpm, "safe_z": job.machine.as_mill().safe_z,
+            "simplified": simple is not region,
+            "simple": json.loads(json.dumps(to_dict(_region_from_shapely(polygons(simple))))),
+            "cap": json.loads(json.dumps(to_dict(_region_from_shapely(polygons(cap))))),
+            "golden": golden, "moves": None if golden is not None else _moves(tp_dict),
+            "findings": [to_dict(f) for f in found],
+        })
+    return {
+        "format": "gcodile-vcarve-carve-fixture",
+        "version": 1,
+        "recorded_by": "scripts/record_ops_fixtures.py",
+        "environment": rec._environment_info(),
+        "cases": out,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--verify", action="store_true", help="compare with the committed fixtures, write nothing")
     args = parser.parse_args()
     fresh = [(FIXTURE, json.dumps(record(), separators=(",", ":")) + "\n"),
              (POCKET_FIXTURE, json.dumps(record_pockets(), separators=(",", ":")) + "\n"),
-             (TRACE_FIXTURE, json.dumps(record_traces(), separators=(",", ":")) + "\n")]
+             (TRACE_FIXTURE, json.dumps(record_traces(), separators=(",", ":")) + "\n"),
+             (CARVE_FIXTURE, json.dumps(record_carves(), separators=(",", ":")) + "\n")]
     if args.verify:
         stale = [path for path, text in fresh if not path.exists() or path.read_text(encoding="utf-8") != text]
         for path in stale:

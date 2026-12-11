@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use gcodile_model::{Region, Ring2D};
 
 use crate::VCarveError;
+use crate::walk::{py_max, py_min};
 
 /// Diagram units per mm: the outline is rounded to 0.01 um (`medial.py:SCALE`).
 pub const SCALE: f64 = 100_000.0;
@@ -236,6 +237,144 @@ pub fn medial_paths(
         });
     }
     Ok(out)
+}
+
+/// One part of a medial line between two distances, from [`clip`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipPart {
+    pub xy: Vec<[f64; 2]>,
+    pub rho: Vec<f64>,
+    /// The part starts at the line's start.
+    pub at_start: bool,
+    /// The part ends at the line's end.
+    pub at_end: bool,
+}
+
+/// The parts of a line where `lo <= rho <= hi`, cut exactly at the crossings (rho is taken as changing evenly
+/// between two points), as `gcodile/medial.py:clip`.
+#[must_use]
+pub fn clip(path: &MedialPath, lo: f64, hi: f64) -> Vec<ClipPart> {
+    let (xy, rho) = (&path.xy, &path.rho);
+    let mut parts: Vec<ClipPart> = Vec::new();
+    let mut cur_xy: Vec<[f64; 2]> = Vec::new();
+    let mut cur_rho: Vec<f64> = Vec::new();
+    let mut first = false;
+    let close = |parts: &mut Vec<ClipPart>,
+                 cur_xy: &mut Vec<[f64; 2]>,
+                 cur_rho: &mut Vec<f64>,
+                 first: &mut bool,
+                 at_end: bool| {
+        if cur_xy.len() > 1
+            && fsum(
+                cur_xy
+                    .windows(2)
+                    .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1])),
+            ) > 1e-9
+        {
+            parts.push(ClipPart {
+                xy: core::mem::take(cur_xy),
+                rho: core::mem::take(cur_rho),
+                at_start: *first,
+                at_end,
+            });
+        }
+        cur_xy.clear();
+        cur_rho.clear();
+        *first = false;
+    };
+    for k in 0..rho.len().saturating_sub(1) {
+        let (r0, r1) = (rho[k], rho[k + 1]);
+        // the stretch [ua, ub] of this segment that lies between lo and hi
+        let (ua, ub) = if r1 == r0 {
+            if lo <= r0 && r0 <= hi {
+                (0.0, 1.0)
+            } else {
+                (1.0, 0.0)
+            }
+        } else {
+            let (u_lo, u_hi) = ((lo - r0) / (r1 - r0), (hi - r0) / (r1 - r0));
+            (
+                py_max(0.0, py_min(u_lo, u_hi)),
+                py_min(1.0, py_max(u_lo, u_hi)),
+            )
+        };
+        if ub - ua <= 1e-12 {
+            close(&mut parts, &mut cur_xy, &mut cur_rho, &mut first, false);
+            continue;
+        }
+        let at = |u: f64| {
+            (
+                [
+                    xy[k][0] + u * (xy[k + 1][0] - xy[k][0]),
+                    xy[k][1] + u * (xy[k + 1][1] - xy[k][1]),
+                ],
+                r0 + u * (r1 - r0),
+            )
+        };
+        if ua > 0.0 || cur_xy.is_empty() {
+            close(&mut parts, &mut cur_xy, &mut cur_rho, &mut first, false);
+            let (p, r) = at(ua);
+            cur_xy.push(p);
+            cur_rho.push(r);
+            first = k == 0 && ua == 0.0;
+        }
+        let (p, r) = at(ub);
+        cur_xy.push(p);
+        cur_rho.push(r);
+        if ub < 1.0 {
+            close(&mut parts, &mut cur_xy, &mut cur_rho, &mut first, false);
+        }
+    }
+    close(&mut parts, &mut cur_xy, &mut cur_rho, &mut first, true);
+    parts
+}
+
+/// Python's `math.fsum`: the correctly rounded sum (Shewchuk's partials, as `Modules/mathmodule.c` for finite
+/// numbers).
+fn fsum(xs: impl Iterator<Item = f64>) -> f64 {
+    let mut partials: Vec<f64> = Vec::new();
+    for mut x in xs {
+        let mut i = 0;
+        for j in 0..partials.len() {
+            let mut y = partials[j];
+            if x.abs() < y.abs() {
+                core::mem::swap(&mut x, &mut y);
+            }
+            let hi = x + y;
+            let lo = y - (hi - x);
+            if lo != 0.0 {
+                partials[i] = lo;
+                i += 1;
+            }
+            x = hi;
+        }
+        partials.truncate(i);
+        partials.push(x);
+    }
+    let Some(mut n) = partials.len().checked_sub(1) else {
+        return 0.0;
+    };
+    let mut hi = partials[n];
+    let mut lo = 0.0;
+    while n > 0 {
+        let x = hi;
+        n -= 1;
+        let y = partials[n];
+        hi = x + y;
+        lo = y - (hi - x);
+        if lo != 0.0 {
+            break;
+        }
+    }
+    // half-even rounding across the partials
+    if n > 0 && ((lo < 0.0 && partials[n - 1] < 0.0) || (lo > 0.0 && partials[n - 1] > 0.0)) {
+        let y = lo * 2.0;
+        let x = hi + y;
+        if y == x - hi {
+            hi = x;
+        }
+    }
+    hi
 }
 
 /// The middle of `lo` and `hi`, as `medial.py` takes it; without overflow for coordinates near `f64::MAX`.

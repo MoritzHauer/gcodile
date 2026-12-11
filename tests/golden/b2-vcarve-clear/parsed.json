@@ -35,9 +35,9 @@
     },
     "expected_02_v-60deg-1f.nc.gz": {
       "strict": false,
-      "segment_count": 48817,
-      "rapid_count": 700,
-      "cut_count": 48117,
+      "segment_count": 48738,
+      "rapid_count": 691,
+      "cut_count": 48047,
       "bounds": {
         "min": [
           0.0,
@@ -60,9 +60,9 @@
         "M2"
       ],
       "spindle": [],
-      "line_count": 48825,
+      "line_count": 48746,
       "max_line_length": 55,
-      "lengths_sha256": "b8d0b1b1a42c22bace4ec11c86f00ec47d1015600df79709709a2dfb304a6b89",
+      "lengths_sha256": "5f66e2fca6f9aa5c88f1d0c63c705f5c6f4b98fa1e9445ccba02f6c94e4598ea",
       "problems": [],
       "notes": []
     }

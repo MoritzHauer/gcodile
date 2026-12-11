@@ -1,15 +1,27 @@
 //! V-carving kernels: [`simplify`], the native twin of `gcodile/vcarve.py:simplify`, and [`medial_paths`], the
 //! native twin of `gcodile/medial.py:medial_paths_from_rings` (ADR 0016).
 //!
+//! Phase 5a, first slice of the full V-carve: the V-bit's final path and its walk, the twins of `vcarve.py`'s
+//! [`carve_lines`] (with `medial.py`'s [`clip`]), [`cut_in_levels`] and [`closed_walk`], and `passes.py`'s
+//! [`Cutting`]; [`carve_moves`] is the V-bit's toolpath of a V-carving without floor clearing (`VEngrave`, `VCarve`
+//! with `clear_floor` off). They take the simplified outline and the cap region from the caller, as GEOS gives
+//! them in Python, and agree with Python within `1e-6` mm (`tests/carve_parity.rs`).
+//!
 //! A core crate (ADR 0014): no I/O, no threads, no clock, no third-party type in the public API.
 
 use core::fmt;
 
 use gcodile_model::Move;
 
+mod canonical;
+mod carve;
 pub mod medial;
+mod walk;
 
-pub use medial::{INT_LIMIT, MedialPath, SCALE, medial_paths};
+pub use canonical::{TIE, canonical};
+pub use carve::{JOIN, MEDIAL_ERROR, OUTLINE, SIMPLIFY, carve_lines, carve_moves};
+pub use medial::{ClipPart, INT_LIMIT, MedialPath, SCALE, clip, medial_paths};
+pub use walk::{Cutting, Line3, closed_walk, cut_in_levels};
 
 /// Errors of [`medial_paths`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,13 +131,15 @@ pub fn simplify_indices(moves: &[Move], tan: f64, tol: f64) -> Result<Vec<usize>
 ///
 /// Follows the numpy code step by step in the same operation order: `u` is clamped to the segment (0 for a segment
 /// of zero length), the error is `|a[k] - (a[lo] + u * delta)|`, and of equal errors the first wins, as `np.argmax`
-/// does (a NaN error wins at once and is never above `tol`).
+/// does (a NaN error wins at once and is never above `tol`). Of the points within [`TIE`] of the largest error, the
+/// first is kept (`err >= max - TIE`), so a difference of an ULP or two upstream does not pick another point.
 ///
 /// The arithmetic here is plain IEEE-754, left to right, without fused multiply-add, so it gives the same bits on
 /// every target (`wasm32` included). numpy's `@` goes through BLAS, which may fuse multiply-adds or sum in another
-/// order, so its dot products can differ by an ULP or two; where two points are off the chord by nearly the same
-/// amount (symmetric arcs) that can pick the other point. Both results then stay within `tol` of the input
-/// (ADR 0016, "a Douglas-Peucker tie shifts a feed run").
+/// order, so its dot products can differ by an ULP or two, and so can a platform libm's `hypot` upstream (the
+/// medial points); the TIE rule keeps such near-ties (runs held at a level's floor have many) on the same point.
+/// Only a difference across TIE itself still picks the other point (ADR 0016, "a Douglas-Peucker tie shifts a feed
+/// run").
 fn douglas_peucker(a: &[[f64; 3]], tol: f64, keep: &mut [bool], stack: &mut Vec<(usize, usize)>) {
     let last = a.len() - 1;
     keep[0] = true;
@@ -139,9 +153,7 @@ fn douglas_peucker(a: &[[f64; 3]], tol: f64, keep: &mut [bool], stack: &mut Vec<
         let p0 = a[lo];
         let delta = sub(a[hi], p0);
         let den = dot(delta, delta);
-        let mut best_k = lo + 1;
-        let mut best_err = f64::NEG_INFINITY;
-        for (k, &p) in a.iter().enumerate().take(hi).skip(lo + 1) {
+        let err_at = |p: [f64; 3]| {
             let u = if den > 0.0 {
                 (dot(sub(p, p0), delta) / den).clamp(0.0, 1.0)
             } else {
@@ -152,7 +164,12 @@ fn douglas_peucker(a: &[[f64; 3]], tol: f64, keep: &mut [bool], stack: &mut Vec<
                 p0[1] + u * delta[1],
                 p0[2] + u * delta[2],
             ];
-            let err = norm(sub(p, foot));
+            norm(sub(p, foot))
+        };
+        let mut best_k = lo + 1;
+        let mut best_err = f64::NEG_INFINITY;
+        for (k, &p) in a.iter().enumerate().take(hi).skip(lo + 1) {
+            let err = err_at(p);
             if err.is_nan() {
                 best_k = k;
                 best_err = err;
@@ -164,6 +181,11 @@ fn douglas_peucker(a: &[[f64; 3]], tol: f64, keep: &mut [bool], stack: &mut Vec<
             }
         }
         if best_err > tol {
+            // the first point within TIE of the largest error (`np.argmax(err >= err[k] - TIE)`)
+            let floor = best_err - TIE;
+            best_k = (lo + 1..best_k)
+                .find(|&k| err_at(a[k]) >= floor)
+                .unwrap_or(best_k);
             keep[best_k] = true;
             stack.push((lo, best_k));
             stack.push((best_k, hi));
@@ -315,6 +337,19 @@ mod tests {
             rapid(0.0, 0.0, 0.0),
             feed(1.0, 1.0, 0.0, 100.0),
             feed(2.0, 1.0, 0.0, 100.0),
+            feed(3.0, 0.0, 0.0, 100.0),
+        ];
+        assert_eq!(kept(&pts, 1.0, 0.5), vec![0, 1, 3]);
+    }
+
+    #[test]
+    fn near_tie_errors_keep_the_earlier_point() {
+        // point 2 is 1e-15 further off the chord than point 1: an exact argmax would take 2, the TIE rule
+        // (first point within TIE of the largest error) keeps 1, so an ULP of upstream noise picks the same point
+        let pts = [
+            rapid(0.0, 0.0, 0.0),
+            feed(1.0, 1.0, 0.0, 100.0),
+            feed(2.0, 1.0 + 1e-15, 0.0, 100.0),
             feed(3.0, 0.0, 0.0, 100.0),
         ];
         assert_eq!(kept(&pts, 1.0, 0.5), vec![0, 1, 3]);
