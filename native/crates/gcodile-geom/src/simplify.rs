@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: LGPL-2.1-only
+// This file is a port of GEOS's BufferInputLineSimplifier (GEOS 3.14, https://libgeos.org),
+// Copyright (C) the GEOS contributors, licensed under the GNU LGPL 2.1. Unlike the rest of
+// gcodile (MIT), this file is under the LGPL 2.1: see ../LICENSE-LGPL-2.1.txt.
+
 //! The port of GEOS's `BufferInputLineSimplifier` (GEOS 3.14, `src/operation/buffer/BufferInputLineSimplifier.cpp`):
 //! before a ring or line is offset, GEOS deletes vertices that make a shallow concavity on the side being offset,
 //! with a tolerance of |distance| / 100 (`OffsetCurveBuilder::SIMPLIFY_FACTOR`, so a factor of 0.01). A notch much

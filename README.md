@@ -297,3 +297,21 @@ Every build also answers the workshop questions before the mill runs:
 - [waves](projects/waves/project.json): workflow project from an image, 240 x 160 mm, laser and mill layers
 - [fish](projects/fish/job.py): code project, 220 x 150 mm, four sheets. A fish rides two pins in a wavy groove behind a
   framed window. It has six settings and three objects to redraw (`fish`, `track`, `window`).
+
+## License & third-party assets
+
+The code is under the [MIT License](LICENSE).
+
+One exception in the code: `native/crates/gcodile-geom/src/simplify.rs` is a port of GEOS's
+`BufferInputLineSimplifier` and stays under GEOS's license, the GNU LGPL 2.1
+(`native/crates/gcodile-geom/LICENSE-LGPL-2.1.txt`). Any later port of GEOS code is marked the same way.
+
+The bundled assets keep their own licenses:
+
+- **Phosphor icons** (`gcodile/data/tools/icons/phosphor/`): MIT, see the `LICENSE.txt` there.
+- **game-icons.net icons** (`gcodile/data/tools/icons/game-icons/`): CC BY 3.0, a few CC0. They are by Lorc, Delapouite
+  and the other authors listed in that folder's `LICENSE.txt`.
+- **Hershey fonts** (`gcodile/data/tools/fonts/futural.jhf`): free to use under the acknowledgement terms in
+  `gcodile/data/tools/fonts/HERSHEY-NOTICE.txt`.
+- **Allerta Stencil** (`gcodile/data/tools/fonts/AllertaStencil-Regular.ttf`): SIL Open Font License 1.1, see
+  `gcodile/data/tools/fonts/OFL-AllertaStencil.txt`.
