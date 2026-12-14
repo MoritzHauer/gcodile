@@ -11,7 +11,8 @@ exactly the WebAssembly build's graph and features. Rules 1-4 run in both passes
    and no third-party crate it shares with a generator crate's closure, unless that crate is in the shared base
    (the closure of `gcodile-model` and `gcodile-dialect`, plus `SHARED_VERIFY_ALLOWLIST`).
 2. Layer rules (ADR 0014 crate table): `gcodile-model` reaches no workspace crate, `gcodile-dialect` only
-   `gcodile-model` (so never `gcodile-post`), `gcodile-post` and `gcodile-verify` only those two;
+   `gcodile-model` (so never `gcodile-post`), `gcodile-post` and `gcodile-verify` only those two, `gcodile-render`
+   only `gcodile-model` (no verifier, no generator: it draws preview data);
    `gcodile-plan` has no path to `gcodile-verify`.
 3. No path dependency outside the workspace: every package without a `source` is a workspace member (all crates,
    core and leaf alike; `cargo deny` does not check this).
@@ -58,6 +59,7 @@ DIALECT = "gcodile-dialect"
 PLAN = "gcodile-plan"
 MODEL = "gcodile-model"
 POST = "gcodile-post"
+RENDER = "gcodile-render"
 GEOM = "gcodile-geom"
 SHARED_BASE_CRATES = frozenset({MODEL, DIALECT})
 
@@ -67,6 +69,7 @@ ALLOWED_WORKSPACE_DEPS: dict[str, frozenset[str]] = {
     DIALECT: frozenset({MODEL}),
     POST: frozenset({MODEL, DIALECT}),
     VERIFY: frozenset({MODEL, DIALECT}),   # ADR 0015: the checker reads parsed files against model data, nothing else
+    RENDER: frozenset({MODEL}),            # target/README.md: draws model preview data; heights come in as data
 }
 
 GENERATOR_CRATES = frozenset({
