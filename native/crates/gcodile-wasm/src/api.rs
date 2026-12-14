@@ -18,15 +18,15 @@ pub type Answer = Result<String, String>;
 /// Raised with the exports' signatures or their requests' fields when either changes incompatibly.
 pub const ABI_VERSION: u32 = 1;
 
-fn read<T: DeserializeOwned>(json: &str) -> Result<T, String> {
+pub(crate) fn read<T: DeserializeOwned>(json: &str) -> Result<T, String> {
     serde_json::from_str(json).map_err(|e| format!("invalid request: {e}"))
 }
 
-fn answer<T: Serialize>(value: &T) -> Answer {
+pub(crate) fn answer<T: Serialize>(value: &T) -> Answer {
     serde_json::to_string(value).map_err(|e| format!("serialization error: {e}"))
 }
 
-fn dialect(toml_text: &str) -> Result<Dialect, String> {
+pub(crate) fn dialect(toml_text: &str) -> Result<Dialect, String> {
     Dialect::from_toml(toml_text).map_err(|e| e.to_string())
 }
 
@@ -160,7 +160,7 @@ fn parse_before(before: &[Before], strict: bool, d: &Dialect) -> Vec<(Program, T
         .collect()
 }
 
-fn verify_err(e: gcodile_verify::VerifyError) -> String {
+pub(crate) fn verify_err(e: gcodile_verify::VerifyError) -> String {
     e.to_string()
 }
 
@@ -338,24 +338,6 @@ struct PostRequest {
 pub fn post(req: &str) -> Answer {
     let r: PostRequest = read(req)?;
     let d = dialect(&r.dialect_toml)?;
-    let mill = r.machine.as_mill().map_err(|e| e.to_string())?;
-    let zero = r.stock.zero();
-    let job = gcodile_post::PostJob {
-        job_name: &r.job_name,
-        machine_id: &r.machine.id,
-        material: &r.stock.material,
-        size_x: r.stock.size_x,
-        size_y: r.stock.size_y,
-        thickness: r.stock.thickness,
-        zero: &zero,
-        tool_id: &r.tool.id,
-        tool_diameter: r.tool.diameter,
-        rpm: r.rpm,
-        safe_z: mill.safe_z,
-        spindle_by_gcode: mill.spindle_control == SpindleControl::Gcode,
-        machine_arcs: mill.arcs,
-        air_frame: r.air_frame,
-    };
     let paths: Vec<gcodile_post::PostPath<'_>> = r
         .toolpaths
         .iter()
@@ -364,9 +346,60 @@ pub fn post(req: &str) -> Answer {
             moves: &tp.moves,
         })
         .collect();
-    let text = gcodile_post::write_gcode(&job, &paths, &d, r.precision, r.arcs)
-        .map_err(|e| e.to_string())?;
+    let text = write_file(
+        &PostFile {
+            job_name: &r.job_name,
+            machine: &r.machine,
+            stock: &r.stock,
+            tool: &r.tool,
+            rpm: r.rpm,
+            air_frame: r.air_frame,
+        },
+        &paths,
+        &d,
+        r.precision,
+        r.arcs,
+    )?;
     answer(&text)
+}
+
+/// What `gcodile/post.py:to_gcode` takes from the job for one tool's file.
+pub(crate) struct PostFile<'a> {
+    pub job_name: &'a str,
+    pub machine: &'a Machine,
+    pub stock: &'a Stock,
+    pub tool: &'a Tool,
+    pub rpm: i64,
+    pub air_frame: bool,
+}
+
+/// One tool's file written by `gcodile-post`; shared by the `post` kernel and the job kernels.
+pub(crate) fn write_file(
+    file: &PostFile<'_>,
+    paths: &[gcodile_post::PostPath<'_>],
+    d: &Dialect,
+    precision: Option<i64>,
+    arcs: bool,
+) -> Result<String, String> {
+    let mill = file.machine.as_mill().map_err(|e| e.to_string())?;
+    let zero = file.stock.zero();
+    let job = gcodile_post::PostJob {
+        job_name: file.job_name,
+        machine_id: &file.machine.id,
+        material: &file.stock.material,
+        size_x: file.stock.size_x,
+        size_y: file.stock.size_y,
+        thickness: file.stock.thickness,
+        zero: &zero,
+        tool_id: &file.tool.id,
+        tool_diameter: file.tool.diameter,
+        rpm: file.rpm,
+        safe_z: mill.safe_z,
+        spindle_by_gcode: mill.spindle_control == SpindleControl::Gcode,
+        machine_arcs: mill.arcs,
+        air_frame: file.air_frame,
+    };
+    gcodile_post::write_gcode(&job, paths, d, precision, arcs).map_err(|e| e.to_string())
 }
 
 #[derive(Deserialize)]
