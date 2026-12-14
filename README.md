@@ -301,9 +301,10 @@ Every build also answers the workshop questions before the mill runs:
 
 The code is under the [MIT License](LICENSE).
 
-One exception in the code: `native/crates/gcodile-geom/src/simplify.rs` is a port of GEOS's
-`BufferInputLineSimplifier` and stays under GEOS's license, the GNU LGPL 2.1
-(`native/crates/gcodile-geom/LICENSE-LGPL-2.1.txt`). Any later port of GEOS code is marked the same way.
+One exception in the code: the ports of GEOS code in `native/crates/gcodile-geom` stay under GEOS's license, the
+GNU LGPL 2.1 (`native/crates/gcodile-geom/LICENSE-LGPL-2.1.txt`): `src/simplify.rs` (`BufferInputLineSimplifier`)
+and the files in `src/geos/` (TopologyPreservingSimplifier, InteriorPointArea, IsValidOp and predicates,
+MaximumInscribedCircle), except `src/geos/stl.rs`, which is MIT. Each such file says so in its SPDX header.
 
 The bundled assets keep their own licenses:
 

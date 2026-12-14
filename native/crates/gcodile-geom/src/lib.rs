@@ -17,9 +17,15 @@
 //! - before an offset, shallow concavities on the offset side within |distance| / 100 are deleted, as GEOS's
 //!   `BufferInputLineSimplifier` deletes them.
 //!
+//! The exceptions are the ports of GEOS code under `src/geos/` (LGPL 2.1, unlike the rest of the crate), which give
+//! GEOS 3.14's results to the bit: [`topology_preserving_simplify`] (`TopologyPreservingSimplifier`),
+//! [`interior_point`] (`InteriorPointArea`), [`maximum_inscribed_circle`] (`MaximumInscribedCircle`), and the
+//! predicates [`is_valid`] (`IsValidOp`), [`contains_point`], [`distance_to_boundary`], [`ring_distance`] and [`covers`] (decided on GEOS's primitives, not ported).
+//!
 //! Slice scope (phase 5a, first slice): only these primitives. The medial graph and its Voronoi backend,
 //! boostvoronoi, stay in `gcodile-vcarve` for now and move here in a later slice.
 
+mod geos;
 mod offset;
 mod overlay;
 mod simplify;
@@ -28,6 +34,10 @@ use core::fmt;
 
 use gcodile_model::{PathSet, Point2, Polygon2D, Region, Ring2D};
 
+pub use geos::{
+    contains_point, covers, distance_to_boundary, interior_point, is_valid,
+    maximum_inscribed_circle, ring_distance, topology_preserving_simplify,
+};
 pub use offset::{ArcSteps, BufferStyle, Cap, Join, buffer, buffer_paths};
 pub use overlay::{difference, intersection, repair, union};
 

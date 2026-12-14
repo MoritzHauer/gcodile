@@ -7,7 +7,8 @@
 //! (`VCarve` with `clear_floor` off, and `VEngrave`), on the cases recorded by `scripts/record_ops_fixtures.py` in
 //! `tests/fixtures/carve.json`: every such operation of the golden corpus (`b2-vcarve-plain`, both of
 //! `sign-vengrave`, and the V-carving of `medial-and-geos-edge`) and synthetic ones for cap contours with and without
-//! junctions, a hole, several parts, `reference_z`, stepdowns, a narrow V-engraving and a groove.
+//! junctions, a hole, several parts, `reference_z`, stepdowns, a narrow V-engraving, grooves and open lines. The
+//! fixture's refusals are `tests/op_parity.rs`'s.
 //!
 //! Each case gives the two GEOS areas the Python code builds the path from (the simplified outline and the cap
 //! region, in GEOS's vertex order; both engines put them in canonical order), so no offset of `gcodile-geom` is involved and every case is held to the strict
@@ -111,6 +112,7 @@ fn cases() -> Vec<Case> {
         .as_array()
         .expect("cases")
         .iter()
+        .filter(|c| c.get("error").is_none()) // a refusal: `op_parity.rs`
         .map(|c| {
             assert_eq!(c["machine_id"], "shapeoko-3-xxl");
             let label = c["label"].as_str().expect("label");
@@ -274,7 +276,7 @@ fn assert_findings(case: &str, got: &[Finding], want: &[Finding]) {
 fn carving_matches_the_python_engine() {
     let lib = library();
     let cases = cases();
-    assert_eq!(cases.len(), 12);
+    assert_eq!(cases.len(), 18);
     for case in &cases {
         let name = case.name.as_str();
         let profile = VProfile::from_tool(&lib.tools[&case.tool]).expect("V-bit");

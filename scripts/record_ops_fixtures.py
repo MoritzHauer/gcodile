@@ -49,6 +49,12 @@ case is held to the Python output recorded here. The synthetic ones cover cap co
 hole, several parts, `reference_z`, stepdowns and the narrow strokes of a V-engraving. Moves are `[x, y, z, feed]`,
 rounded to 1e-9 mm; a case with a golden toolpath stores none and names its golden case (`golden`), whose
 `toolpaths.json.gz` the test reads instead. Both engines put the two areas in `vcarve.canonical` order themselves.
+For slice 2a (`tests/op_parity.rs`, the operations from their specs) each case also holds its operation spec (a golden
+one names its case in `op_from` instead, read from its `input.json`), the toolpath's own findings, what Python
+computes with GEOS that slice 2b holds `gcodile-geom`'s ports to (`VCarve._thin`'s warning, the widest place of a
+refused V-engraving), the V-engraving's region, the area and part count of the strokes `_thin` measures, or the
+refusal's code and text. The cases added for it cover open lines, thin strokes, an empty carving, a floor too small
+to clear, grooves and every refusal.
 
 Regenerate after a change to `gcodile/ops.py`'s `Profile`, `Pocket` or `Trace`, to `gcodile/vcarve.py`, the tool or
 machine data the cases use, or the goldens, in a PR that says why. The goldens themselves are never touched here.
@@ -629,6 +635,62 @@ def _carve_cases() -> list[tuple[str, str, dict[str, Any], str | None]]:
               "tool": "v-60deg-1f", "width": 1.5, "max_depth": None, "stepdown": 0.3, "feed": None, "plunge": None,
               "rpm": None, "label": "groove"}), None),
     ]
+
+    def vengrave(region: dict[str, Any], lines: list[list[list[float]]], **kw: Any) -> dict[str, Any]:
+        op = {"kind": "vengrave", "region": region, "open_lines": {"lines": lines}, "tool": "v-60deg-1f",
+              "width": None, "max_depth": None, "stepdown": None, "feed": None, "plunge": None, "rpm": None,
+              "label": "V engraving"}
+        op.update(kw)
+        return job(op)
+
+    rect = _region(_poly(_box(10, 10, 40, 22)))
+    sliver = _poly(_box(50, 10, 70, 10.15))
+    zig = [[10.0, 70.0], [30.0, 80.0], [50.0, 70.0]]
+    # slice 2a: the operation from its spec, the open paths, the V-engraving's region, the refusals
+    out += [
+        ("open-lines", "a rectangle and two open lines: the lines are left out with a warning",
+         job(_vcarve(rect, open_lines={"lines": [[[50.0, 50.0], [70.0, 60.0]], [[50.0, 70.0], [55.5, 70.25]]]})), None),
+        ("open-lines-many", "four open lines (one closed, one empty) and a rectangle: three named, one more",
+         job(_vcarve(rect, open_lines={"lines": [[[50.0, 50.0], [70.0, 60.0]], [], [[60.0, 80.0], [80.0, 80.0]],
+                                                 [[5.0, 5.0], [8.0, 5.0], [8.0, 8.0], [5.0, 5.0]],
+                                                 [[-3.25, 0.05], [0.0, -1.0]]]})), None),
+        ("lines-only", "open lines and no area: nothing to cut, the open paths say why",
+         job(_vcarve(_region(), open_lines={"lines": [[[50.0, 50.0], [70.0, 60.0]]]})), None),
+        ("sliver-only", "a stroke narrower than the flat tip: nothing to cut, the thin stroke says why",
+         job(_vcarve(_region(sliver))), None),
+        ("thin-stroke", "a rectangle and a stroke narrower than the flat tip: carved, the stroke named",
+         job(_vcarve(_region(_poly(_box(10, 10, 40, 22)), sliver))), None),
+        ("no-floor", "clear_floor on a narrow bar: no floor at max_depth, so the plain V-carving",
+         job(_vcarve(_region(_poly(_box(10, 10, 40, 12.5))), max_depth=2.5, clear_floor=True)), None),
+        ("vengrave-mixed", "V-engraving a narrow bar and a groove across it: the region is their union",
+         vengrave(_region(_poly(_box(10, 10, 30, 12.5))), [[[20.0, 5.0], [20.0, 20.0], [35.0, 25.0]]], width=1.5),
+         None),
+        ("vengrave-zigzag-stepdown", "a groove of two lines that cross, stepdown 0.4 and feeds set",
+         vengrave(_region(), [zig, [[10.0, 80.0], [50.0, 72.0]]], width=1.2, stepdown=0.4, feed=300.0,
+                  plunge=60.0, rpm=18000, label="cross"), None),
+        ("vengrave-too-wide", "V-engraving a shape wider than the bit carves: refused, the widest place named",
+         vengrave(_region(_poly(_box(10, 10, 30, 20)), _poly(_box(40, 10, 42, 30))), []), None),
+        ("vengrave-no-width", "open lines without a groove width: refused",
+         vengrave(_region(), [zig]), None),
+        ("vengrave-narrow-groove", "a groove no wider than the flat tip: refused",
+         vengrave(_region(), [zig], width=0.2), None),
+        ("vengrave-too-deep", "max_depth below what the bit and stock allow: refused",
+         vengrave(rect, [], max_depth=4.0), None),
+        ("vcarve-clearing", "clearing end mills: generate refuses, plan() makes one toolpath per cutter",
+         job(_vcarve(rect, clearing=["flat-4mm-2f"], clear_floor=True)), None),
+        ("vcarve-too-deep", "max_depth below the bit's usable depth: refused",
+         job(_vcarve(rect, max_depth=2.6)), None),
+        ("vcarve-reference-above", "reference_z above the stock top: refused",
+         job(_vcarve(rect, reference_z=0.5)), None),
+        ("vcarve-reference-below", "reference_z below max_depth: refused",
+         job(_vcarve(rect, reference_z=-2.5)), None),
+        ("vcarve-ridge", "a ridge of 0: refused",
+         job(_vcarve(rect, ridge=0.0)), None),
+        ("vcarve-unknown-tool", "a tool the library lacks: refused",
+         job(_vcarve(rect, tool="v-90deg-9f")), None),
+        ("vcarve-flat-tool", "a flat end mill is no V-bit: refused",
+         job(_vcarve(rect, tool="flat-4mm-2f")), None),
+    ]
     return out
 
 
@@ -639,11 +701,18 @@ def _moves(tp: dict[str, Any]) -> list[list[float | None]]:
 def record_carves() -> dict[str, Any]:
     rec = _load_recorder()
     rec.isolate_settings()
+    import shapely
+    from shapely.ops import unary_union
+
     from gcodile import check, gcode, vcarve
     from gcodile.medial import _region_from_shapely, polygons
     from gcodile.model import JobSpec, from_dict, to_dict
     from gcodile.model.vprofile import VProfile
     from gcodile.post import to_gcode
+    from gcodile.problems import InputError
+
+    def region_dict(g: Any) -> Any:
+        return json.loads(json.dumps(to_dict(_region_from_shapely(polygons(g)))))
 
     out = []
     for name, covers, job_data, golden in _carve_cases():
@@ -654,17 +723,54 @@ def record_carves() -> dict[str, Any]:
         spec_dict = json.loads(json.dumps(spec_dict))
         job = rec.job_from_spec(from_dict(JobSpec, spec_dict))
         [op] = job.operations
-        tool = job.tool(op.tool)
-        profile = VProfile.from_tool(tool)
-        preset = tool.preset(job.stock.preset)
-        if isinstance(op, vcarve.VEngrave):
-            region, depth, ref = op.region(), op.depth_limit(profile, job.stock.thickness), 0.0
-        else:
-            assert not op.clear_floor
-            region, depth, ref = op.region, op.max_depth, op.reference_z
-        simple = vcarve.simplify_outline(region)
-        cap = vcarve.cap_region(region, profile, depth, ref)
-        tp = op.generate(job)
+        entry: dict[str, Any] = {
+            "name": name, "covers": covers, "machine_id": job_data["machine_id"], "stock": job_data["stock"],
+            "label": op.label,
+        }
+        # an operation of the golden corpus is read from its tests/golden/<case>/input.json by label, not repeated
+        from_golden = name.split(": ")[0] if covers.startswith("golden ") else None
+        entry.update({"op": None, "op_from": from_golden} if from_golden else {"op": spec_dict["operations"][0]})
+        # the inputs from GEOS operations gcodile-geom does not have yet, as far as the operation gets
+        try:
+            tool = job.tool(op.tool)
+            profile = VProfile.from_tool(tool)
+            preset = tool.preset(job.stock.preset)
+            if isinstance(op, vcarve.VEngrave):
+                region, depth, ref = op.region(), op.depth_limit(profile, job.stock.thickness), 0.0
+                carving = vcarve.VCarve(region, op.tool, depth, 0.0, label=op.label, clear_floor=False)
+            else:
+                region, depth, ref, carving = op.region, op.max_depth, op.reference_z, op
+            simple = vcarve.simplify_outline(region)
+            cap = vcarve.cap_region(region, profile, depth, ref)
+            lo = profile.r0 + ref * profile.tan
+            area = unary_union(polygons(region))
+            missed = (vcarve._opened(area.difference(area.buffer(-lo, quad_segs=16).buffer(lo, quad_segs=16)))
+                      if lo > 0 else None)
+            thin = carving._thin(profile)
+            widest = None
+            if isinstance(op, vcarve.VEngrave) and cap.area > 1e-6:
+                part = max(polygons(region), key=lambda p: shapely.maximum_inscribed_circle(p).length)
+                centre = shapely.maximum_inscribed_circle(part)
+                widest = [2 * centre.length, *centre.coords[0]]
+            entry.update({
+                "tool": tool.id, "max_depth": depth, "reference_z": ref,
+                "stepdown": op.stepdown or preset.stepdown, "feed": op.feed or preset.feed,
+                "plunge": op.plunge or preset.plunge, "safe_z": job.machine.as_mill().safe_z,
+                "region": region_dict(region) if isinstance(op, vcarve.VEngrave) else None,
+                "simplified": simple is not region, "simple": region_dict(simple), "cap": region_dict(cap),
+                "missed": None if missed is None else {
+                    "area": missed.area, "parts": len(polygons(missed)),
+                    "holes": sum(len(q.interiors) for q in polygons(missed))},
+                "thin": None if thin is None else to_dict(thin), "widest": widest,
+            })
+        except InputError:
+            pass
+        try:
+            tp = op.generate(job)
+        except InputError as e:
+            entry["error"] = {"text": str(e), "code": e.code}
+            out.append(entry)
+            continue
         tp_dict = json.loads(json.dumps(to_dict(tp)))
         if golden is not None:
             with gzip.open(GOLDEN_DIR / golden / "toolpaths.json.gz", "rt", encoding="utf-8") as f:
@@ -675,20 +781,14 @@ def record_carves() -> dict[str, Any]:
         nc = to_gcode(job, [tp], precision=3, arcs=False)
         prog = gcode.parse(nc, strict=False)
         found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=tp.rpm)
-        out.append({
-            "name": name, "covers": covers, "machine_id": job_data["machine_id"], "stock": job_data["stock"],
-            "label": op.label, "tool": tool.id, "max_depth": depth, "reference_z": ref,
-            "stepdown": op.stepdown or preset.stepdown, "feed": op.feed or preset.feed,
-            "plunge": op.plunge or preset.plunge, "rpm": tp.rpm, "safe_z": job.machine.as_mill().safe_z,
-            "simplified": simple is not region,
-            "simple": json.loads(json.dumps(to_dict(_region_from_shapely(polygons(simple))))),
-            "cap": json.loads(json.dumps(to_dict(_region_from_shapely(polygons(cap))))),
-            "golden": golden, "moves": None if golden is not None else _moves(tp_dict),
-            "findings": [to_dict(f) for f in found],
+        entry.update({
+            "rpm": tp.rpm, "golden": golden, "moves": None if golden is not None else _moves(tp_dict),
+            "op_findings": tp_dict["findings"], "findings": [to_dict(f) for f in found],
         })
+        out.append(entry)
     return {
         "format": "gcodile-vcarve-carve-fixture",
-        "version": 1,
+        "version": 2,
         "recorded_by": "scripts/record_ops_fixtures.py",
         "environment": rec._environment_info(),
         "cases": out,
