@@ -1,5 +1,5 @@
 // Headless runner for the bench comparison (bench/engines/gcarve.py): a spec JSON in, posted G-code files out.
-// Written for cnc-gcodile against gcarve-core's public API; it is built only in bench/.cache, next to a local copy of
+// Written for gcodile against gcarve-core's public API; it is built only in bench/.cache, next to a local copy of
 // gcarve, and nothing of gcarve is ever committed. Units in the spec are mm; gcarve-core works in inches.
 //
 //     gcarve-bench <spec.json> <out-dir>

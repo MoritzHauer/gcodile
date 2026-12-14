@@ -31,7 +31,7 @@ alone: `.venv/bin/python -m bench.run --cases B2-plain --repeat 1`. The cases ar
 A plain job is built once, on its own stock (`project.build_project` in `gcodile/project.py`). Only with
 `gcodile build --sheet` is it built a second time, as sheet load S1, the same single part nested on a board
 (`plan.parts_of_job`); with the default workers S1 then runs in a worker beside the own build. The baseline
-is measured after [#39](https://github.com/MoritzHauer/cnc-gcodile/pull/39) (D1), so B1, B2-plain and B2-clear build once, and the times in the diagram are
+is measured after #39 in the former private repo (D1), so B1, B2-plain and B2-clear build once, and the times in the diagram are
 those of that one build.
 
 ```mermaid
@@ -64,7 +64,7 @@ planning scales with the number of moves; see the sensitivity points in
 [01-introduction-and-goals.md](01-introduction-and-goals.md).
 
 With floor clearing (B2-clear) planning grows to 6.0 s, of which `vcarve.reached` takes 1.1 s (two calls, merged
-per cutter radius since [#34](https://github.com/MoritzHauer/cnc-gcodile/pull/34)).
+per cutter radius since #34 in the former private repo).
 
 ## 6.2 Inkscape Make (B6)
 

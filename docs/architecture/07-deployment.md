@@ -140,7 +140,7 @@ with inkex 1.2.2 in a separate venv (`.github/workflows/ci.yml`).
   extension opens a network connection (`scripts/fetch_bundled.py` and the opt-in bench comparison fetch files, on
   request only).
 - The web app runs `job.py` of any project it opens, without authentication; binding to 127.0.0.1 is the only
-  protection. Publishing it beyond the local machine ([issue #13](https://github.com/MoritzHauer/cnc-gcodile/issues/13))
+  protection. Publishing it beyond the local machine (issue #13 in the former private repo)
   would change this boundary (R5).
 - Inkscape passes data to the engine only as a JSON file and argv, and gets back stdout and files
   ([ADR 0002](adr/0002-inkscape-runs-the-engine-as-a-process.md)).
