@@ -29,6 +29,7 @@ gcodile-dialect = { version = "0.1.0", path = "crates/gcodile-dialect" }
 gcodile-geom = { version = "0.1.0", path = "crates/gcodile-geom" }
 gcodile-model = { version = "0.1.0", path = "crates/gcodile-model" }
 gcodile-ops = { version = "0.1.0", path = "crates/gcodile-ops" }
+gcodile-plan = { version = "0.1.0", path = "crates/gcodile-plan" }
 gcodile-post = { version = "0.1.0", path = "crates/gcodile-post" }
 gcodile-vcarve = { version = "0.1.0", path = "crates/gcodile-vcarve" }
 gcodile-verify = { version = "0.1.0", path = "crates/gcodile-verify" }

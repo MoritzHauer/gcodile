@@ -237,6 +237,8 @@ version = "0.1.0"
 dependencies = [
  "gcodile-dialect",
  "gcodile-model",
+ "gcodile-ops",
+ "gcodile-plan",
  "gcodile-post",
  "gcodile-vcarve",
  "gcodile-verify",

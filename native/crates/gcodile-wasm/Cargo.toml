@@ -13,6 +13,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 gcodile-dialect.workspace = true
 gcodile-model.workspace = true
+gcodile-ops.workspace = true
+gcodile-plan.workspace = true
 gcodile-post.workspace = true
 gcodile-vcarve.workspace = true
 gcodile-verify.workspace = true

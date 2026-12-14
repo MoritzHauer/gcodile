@@ -12,6 +12,7 @@ use std::alloc::{Layout, alloc, dealloc};
 use std::cell::RefCell;
 
 use crate::api::{self, ABI_VERSION, Answer};
+use crate::job;
 
 thread_local! {
     /// The last call's answer or message.
@@ -114,4 +115,11 @@ kernels! {
     gcodile_wasm_post => api::post,
     gcodile_wasm_simplify => api::simplify,
     gcodile_wasm_medial_paths => api::medial_paths,
+    gcodile_wasm_build => job::build,
+    gcodile_wasm_profile => job::profile,
+    gcodile_wasm_pocket => job::pocket,
+    gcodile_wasm_trace => job::trace,
+    gcodile_wasm_vcarve => job::vcarve,
+    gcodile_wasm_vengrave => job::vengrave,
+    gcodile_wasm_carved_diff => job::carved_diff,
 }

@@ -15,6 +15,7 @@
 //! A panic aborts: in a WebAssembly host it is a trap (`unreachable`), never a wrong answer.
 
 pub mod api;
+pub mod job;
 
 #[cfg(target_arch = "wasm32")]
 mod abi;
