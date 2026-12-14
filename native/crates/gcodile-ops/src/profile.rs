@@ -6,7 +6,8 @@ use gcodile_model::{
 };
 
 use crate::path::{
-    densify, norm, or_preset, pairwise_sum, remainder, searchsorted_right, signed_area, simplify,
+    densify, depth_levels, norm, or_preset, pairwise_sum, remainder, searchsorted_right,
+    signed_area, simplify,
 };
 use crate::{OpsError, RETRACT};
 
@@ -144,14 +145,7 @@ pub fn profile(
     };
 
     // stepdown is a maximum: spread the depth evenly, no thin last pass
-    let passes = (spec.depth / stepdown - 1e-9).ceil();
-    if passes.is_nan() || passes.is_infinite() {
-        return Err(OpsError::Input(format!(
-            "{}: depth {} and stepdown {stepdown} give no number of passes",
-            spec.label, spec.depth
-        )));
-    }
-    let n_passes = if passes > 0.0 { passes as usize } else { 0 };
+    let levels = depth_levels(&spec.label, spec.depth, stepdown)?;
     let safe_z = library.machine.as_mill()?.safe_z;
 
     let mut moves = vec![
@@ -163,8 +157,7 @@ pub fn profile(
     let mut z_prev = 0.0;
     let mut seq: Vec<usize> = Vec::with_capacity(n * 2);
     let mut s_seq: Vec<f64> = Vec::with_capacity(n * 2);
-    for i in 0..n_passes {
-        let level = spec.depth * (i + 1) as f64 / n_passes as f64;
+    for &level in &levels {
         let z_pass = -level;
         let order: Vec<usize> = (0..n).map(|j| (idx + j) % n).collect();
         let s_loc: Vec<f64> = order
