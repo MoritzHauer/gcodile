@@ -145,6 +145,7 @@ dependencies = [
 name = "gcodile-geom"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "gcodile-model",
  "i_overlay",
  "serde_json",
@@ -212,6 +213,7 @@ dependencies = [
  "boostvoronoi",
  "flate2",
  "gcodile-dialect",
+ "gcodile-geom",
  "gcodile-model",
  "gcodile-ops",
  "gcodile-post",

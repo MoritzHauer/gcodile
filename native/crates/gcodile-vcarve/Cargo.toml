@@ -9,8 +9,12 @@ publish.workspace = true
 # boostvoronoi type appears in this crate's public API (scripts/check_rust_layers.py, ADR 0014).
 # boostvoronoi pulls in ahash, held at 0.8.12 in Cargo.lock: 0.8.13 and later turn on getrandom/wasm_js for wasm32
 # (wasm-bindgen, js-sys). native/deny.toml bans them; keep `cargo update` from lifting it.
+# gcodile-geom (slices 2a and 2b): the cap offset, the V-engraving's region, the opened strokes, and its GEOS ports
+# for the simplified outline, the thin strokes and the widest place (target graph `vcarve --> geom`,
+# docs/architecture/target/README.md).
 [dependencies]
 boostvoronoi = { version = "0.11", default-features = false }
+gcodile-geom.workspace = true
 gcodile-model.workspace = true
 
 # tests only (dev-dependencies are exempt from the layer rules): the recorded Python toolpaths (flate2 reads the

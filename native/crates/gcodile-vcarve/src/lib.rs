@@ -7,6 +7,12 @@
 //! with `clear_floor` off). They take the simplified outline and the cap region from the caller, as GEOS gives
 //! them in Python, and agree with Python within `1e-6` mm (`tests/carve_parity.rs`).
 //!
+//! Slice 2a: the operations from their specs, [`vcarve`] (without floor clearing) and [`vengrave`], with the cap
+//! region, the V-engraving's region and the open-path warning built on `gcodile-geom`. Slice 2b: the simplified
+//! outline ([`simplify_outline`]), the thin-stroke warning ([`thin_strokes`]) and the widest place of a refused
+//! V-engraving ([`widest`]), on `gcodile-geom`'s ports of GEOS. They agree with Python within `1e-6` mm and give the
+//! same refusals (`tests/op_parity.rs`).
+//!
 //! A core crate (ADR 0014): no I/O, no threads, no clock, no third-party type in the public API.
 
 use core::fmt;
@@ -16,11 +22,18 @@ use gcodile_model::Move;
 mod canonical;
 mod carve;
 pub mod medial;
+mod op;
+mod outline;
 mod walk;
 
 pub use canonical::{TIE, canonical};
 pub use carve::{JOIN, MEDIAL_ERROR, OUTLINE, SIMPLIFY, carve_lines, carve_moves};
 pub use medial::{ClipPart, INT_LIMIT, MedialPath, SCALE, clip, medial_paths};
+pub use op::{
+    OpError, QUAD, SPECK, THIN_LONG, Widest, cap_region, open_paths, opened, thin_missed,
+    thin_strokes, vcarve, vengrave, vengrave_depth, vengrave_region, widest,
+};
+pub use outline::simplify_outline;
 pub use walk::{Cutting, Line3, closed_walk, cut_in_levels};
 
 /// Errors of [`medial_paths`].

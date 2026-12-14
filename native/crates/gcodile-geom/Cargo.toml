@@ -12,5 +12,7 @@ publish.workspace = true
 gcodile-model.workspace = true
 i_overlay = { version = "9.2", default-features = false }
 
+# tests only: flate2 reads the gzipped GEOS fixture (`tests/fixtures/geos_ports.json.gz`)
 [dev-dependencies]
+flate2.workspace = true
 serde_json.workspace = true

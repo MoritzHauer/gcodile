@@ -159,7 +159,10 @@ wrapping, air frame and arc fit; byte for byte with arcs off, with arcs on gated
 0013 says), `gcodile-geom` (core, depends only on `gcodile-model` and `i_overlay`; phase 5a's first slice, the
 geometry primitives only: `buffer` of a `Region` and `buffer_paths` of a `PathSet` with round, mitre or bevel joins and
 round or flat caps at GEOS's `quad_segs` or an arc tolerance, `union`, `difference`, `intersection`, `repair` with
-the effect of GEOS's `buffer(0)` (one lobe of a bow-tie), `area` and `hausdorff_distance`; no i_overlay type leaves
+the effect of GEOS's `buffer(0)` (one lobe of a bow-tie), `area` and `hausdorff_distance`; and, under `src/geos/` and GEOS's LGPL 2.1, ports of
+GEOS 3.14 that give its results to the bit: `topology_preserving_simplify`, `interior_point`,
+`maximum_inscribed_circle` and the predicates `is_valid`, `contains_point`, `distance_to_boundary`, `ring_distance`
+and `covers` (on GEOS's primitives, not a port of RelateNG); no i_overlay type leaves
 the crate, [ADR 0016](adr/0016-geometry-backend-and-tolerance-policy.md); its `tests/geos_entry.rs` ports the pure
 geometry of `tests/test_geos_entry.py`; known gap: `buffer_paths` with flat caps and mitre joins can differ from
 GEOS by up to 0.59 mm, which the engine never asks for (it uses mitre joins only on polygon buffers: `inlay.py`,
@@ -186,7 +189,7 @@ canonical order of both engines (a closed line counter-clockwise from its left-t
 end, ties within `TIE` broken left-top first, then by the first step); its `tests/trace_parity.rs` holds it on the
 golden trace of `pocket-and-trace` and on synthetic cases from the same script (`tests/fixtures/trace.json`): the same
 moves within `1e-6` mm and the same G-code bytes on every case (it takes no offset), the same checker findings; no
-kernel in `gcodile-py` yet), `gcodile-vcarve` (core, depends only on `gcodile-model` and `boostvoronoi`: `simplify`, the twin of
+kernel in `gcodile-py` yet), `gcodile-vcarve` (core, depends on `gcodile-model`, `gcodile-geom` and `boostvoronoi`: `simplify`, the twin of
 `gcodile/vcarve.py:simplify`, and `medial_paths`, the twin of `gcodile/medial.py:medial_paths_from_rings` on the
 same integer grid, with boostvoronoi as its Voronoi diagram; [ADR 0016](adr/0016-geometry-backend-and-tolerance-policy.md)
 keeps boostvoronoi inside this crate, and no boostvoronoi type leaves `medial.rs`. Its first V-carve slice:
@@ -195,8 +198,16 @@ keeps boostvoronoi inside this crate, and no boostvoronoi type leaves `medial.rs
 from the two GEOS areas Python makes, the simplified outline and the cap region, both put in `canonical` order
 (rings from their left-top point; the walk starts at the deepest end, left-top among ties within `TIE`); its `tests/carve_parity.rs` holds them to the Python engine on the golden plain V-carvings and V-engravings
 and on synthetic cases from `scripts/record_ops_fixtures.py` (`tests/fixtures/carve.json`): the same moves within
-`1e-6` mm, the same G-code bytes and the same checker findings on every case. The outline simplifier, the cap
-offset and floor clearing are still Python's), `gcodile-plan` (core, depends only on `gcodile-model` and `serde` so far, never on `gcodile-verify`, which in turn never reaches it, as ADR 0015 counts it with the generators: the build services' pure data, layer 2 of [target/README.md](target/README.md), with the file writing left to `gcodile-engine` (phase 5b); phase 5a's first slice: `plan_files(job_name, toolpaths, tool_order)`, the grouping of `gcodile/job.py`'s `build_job` (one `.nc` per cutter, `tool_order` first, then first use; `<job>_<n>_<tool>` with several files), `python_sum` (CPython's compensated float `sum`, so `Built.minutes` agrees bit for bit), `tool_changes`, `format_minutes` and `checker_names` (`Plan.tool_changes`, `plan.minutes`, `check.checker_names`), `setup_sheet(&SetupSheet)`, the twin of `gcodile/report.py`'s `setup_sheet` that renders a plain job's `SETUP.md` from data, and `file_summaries` and `toolpath_previews`, which fill the model's draft `VerifiedFileSummary` and `ToolpathPreview` (no Python producer yet); each file's findings and run time come in as data from the checker, since `check.estimate_minutes` stays in `gcodile-verify`; its `tests/plan_parity.rs` holds it to whole `build_job` runs of the eight plain milling golden jobs (not the inlay pair `notch-inlay-nc`) and synthetic ones, to `report.setup_sheet` on constructed data and to the minute helpers, all recorded by `scripts/record_plan_fixtures.py`: the same files and the same `SETUP.md` bytes, the run-time total exactly; nesting, the plan sheet, stacks, plates and inlays stay Python for now; no kernel in `gcodile-py`), `gcodile-verify` (core, depends only on `gcodile-model`,
+`1e-6` mm, the same G-code bytes and the same checker findings on every case. Slice 2a: `vcarve` and `vengrave`,
+the operations from their specs without floor clearing, with the cap offset, the V-engraving's region and the
+open-path warning on `gcodile-geom` and every refusal; its `tests/op_parity.rs` holds them to the same gates on the
+same cases, the cap vertex for vertex. Slice 2b: `simplify_outline`, `thin_strokes` (`VCarve._thin`) and `widest`
+(the refused V-engraving's widest place) on `gcodile-geom`'s GEOS ports, held to GEOS's outline, warning and widest
+place on GEOS's region; five V-engravings whose outline is simplified on `gcodile-geom`'s union and groove offset leave
+Python's toolpath (an offset vertex is the first divergence) and are held to the strict tier on GEOS's region and,
+through `gcodile-verify`'s heightmap, to Python's carved result (deepest z, removed volume, cells within
+max(0.02, 0.002·d)). Floor
+clearing is still Python's), `gcodile-plan` (core, depends only on `gcodile-model` and `serde` so far, never on `gcodile-verify`, which in turn never reaches it, as ADR 0015 counts it with the generators: the build services' pure data, layer 2 of [target/README.md](target/README.md), with the file writing left to `gcodile-engine` (phase 5b); phase 5a's first slice: `plan_files(job_name, toolpaths, tool_order)`, the grouping of `gcodile/job.py`'s `build_job` (one `.nc` per cutter, `tool_order` first, then first use; `<job>_<n>_<tool>` with several files), `python_sum` (CPython's compensated float `sum`, so `Built.minutes` agrees bit for bit), `tool_changes`, `format_minutes` and `checker_names` (`Plan.tool_changes`, `plan.minutes`, `check.checker_names`), `setup_sheet(&SetupSheet)`, the twin of `gcodile/report.py`'s `setup_sheet` that renders a plain job's `SETUP.md` from data, and `file_summaries` and `toolpath_previews`, which fill the model's draft `VerifiedFileSummary` and `ToolpathPreview` (no Python producer yet); each file's findings and run time come in as data from the checker, since `check.estimate_minutes` stays in `gcodile-verify`; its `tests/plan_parity.rs` holds it to whole `build_job` runs of the eight plain milling golden jobs (not the inlay pair `notch-inlay-nc`) and synthetic ones, to `report.setup_sheet` on constructed data and to the minute helpers, all recorded by `scripts/record_plan_fixtures.py`: the same files and the same `SETUP.md` bytes, the run-time total exactly; nesting, the plan sheet, stacks, plates and inlays stay Python for now; no kernel in `gcodile-py`), `gcodile-verify` (core, depends only on `gcodile-model`,
 `gcodile-dialect` and `thiserror`: the independent checker of ADR 0015. `check`, the twin of `gcodile/check.py`'s
 rules with the same finding codes; `heightmap`, the twin of `gcodile/heightmap.py` with the deepest-pass tracking;
 and `sweep`, the twin of `gcodile/sweep.py`'s exact surface quadtree and V-bit engagement), and `gcodile-py` (leaf,
