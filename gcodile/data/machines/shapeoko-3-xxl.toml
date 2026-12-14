@@ -1,5 +1,5 @@
 # Shapeoko 3 XXL gantry mill. For wood, plastics and (carefully) aluminium.
-# Sources: owner's machine data; FLKA course slides (docs/reference/flka-shapeoko).
+# Sources: owner's machine data; FLKA course slides (third-party, not in the repo).
 # Values marked ESTIMATE are not measured; they only feed checks and run-time estimates.
 
 schema = 1

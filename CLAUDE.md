@@ -35,7 +35,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # once
 
 ## Data provenance
 - `gcodile/data/tools/mill.toml` presets are starting values from the FLKA Shapeoko checklist and the upper limit for now. `flute_length` is estimated, except on the cutters the owner has (`owned = true`).
-- Original sources: `docs/reference/`.
+- The original FLKA course material is third-party and not in the repo; `docs/machines/shapeoko-3-xxl.md` and `mill.toml` hold our own summary of it.
 - Never raise a value silently. Feeds, speeds or power above the library only on the owner's explicit request.
 
 ## Before saying "done"

@@ -42,7 +42,7 @@ design (shapely) -> operations -> toolpath -> G-code -> parse -> check -> simula
 - **Caching.** None: `out/` is rebuilt on every build. The workflow keeps a hash of the project state
   (`workflow/build.py`, `_state_hash`) but uses it only to mark a result stale.
 - **Provenance.** Profile values marked `VERIFY` (assumption) or `ESTIMATE` (rough number); tool presets from
-  the FLKA Shapeoko checklist ([docs/reference/](../reference/)).
+  the FLKA Shapeoko checklist (third-party, not in the repo).
 - **Performance fitness functions.** `bench/` (B1-B7, G1): line counts and accuracy guards on every push, time
   budgets nightly (`.github/workflows/bench.yml`).
 - **Golden fixtures.** `tests/golden/` holds 9 frozen reference cases recorded from committed repo inputs by

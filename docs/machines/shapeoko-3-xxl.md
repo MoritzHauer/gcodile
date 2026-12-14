@@ -1,8 +1,8 @@
 # Shapeoko 3 XXL
 
 Machine profile: `gcodile/data/machines/shapeoko-3-xxl.toml`. The procedure below is the one at the FLKA
-makerspace, condensed from its course slides and checklist (originals in
-`docs/reference/flka-shapeoko/`, German). The checklist does not replace the machine introduction.
+makerspace, condensed from its course slides and checklist (the originals
+are the makerspace's, German, and not in this repo). The checklist does not replace the machine introduction.
 
 ## Facts
 - 3-axis gantry mill for soft materials: wood, plastics, aluminium only with care
