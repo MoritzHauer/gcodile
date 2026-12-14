@@ -1,4 +1,4 @@
-# cnc-gcodile
+# gcodile
 
 A code-first toolchain for DIY projects on CNC mills and lasers. It takes an idea, an image or an
 AI session and turns it into a machine-ready file. Before anything runs, it checks the file

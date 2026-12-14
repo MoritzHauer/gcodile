@@ -1,4 +1,4 @@
-# cnc-gcodile – notes for AI sessions
+# gcodile – notes for AI sessions
 
 General, code-first toolchain for DIY mill and laser projects. Vision and phases: `ROADMAP.md`.
 The repo language is English (code, comments, docs, setup sheets). The owner often writes in German. Answer them in German.

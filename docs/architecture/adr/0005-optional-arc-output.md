@@ -51,7 +51,7 @@ all.
   - V-carve files shrink to about a third: B2-plain goes to 15,639 lines and 379 kB, with the path within
     0.003 mm of the lines. Measured on 53d6923 with `post.to_gcode(job, toolpaths, arcs=True)` on
     `bench.cases.b2_job(False)`, against the same call with arcs off; the measurement is in
-    [#38](https://github.com/MoritzHauer/cnc-gcodile/pull/38).
+    #38 in the former private repo.
   - The checker judges arcs from any software to 0.005 mm.
 - Harder:
   - Files from other software that contain arcs now fail the check on a profile without `arcs = true`. Such a
