@@ -74,7 +74,7 @@ installed and ABI-compatible, `gcodile/_native.py` loads it lazily (`GCODILE_NAT
 pure Python and `GCODILE_NATIVE=1` requires it. `test-native` installs the wheel and runs the Python suite without
 the slow tests, the project builds and the cheap bench guards with `GCODILE_NATIVE=1`; the pure-Python fallback is
 the `test` job, which has no wheel. The workspace's `gcodile-geom` (phase 5a's geometry primitives), `gcodile-ops` (phase 5a's milling operations: Profile,
-Pocket, Trace), `gcodile-plan` (phase 5a's pure-data job orchestration) and gcodile-geom's i_overlay closure
+Pocket, Trace), `gcodile-plan` (phase 5a's pure-data job orchestration), `gcodile-render` (phase 5b's PNG previews, on `tiny-skia` 0.12 and `png` 0.18 with their closure, among them `bytemuck`, `arrayref`, `arrayvec`, `strict-num`, `fdeflate`, `flate2`, `miniz_oxide`, `crc32fast`; no I/O) and gcodile-geom's i_overlay closure
 (`i_overlay` 9.2, `i_float`, `i_shape`, `i_tree`, `i_key_sort`, `libm`; default features off, so no rayon) are in no
 shipped artefact yet: the wheel does not link them, and the headless `gcodile_wasm.wasm` below does (CI only,
 never published). Workspace crates stay `publish = false` until a project licence is chosen (OD6).
