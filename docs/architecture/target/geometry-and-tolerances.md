@@ -114,6 +114,44 @@ difference across `TIE` itself still does, and that is what the `CURVE_TOL` rule
   `gcodile/gcode.py:151`) and ten times the arc-fit tolerance (`ARC_TOL` = 0.002 mm, `gcodile/post.py:83`), and well
   under what a hobby router holds (about 0.1 mm).
 
+### Removed material for flat cutters: the interim Rust-only gate
+
+ADR 0016 asks for a flat and ball ideal surface in `bench/metrics.py` and guards on B1 and the pocket cases before a
+`gcodile-ops` kernel can pass gate A or B. Those do not exist yet. **Owner decision 2026-12-14 (option B):** until
+they do, the gate is implemented Rust-only, as an interim form of the ADR's bench gate. It adds no Python metric, no
+`bench/baseline.json` row and no guard, and it does not replace them: gate A (the PyO3 kernel) stays blocked until
+the bench gate exists. The ADR's decision text is unchanged.
+
+- **Where:** `removed_material_no_worse_than_python` in `native/crates/gcodile-ops/tests/profile_parity.rs`,
+  `pocket_parity.rs` and `trace_parity.rs` (shared code in `tests/removed_material/mod.rs`), on every non-refusal case
+  of the recorded fixtures: all Profile cases (B1 is `heart-profile`, from `projects/heart`), all Pocket cases and all
+  Trace cases. `removed_material_gate_catches_a_shallow_cut` shows the gate fails on a worse toolpath.
+- **How:** the recorded Python toolpath and the Rust toolpath of a case are swept with the real flat cutter on one grid
+  (`gcodile-verify`'s exact sweep, 0.1 mm cells) and compared with one ideal surface made from the drawing and the
+  cutter radius `r` alone (distance fields; neither engine's offset is used). Cells within two cells of an edge of the
+  ideal cut are not judged.
+- **Ideal surface (flat cutters; a ball end mill is not covered: the exact sweep does not support it and no fixture
+  uses one):** height `-depth` where the cutter can reach, 0 elsewhere.
+  - Profile: every point within `r` of the contour the centre follows, at distance `r` from the part's outer ring
+    (outside: the unbounded side; inside: the part; on: the ring). A corner or notch the disc cannot enter stays
+    standing and counts as expected leftover. In a straight tab span the cells whose whole reach lies inside the span
+    are at the tab top; the zone around a tab end or a bent tab is not judged. Parts with holes are not judged.
+  - Pocket: the opening of the cutting shape (shape plus clearance, islands standing) by the cutter disc.
+  - Trace: every point within `r` of a drawn line.
+- **Metrics:** `max_gouge`, `max_left`, `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2`, `parts_lost` as in
+  `bench/metrics.py`; `floor_rms` (the RMS error over the cells that should be cut) stands in for `wall_rms`, because
+  the walls of a flat cut are vertical; `worst_bite` is the checker's deepest-cut value (`check.info.cut_depth` and
+  its siblings) on each posted toolpath.
+- **Rule per metric:** Rust <= Python + max(1e-3, 1 % of Python).
+- **Measured (2026-12-14):** the rule holds on every judged case, and Rust and Python are equal to four digits on every
+  metric, as the toolpaths agree to 1e-6 mm on all but three pockets. `max_gouge`, `max_left`, `floor_uncut_mm2`,
+  `parts_lost` and `floor_rms` are 0 on all Profile and Trace cases. The ideal surface leaves these residuals, equal in
+  both engines and not diagnosed: `outside_cut_mm2` 3.28 on the sail pocket and the right stock-edge relief pocket
+  (two cases with relief polygons), 31.92 on `b2-vcarve-clear`'s floor clearing; `gap-stays` (the seam test, a gap the
+  seam must not close) 1.84 `floor_uncut_mm2`, `max_left` 2.0, `floor_rms` 0.122. The gate holds Rust to Python, so
+  these do not fail it; they show where the ideal surface is coarser than the generators' own rules.
+- **Run time:** about 12 s (Profile), 15 s (Pocket) and 3 s (Trace) in a debug test build.
+
 A looser hard gate or a looser diagnostic bound is a new ADR, never a test edit. A kernel that fails its gates after
 one fix round (one follow-up PR that changes the kernel, never a gate) stays Python, and the decision is written down
 ([roadmap.md](roadmap.md), phase 4's kill criterion).

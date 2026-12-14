@@ -23,6 +23,8 @@
 //!   the Python toolpath posted and checked the same way. `tests/test_verify_parity.py` holds the two checkers to
 //!   the same findings; the Python checker on the Rust output needs a Python binding, which this slice has not.
 
+mod removed_material;
+
 use std::collections::BTreeMap;
 
 use gcodile_dialect::{Dialect, parse};
@@ -510,4 +512,162 @@ fn refusals() {
         profile(&nan, &case.stock, &lib),
         Err(OpsError::Geom(_))
     ));
+}
+
+/// Whether a run of points keeps within 0.01 mm of the chord from its first to its last point.
+fn straight(run: &[Point2]) -> bool {
+    let (a, b) = (run[0], run[run.len() - 1]);
+    let len = (b.x - a.x).hypot(b.y - a.y);
+    len > 0.0
+        && run
+            .iter()
+            .all(|p| ((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)).abs() / len <= 0.01)
+}
+
+/// The middle, along the path, of each run of feed moves at the tab top in the last pass, and whether that tab is
+/// straight (`last_pass_tabs` takes the chord's middle, which is off the contour where a tab spans a corner). A run
+/// that the lap's start or end cuts short has no known middle: each of its points stands as an unjudged centre.
+fn tab_middles(tp: &Toolpath, tab_top: f64) -> Vec<(Point2, bool)> {
+    let deepest = tp.moves.iter().map(|m| m.z).fold(f64::INFINITY, f64::min);
+    let first_deep = tp
+        .moves
+        .iter()
+        .position(|m| (m.z - deepest).abs() < 1e-9)
+        .expect("a deepest move");
+    let deep = |z: f64| z < tab_top - 1e-9;
+    let mut out = Vec::new();
+    let mut run: Vec<Point2> = Vec::new();
+    let mut bracketed = false; // the move before the run was deeper than the tab top
+    let mut prev_deep = false;
+    let close =
+        |run: &mut Vec<Point2>, bracketed: bool, ends_deep: bool, out: &mut Vec<(Point2, bool)>| {
+            if run.is_empty() {
+                return;
+            }
+            if bracketed && ends_deep {
+                let len: f64 = run
+                    .windows(2)
+                    .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+                    .sum();
+                let mut left = len / 2.0;
+                let mut mid = run[0];
+                for w in run.windows(2) {
+                    let d = (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
+                    if left <= d && d > 0.0 {
+                        let t = left / d;
+                        mid = Point2::new(
+                            w[0].x + t * (w[1].x - w[0].x),
+                            w[0].y + t * (w[1].y - w[0].y),
+                        );
+                        break;
+                    }
+                    left -= d;
+                }
+                out.push((mid, straight(run)));
+            } else {
+                out.extend(run.iter().map(|&p| (p, false)));
+            }
+            run.clear();
+        };
+    for m in &tp.moves[first_deep..] {
+        if !m.is_rapid() && (m.z - tab_top).abs() < 1e-9 {
+            if run.is_empty() {
+                bracketed = prev_deep;
+            }
+            run.push(Point2::new(m.x, m.y));
+        } else {
+            close(&mut run, bracketed, deep(m.z), &mut out);
+        }
+        prev_deep = deep(m.z);
+    }
+    close(&mut run, bracketed, false, &mut out);
+    out
+}
+
+/// The removed-material gate (ADR 0016) on every profile case, B1 (`heart-profile`) included: the Python and the Rust
+/// toolpath against the flat-cutter ideal surface of `removed_material`; Rust no worse than Python on every metric.
+#[test]
+fn removed_material_no_worse_than_python() {
+    use removed_material::{Ideal, Tabs, measure, row, violations, worst_bite};
+    let lib = library();
+    let mut bad = Vec::new();
+    for case in cases() {
+        let Ok((want, _, _)) = &case.expected else {
+            continue;
+        };
+        if !case.spec.shape.holes.is_empty() {
+            // the contour is the outer ring's: the holes take no part in it, and the ideal here has no model of them
+            println!("{:44} not judged: the part has holes", case.name);
+            continue;
+        }
+        let got = profile(&case.spec, &case.stock, &lib).expect("rust toolpath");
+        let tool = &lib.tools[&case.spec.tool];
+        let tabs = case.spec.tabs.as_ref().map(|t| {
+            let top = -case.stock.thickness + t.height;
+            Tabs {
+                centres: tab_middles(want, top),
+                width: t.width,
+                top,
+            }
+        });
+        let side = match case.spec.side {
+            ProfileSide::Outside => "outside",
+            ProfileSide::Inside => "inside",
+            ProfileSide::On => "on",
+        };
+        let ideal = Ideal::Profile {
+            ring: &case.spec.shape.outer.points,
+            side,
+            tabs,
+        };
+        let bites = (
+            worst_bite(&findings_of(want, &case, &lib)),
+            worst_bite(&findings_of(&got, &case, &lib)),
+        );
+        match measure(&ideal, tool, case.spec.depth, want, &got, bites) {
+            Ok((p, r, cell)) => {
+                println!("{}", row(&case.name, cell, &p, &r));
+                bad.extend(
+                    violations(&p, &r)
+                        .into_iter()
+                        .map(|v| format!("{}: {v}", case.name)),
+                );
+            }
+            Err(e) => println!("{:44} not judged: {e}", case.name),
+        }
+    }
+    assert!(bad.is_empty(), "removed material got worse: {bad:#?}");
+}
+
+/// The gate has teeth: B1's Rust toolpath cut 1 mm too shallow is worse than Python on the floor, and it says so.
+#[test]
+fn removed_material_gate_catches_a_shallow_cut() {
+    use removed_material::{Ideal, measure, violations};
+    let lib = library();
+    let case = cases()
+        .into_iter()
+        .find(|c| c.name == "heart-profile")
+        .expect("B1 case");
+    let Ok((want, _, _)) = &case.expected else {
+        panic!("heart-profile is not a refusal");
+    };
+    let mut shallow = profile(&case.spec, &case.stock, &lib).expect("rust toolpath");
+    for m in &mut shallow.moves {
+        if !m.is_rapid() {
+            m.z += 1.0;
+        }
+    }
+    let ideal = Ideal::Profile {
+        ring: &case.spec.shape.outer.points,
+        side: "outside",
+        tabs: None,
+    };
+    let tool = &lib.tools[&case.spec.tool];
+    let (p, r, _) =
+        measure(&ideal, tool, case.spec.depth, want, &shallow, (None, None)).expect("measured");
+    let bad = violations(&p, &r);
+    assert!(
+        bad.iter().any(|v| v.starts_with("floor_uncut_mm2")),
+        "{bad:?}"
+    );
 }

@@ -22,6 +22,8 @@
 //!   Python checker's findings on the Python toolpath, and so does the Python toolpath posted and checked the same
 //!   way.
 
+mod removed_material;
+
 use gcodile_dialect::{Dialect, parse};
 use gcodile_model::{
     Finding, LibraryData, Move, Point2, PostContext, Stock, Toolpath, TraceSpec,
@@ -531,4 +533,39 @@ fn refusals() {
         trace(&bad, &case.stock, &lib),
         Err(OpsError::Geom(_))
     ));
+}
+
+/// The removed-material gate (ADR 0016) on every trace case: the Python and the Rust toolpath against the
+/// flat-cutter ideal surface of `removed_material`; Rust no worse than Python on every metric.
+#[test]
+fn removed_material_no_worse_than_python() {
+    use removed_material::{Ideal, measure, row, violations, worst_bite};
+    let lib = library();
+    let mut bad = Vec::new();
+    for case in cases() {
+        let Ok((want, _)) = &case.expected else {
+            continue;
+        };
+        let got = trace(&case.spec, &case.stock, &lib).expect("rust toolpath");
+        let tool = &lib.tools[&case.spec.tool];
+        let ideal = Ideal::Trace {
+            lines: &case.spec.lines.lines,
+        };
+        let bites = (
+            worst_bite(&findings_of(want, &case, &lib)),
+            worst_bite(&findings_of(&got, &case, &lib)),
+        );
+        match measure(&ideal, tool, case.spec.depth, want, &got, bites) {
+            Ok((p, r, cell)) => {
+                println!("{}", row(&case.name, cell, &p, &r));
+                bad.extend(
+                    violations(&p, &r)
+                        .into_iter()
+                        .map(|v| format!("{}: {v}", case.name)),
+                );
+            }
+            Err(e) => println!("{:44} not judged: {e}", case.name),
+        }
+    }
+    assert!(bad.is_empty(), "removed material got worse: {bad:#?}");
 }

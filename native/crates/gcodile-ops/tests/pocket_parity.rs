@@ -30,6 +30,8 @@
 //!   Python checker's findings on the Python toolpath, and so does the Python toolpath posted and checked the same
 //!   way.
 
+mod removed_material;
+
 use std::collections::BTreeMap;
 
 use gcodile_dialect::{Dialect, parse};
@@ -642,4 +644,52 @@ fn refusals() {
         pocket(&bad, &case.stock, &lib),
         Err(OpsError::Geom(_))
     ));
+}
+
+/// The removed-material gate (ADR 0016) on every pocket case: the Python and the Rust toolpath against the
+/// flat-cutter ideal surface of `removed_material`; Rust no worse than Python on every metric.
+#[test]
+fn removed_material_no_worse_than_python() {
+    use removed_material::{Ideal, Polygon, measure, row, violations, worst_bite};
+    fn rings(region: &gcodile_model::Region) -> Vec<Polygon<'_>> {
+        region
+            .polygons
+            .iter()
+            .map(|p| {
+                std::iter::once(&p.outer)
+                    .chain(&p.holes)
+                    .map(|r| r.points.as_slice())
+                    .collect()
+            })
+            .collect()
+    }
+    let lib = library();
+    let mut bad = Vec::new();
+    for case in cases() {
+        let Ok((want, _, _)) = &case.expected else {
+            continue;
+        };
+        let got = pocket(&case.spec, &case.stock, &lib).expect("rust toolpath");
+        let tool = &lib.tools[&case.spec.tool];
+        let ideal = Ideal::Pocket {
+            shape: rings(&case.spec.shape),
+            clearance: case.spec.clearance.as_ref().map(rings).unwrap_or_default(),
+        };
+        let bites = (
+            worst_bite(&findings_of(want, &case, &lib)),
+            worst_bite(&findings_of(&got, &case, &lib)),
+        );
+        match measure(&ideal, tool, case.spec.depth, want, &got, bites) {
+            Ok((p, r, cell)) => {
+                println!("{}", row(&case.name, cell, &p, &r));
+                bad.extend(
+                    violations(&p, &r)
+                        .into_iter()
+                        .map(|v| format!("{}: {v}", case.name)),
+                );
+            }
+            Err(e) => println!("{:44} not judged: {e}", case.name),
+        }
+    }
+    assert!(bad.is_empty(), "removed material got worse: {bad:#?}");
 }

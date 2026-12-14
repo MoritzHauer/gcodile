@@ -315,7 +315,9 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     lines back and forth, closed ones lap after lap, nearest line next, with a canonical order, start and winding in
     both engines), within `1e-6` mm and the same G-code bytes on all 23 of its golden and recorded cases and the
     same findings, as it takes no offset (`tests/trace_parity.rs`); no PyO3 kernel yet,
-    since gate A needs the flat-cutter ideal surface first (ADR 0016);
+    since gate A needs the flat-cutter ideal surface in the bench first (ADR 0016); an interim Rust-only
+    removed-material gate holds the three operations to the Python engine
+    ([geometry-and-tolerances.md](geometry-and-tolerances.md#removed-material-for-flat-cutters-the-interim-rust-only-gate));
   - `gcodile-vcarve` (the full V-carve with levels, multi-cutter floor clearing, corner ladders and V-engrave).
     **Started**: the carving without floor clearing from its two GEOS areas (the simplified outline and the cap
     region, recorded): the medial lines clipped to the depth, the cap contour joined to their loose ends, the walk in
