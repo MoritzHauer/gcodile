@@ -305,7 +305,8 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
   - `gcodile-geom` on geo / i_overlay and boostvoronoi (no third-party types in its public API). **Started**: the
     geometry primitives on i_overlay (offset, booleans, `buffer(0)` repair) and the Rust port of the entry tests'
     pure geometry; the medial graph moves in later;
-  - `gcodile-ops` (existing milling operations: profile with tabs, pocket, trace/engrave, shared passes). **Started**:
+  - `gcodile-ops` (existing milling operations: profile with tabs, pocket, trace/engrave, shared passes). **Started**
+    (shared passes done: `path::depth_levels`, one helper for the depth levels of all three operations):
     the profile with tabs, on `gcodile-geom`, within `1e-6` mm of the Python engine on the golden and recorded cases
     (`tests/profile_parity.rs`); the pocket (offset rings, islands, the 0.1 µm mitre seam, ramps and links, the
     canonical cut order of both engines), within `1e-6` mm and the same G-code bytes on 24 of its 27 golden and

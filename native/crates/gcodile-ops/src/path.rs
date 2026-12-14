@@ -3,6 +3,26 @@
 
 use gcodile_model::{Move, Point2};
 
+/// The depth levels of an operation as positive depths below the stock top: `depth` spread evenly over passes of at
+/// most `stepdown` (`ceil(depth / stepdown - 1e-9)` of them, no thin last pass), as every Python `generate` computes
+/// them. `label` names the operation in the refusal of a stepdown that gives no number of passes.
+pub(crate) fn depth_levels(
+    label: &str,
+    depth: f64,
+    stepdown: f64,
+) -> Result<Vec<f64>, crate::OpsError> {
+    let passes = (depth / stepdown - 1e-9).ceil();
+    if passes.is_nan() || passes.is_infinite() {
+        return Err(crate::OpsError::Input(format!(
+            "{label}: depth {depth} and stepdown {stepdown} give no number of passes"
+        )));
+    }
+    let n_passes = if passes > 0.0 { passes as usize } else { 0 };
+    Ok((0..n_passes)
+        .map(|i| depth * (i + 1) as f64 / n_passes as f64)
+        .collect())
+}
+
 /// Python's `x or default` on an optional number: unset and zero both take the default.
 pub(crate) fn or_preset(v: Option<f64>, preset: f64) -> f64 {
     v.filter(|&x| x != 0.0).unwrap_or(preset)

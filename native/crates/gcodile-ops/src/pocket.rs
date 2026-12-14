@@ -7,7 +7,9 @@ use gcodile_model::{
     LibraryData, Move, PocketSpec, Point2, Polygon2D, Region, Stock, Toolpath, format_g,
 };
 
-use crate::path::{densify, norm, or_preset, searchsorted_right, signed_area, simplify};
+use crate::path::{
+    densify, depth_levels, norm, or_preset, searchsorted_right, signed_area, simplify,
+};
 use crate::{OpsError, RETRACT};
 
 /// Segments per quarter circle of every pocket buffer (shapely's default `quad_segs=16`).
@@ -465,16 +467,9 @@ pub fn pocket(
         k += 1;
     }
 
-    let passes = (spec.depth / stepdown - 1e-9).ceil();
-    if passes.is_nan() || passes.is_infinite() {
-        return Err(OpsError::Input(format!(
-            "{}: depth {} and stepdown {stepdown} give no number of passes",
-            spec.label, spec.depth
-        )));
-    }
-    let n_passes = if passes > 0.0 { passes as usize } else { 0 };
-    let levels: Vec<f64> = (0..n_passes)
-        .map(|i| -spec.depth * (i + 1) as f64 / n_passes as f64)
+    let levels: Vec<f64> = depth_levels(&spec.label, spec.depth, stepdown)?
+        .into_iter()
+        .map(|d| -d)
         .collect();
     let first = &regions[0].outer.points;
     let mut moves = vec![Move::at(first[left_top(first)], safe, None)];

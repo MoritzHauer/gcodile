@@ -5,7 +5,7 @@ use core::cmp::Ordering;
 use gcodile_geom::GeomError;
 use gcodile_model::{LibraryData, Move, Point2, Stock, Toolpath, TraceSpec};
 
-use crate::path::{densify, norm, or_preset, signed_area, simplify};
+use crate::path::{densify, depth_levels, norm, or_preset, signed_area, simplify};
 use crate::pocket::{TIE, cmp_left_top, left_top};
 use crate::{OpsError, RETRACT};
 
@@ -120,16 +120,9 @@ pub fn trace(spec: &TraceSpec, stock: &Stock, library: &LibraryData) -> Result<T
             spec.label
         )));
     }
-    let passes = (spec.depth / stepdown - 1e-9).ceil();
-    if passes.is_nan() || passes.is_infinite() {
-        return Err(OpsError::Input(format!(
-            "{}: depth {} and stepdown {stepdown} give no number of passes",
-            spec.label, spec.depth
-        )));
-    }
-    let n_passes = if passes > 0.0 { passes as usize } else { 0 };
-    let levels: Vec<f64> = (0..n_passes)
-        .map(|i| -spec.depth * (i + 1) as f64 / n_passes as f64)
+    let levels: Vec<f64> = depth_levels(&spec.label, spec.depth, stepdown)?
+        .into_iter()
+        .map(|d| -d)
         .collect();
 
     let ends: Vec<Point2> = todo.iter().flat_map(|p| [p[0], p[p.len() - 1]]).collect();
