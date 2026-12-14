@@ -323,6 +323,15 @@ def test_verifier_reaches_only_model_and_dialect_in_the_workspace() -> None:
                  "allowed workspace deps: gcodile-dialect, gcodile-model")
 
 
+def test_formats_reaches_only_model_in_the_workspace() -> None:
+    assert layers.ALLOWED_WORKSPACE_DEPS["gcodile-formats"] == frozenset({"gcodile-model"})
+    ok = verify_base().dep("gcodile-formats", "gcodile-model").dep("gcodile-formats", "roxmltree")
+    assert errors(ok) == []
+    bad = verify_base().dep("gcodile-formats", "gcodile-model").dep("gcodile-formats", "gcodile-geom")
+    assert_fails(bad, "layer rule: gcodile-formats must not depend on gcodile-geom",
+                 "allowed workspace deps: gcodile-model")
+
+
 # -- dialect and plan ------------------------------------------------------------------------------------------------
 
 def test_dialect_without_post_and_plan_without_verify_pass() -> None:
