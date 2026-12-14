@@ -121,6 +121,8 @@ jobs:
         run: python3 ../scripts/check_wasm_imports.py target/wasm32-unknown-unknown/release/gcodile_wasm.wasm
       - name: Golden cases in Node through gcodile-wasm, empty import object (the large cases run with --all)
         run: node crates/gcodile-wasm/node/run_goldens.mjs target/wasm32-unknown-unknown/release/gcodile_wasm.wasm
+      - name: Whole jobs in Node through gcodile-wasm, spec to posted G-code and findings, against the goldens and the Q3 time gate (ADR 0016)
+        run: node crates/gcodile-wasm/node/run_jobs.mjs target/wasm32-unknown-unknown/release/gcodile_wasm.wasm --all
       - name: Zero-WASI component smoke - core module for wasm32-unknown-unknown, zero imports, component new
         working-directory: native/tools/component-smoke
         run: |
