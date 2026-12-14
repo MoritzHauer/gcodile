@@ -159,7 +159,9 @@ one fix round (one follow-up PR that changes the kernel, never a gate) stays Pyt
 ### Whole-job times in WebAssembly
 
 Time gate B of the table above, measured in the release `gcodile_wasm.wasm` (2,591,422 bytes, zero imports) under
-Node 20 by `native/crates/gcodile-wasm/node/run_jobs.mjs --all --runs 3`, CI's `rust-wasm` job without `--runs`.
+Node 20 by `native/crates/gcodile-wasm/node/run_jobs.mjs --all --runs 3`. The nightly Bench workflow's `wasm-jobs` job
+runs it without `--runs` as the hard time gate; CI's `rust-wasm` job runs it on every push with `--time-warn`, so parity
+fails a push but a case over its budget only warns there (owner decision 2026-12-14: runner speed varies).
 A case is one call of the `build` kernel from the recorded `input.json` (a `JobSpec`): the operations (`gcodile-ops`,
 `gcodile-vcarve` with floor clearing), one file per tool (`gcodile-plan`), the posted G-code (`gcodile-post`) and the
 checker on every file after the earlier ones (`gcodile-verify`), including the request's and the answer's JSON. It

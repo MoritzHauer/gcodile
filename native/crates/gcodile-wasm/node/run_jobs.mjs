@@ -2,7 +2,9 @@
 // G-code and the checker's findings in one call (phase 5a, ADR 0014 and ADR 0016's time gate B). No npm packages. The
 // module is instantiated with an empty import object, so it must import nothing.
 //
-//   node native/crates/gcodile-wasm/node/run_jobs.mjs <gcodile_wasm.wasm> [--all] [--case name]...
+//   node native/crates/gcodile-wasm/node/run_jobs.mjs <gcodile_wasm.wasm> [--all] [--case name]... [--time-warn]
+// --time-warn reports a case over its Q3 budget as WARN without failing the run (CI on every push, where runner speed
+// varies); parity failures still fail. The nightly Bench workflow runs without it, so the time gate is hard there.
 //
 // Every case sends its recorded `input.json` (a `JobSpec`) and the library as TOML text to the `build` kernel, which
 // runs the operations (gcodile-ops, gcodile-vcarve), writes one file per tool (gcodile-plan, gcodile-post) and
@@ -335,12 +337,13 @@ async function main() {
   const args = process.argv.slice(2);
   const wasmPath = args[0];
   if (!wasmPath || wasmPath.startsWith("--")) {
-    console.error("usage: node run_jobs.mjs <gcodile_wasm.wasm> [--all] [--case name]... [--runs n]");
+    console.error("usage: node run_jobs.mjs <gcodile_wasm.wasm> [--all] [--case name]... [--runs n] [--time-warn]");
     process.exit(2);
   }
   const option = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
   const runs = Number(option("--runs")[0] ?? 1);
   const only = option("--case");
+  const timeWarn = args.includes("--time-warn");
   const names = only.length ? only : Object.keys(CASES).filter((n) => args.includes("--all") || !CASES[n].large);
   const { instance, module } = await WebAssembly.instantiate(readFileSync(wasmPath), {});
   const imports = WebAssembly.Module.imports(module);
@@ -357,8 +360,8 @@ async function main() {
     try {
       const r = runCase(ctx, name, runs);
       const over = r.seconds > r.budget;
-      if (over) failed += 1;
-      console.log(`${over ? "FAIL" : "ok  "} ${name}${r.label ? ` (${r.label})` : ""}: ${r.files} files, ${r.moves} moves, ` +
+      if (over && !timeWarn) failed += 1;
+      console.log(`${over ? (timeWarn ? "WARN" : "FAIL") : "ok  "} ${name}${r.label ? ` (${r.label})` : ""}: ${r.files} files, ${r.moves} moves, ` +
         `whole job ${r.seconds.toFixed(2)} s of ${r.budget} s (without the checker ${r.generated.toFixed(2)} s)` +
         `${over ? " OVER THE TIME GATE" : ""}`);
       for (const s of r.summary) console.log(`       ${s}`);
