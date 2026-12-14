@@ -158,12 +158,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcodile-ops"
+version = "0.1.0"
+dependencies = [
+ "gcodile-geom",
+ "gcodile-model",
+]
+
+[[package]]
 name = "gcodile-vcarve"
 version = "0.1.0"
 dependencies = [
  "boostvoronoi",
  "gcodile-geom",
  "gcodile-model",
+ "gcodile-ops",
 ]
 
 [[package]]
