@@ -38,7 +38,7 @@ What this means:
 - **The ratios look bad, but the absolute times fit the budgets.** A 9-13x slower pocket offset is 0.08-0.19 s, far
   inside quality goal Q3 ([01-introduction-and-goals.md](../01-introduction-and-goals.md): at most 5 s for profiles
   and pockets, 30 s for a V-carved line). The pure-Rust backend is acceptable for WebAssembly hosts. Whole-job times
-  on it are **not measured yet**; phase 5a's gate measures them.
+  on it are measured: [Whole-job times in WebAssembly](#whole-job-times-in-webassembly).
 - **The largest case drifts most.** geo and clipper2-rust both reached 0.021 mm against GEOS on the scaled pocket
   with 10 levels. Both Rust libraries agree with each other better than with shapely there, which points at GEOS's own
   simplification of the buffer input. That error grows with the offset distance, so the distance to GEOS is a
@@ -156,6 +156,37 @@ A looser hard gate or a looser diagnostic bound is a new ADR, never a test edit.
 one fix round (one follow-up PR that changes the kernel, never a gate) stays Python, and the decision is written down
 ([roadmap.md](roadmap.md), phase 4's kill criterion).
 
+### Whole-job times in WebAssembly
+
+Time gate B of the table above, measured in the release `gcodile_wasm.wasm` (2,591,422 bytes, zero imports) under
+Node 20 by `native/crates/gcodile-wasm/node/run_jobs.mjs --all --runs 3`, CI's `rust-wasm` job without `--runs`.
+A case is one call of the `build` kernel from the recorded `input.json` (a `JobSpec`): the operations (`gcodile-ops`,
+`gcodile-vcarve` with floor clearing), one file per tool (`gcodile-plan`), the posted G-code (`gcodile-post`) and the
+checker on every file after the earlier ones (`gcodile-verify`), including the request's and the answer's JSON. It
+leaves out what `build_job` also does and the bench's whole job therefore includes: the simulation previews (PNG),
+the milled-result analysis, the SVG and `SETUP.md`. One warm instance, the best of three runs (the instance has
+cut the case before), measured **2026-12-14** on an Intel Core i5-6200U (2.3 GHz, 4 threads, one used), Linux, Node
+v20.19.2. **ESTIMATE** for any other host: CI's runners differ and a case near its budget can fail there.
+
+| Case | Kind | Moves | Whole job | Of it without the checker | Budget (Q3) | Verdict |
+|---|---|---:|---:|---:|---:|---|
+| B1, `heart-profile` | profile | 2,251 | 0.06 s | 0.03 s | 5 s | within |
+| `pocket-and-trace` | 5 pockets, profile, trace | 4,374 | 0.12 s | 0.12 s | 5 s | within |
+| `star-clear` | V-carve with floor clearing | 8,257 | 6.81 s | 4.06 s | 30 s | within |
+| B2-plain, `b2-vcarve-plain` | V-carved text | 44,934 | 12.79 s | 1.25 s | 30 s | within |
+| B2-clear, `b2-vcarve-clear` | V-carved text, floor clearing | 49,719 | 24.15 s | 9.76 s | 30 s | within, 80 % of the budget |
+
+- **The budget is 5 s for profiles and pockets and 30 s for V-carved text** (01-introduction-and-goals.md, Q3;
+  ADR 0016's gate B), not 5 s for every job. Read as a flat 5 s, B2-plain and B2-clear and `star-clear` would miss it.
+- **Where the time goes in B2-clear:** 14.4 s of 24.2 s is the checker (the exact V-bit sweep behind
+  `check.cut.too_deep` and the engagement, on the V-bit's 48,753 moves, with the end mill's file as `before`), 9.8 s is
+  the generators and the writer; the floor clearing and the medial walk are in the latter. A host that shows the toolpath
+  first and checks after it (`check: false` on the kernel) has the toolpaths and G-code after 9.8 s.
+- Linear memory after the five cases, one instance: 190.6 MiB (the peak: it never shrinks).
+- For comparison, bench B2-plain takes 11.1 s through `gcodile build` in Python
+  ([01-introduction-and-goals.md](../01-introduction-and-goals.md)), and that includes the previews and the sheet the
+  Node run leaves out, so the two are not a like-for-like pair.
+
 ## Test oracles
 
 | Oracle | What it guards | Phase |
@@ -165,7 +196,7 @@ one fix round (one follow-up PR that changes the kernel, never a gate) stays Pyt
 | **Golden fixtures** (recorded in phase 1a) | `tests/golden/<case>/` (9 frozen cases covering profiles, V-engrave, pockets/trace, B2 plain/clear V-carve, star clearing, precision-5 inlay `.nc` strict checking, adversarial checker inputs, and medial/GEOS edge cases): plain JSON `input.json`, `parsed.json`, `findings.json`, `metrics.json`, and `manifest.json`, with `expected*.nc.gz`, `toolpaths.json.gz`, and `medial_paths.json.gz` stored using deterministic gzip (`mtime=0`, no embedded filename, level 9); protocol v3 message fixtures follow in phase 2 | recorded from the Python engine via `scripts/record_goldens.py` with `GCODILE_SETTINGS` isolated to an empty temporary directory and repo-only source checks; `manifest.json` stores SHA-256 checksums of decompressed content; `tests/test_goldens.py` verifies byte-identical G-code posted from recorded toolpaths plus exact finding codes/levels/texts on recorded G-code (numerics within `1e-6`), and checks regenerated toolpaths and medial paths within `1e-6 mm` on coordinates/`rho` (never exact float equality or float-byte hashes); frozen; changed only via `--record` in a PR that says why |
 | **The Python checker** | every generator's output, Python or Rust | all |
 | **Differential tests** | the Python kernel against the Rust kernel on the same inputs, plus a property test on random polygons | phase 4 on |
-| **WebAssembly smoke** | the same golden cases run in Node from the headless `gcodile-wasm` build, plus zero-WASI component smoke checks | phase 4 (verifier and medial walk), phase 5a (full milling core) |
+| **WebAssembly smoke** | the same golden cases run in Node from the headless `gcodile-wasm` build, plus zero-WASI component smoke checks | phase 4 (verifier and medial walk), phase 5a (full milling core: `run_jobs.mjs` runs whole jobs from the spec, tiers as the Rust parity tests, and measures gate B) |
 | **gcarve** | a black-box comparison only, never read as source (its licence forbids redistribution; risk K5) | bench comparison, as today |
 
 ## Entry tests for GEOS-dependent behaviour

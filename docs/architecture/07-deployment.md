@@ -73,11 +73,11 @@ published before OD6); the other three platforms of the matrix below are still o
 installed and ABI-compatible, `gcodile/_native.py` loads it lazily (`GCODILE_NATIVE=auto`); `GCODILE_NATIVE=0` forces
 pure Python and `GCODILE_NATIVE=1` requires it. `test-native` installs the wheel and runs the Python suite without
 the slow tests, the project builds and the cheap bench guards with `GCODILE_NATIVE=1`; the pure-Python fallback is
-the `test` job, which has no wheel. The workspace's `gcodile-geom` (phase 5a's geometry primitives), `gcodile-ops` (phase 5a's milling operations, so
-far Profile and Pocket), `gcodile-plan` (phase 5a's pure-data job orchestration) and gcodile-geom's
-i_overlay closure (`i_overlay` 9.2, `i_float`, `i_shape`, `i_tree`, `i_key_sort`, `libm`; default features off, so no
-rayon) are in no shipped artefact yet: neither the wheel nor the WebAssembly artefacts below link them, and CI only
-builds and tests them with the workspace, wasm32 included. Workspace crates stay `publish = false` until a project licence is chosen (OD6).
+the `test` job, which has no wheel. The workspace's `gcodile-geom` (phase 5a's geometry primitives), `gcodile-ops` (phase 5a's milling operations: Profile,
+Pocket, Trace), `gcodile-plan` (phase 5a's pure-data job orchestration) and gcodile-geom's i_overlay closure
+(`i_overlay` 9.2, `i_float`, `i_shape`, `i_tree`, `i_key_sort`, `libm`; default features off, so no rayon) are in no
+shipped artefact yet: the wheel does not link them, and the headless `gcodile_wasm.wasm` below does (CI only,
+never published). Workspace crates stay `publish = false` until a project licence is chosen (OD6).
 
 ## Headless WebAssembly and the component smoke
 
@@ -87,7 +87,7 @@ both `wasm32-unknown-unknown` with zero imports (`scripts/check_wasm_imports.py`
 
 | Artefact | Size (release) | What runs it |
 |---|---|---|
-| `gcodile_wasm.wasm` (`native/crates/gcodile-wasm`) | 1,418,089 bytes | Node 20, empty import object: `run_goldens.mjs` |
+| `gcodile_wasm.wasm` (`native/crates/gcodile-wasm`) | 2,591,422 bytes (1,418,089 before the milling core was wired in, phase 5a) | Node 20, empty import object: `run_goldens.mjs` (kernels) and `run_jobs.mjs` (whole jobs, spec to posted G-code and findings, with the Q3 time gate) |
 | `gcodile_component_smoke.wasm` core module (`native/tools/component-smoke`) | 1,029,485 bytes | `wasm-tools component new` (1.264.0) |
 | its component (`gcodile:smoke/smoke`) | 1,029,706 bytes | Wasmtime 51.0.1 with an empty linker: `native/tools/component-host` |
 
@@ -108,6 +108,11 @@ The checker's cost is the exact V-bit sweep (`check.cut.too_deep` and the engage
 run on the same machine: the default golden set in 7.1 s wall, `--all` in 111 s, ending with 8.3 MiB and 65.3 MiB of
 linear memory in its one long-lived instance (linear memory never shrinks, so these are the peaks of the whole run,
 not of one case).
+
+Whole jobs in the headless `gcodile_wasm.wasm` under Node (`run_jobs.mjs`, phase 5a): B1 0.06 s, B2-plain 12.8 s and
+B2-clear 24.2 s, the last of them 14.4 s of it the checker; the table, method and machine are in
+[geometry-and-tolerances.md](target/geometry-and-tolerances.md#whole-job-times-in-webassembly). The component's fuel
+and memory for B1 and B2-clear are not measured yet (the component smoke exports `check` and `medial-paths` only).
 
 ## Platform matrix
 

@@ -267,7 +267,8 @@ step running in `native/`:
   with Rust 1.90. The same job then holds the headless build to ADR 0014's zero-import rule and to the goldens:
   `scripts/check_wasm_imports.py` fails on any import of the linked `gcodile_wasm.wasm` (`wasm-tools print`;
   tests: `tests/test_check_wasm_imports.py`), and `native/crates/gcodile-wasm/node/run_goldens.mjs` instantiates it
-  in Node 20 with an empty import object and runs the golden cases under ADR 0015/0016's tolerances (below). It
+  in Node 20 with an empty import object and runs the golden cases under ADR 0015/0016's tolerances (below);
+  `run_jobs.mjs` then runs whole jobs from their specs under the same tiers and the Q3 time gate. It
   builds the component smoke's core module, checks it for zero imports, wraps it with `wasm-tools component new`
   and runs `cargo deny` on the smoke's own `Cargo.lock` under the same `native/deny.toml`. Tool versions are
   pinned (`wasm-tools@1.264.0`, `cargo-deny@0.22.3`, the smoke's `wit-bindgen` in its lock). Every cargo, `cargo deny` and maturin step that resolves the
@@ -284,7 +285,17 @@ returns 0 with the JSON answer or 1 with the refusal's message, both read with `
 `gcodile_wasm_output_len()` (valid until the next call); `gcodile_wasm_abi_version()` is 1. Kernels: `version`,
 `load_machine`, `load_tools`, `parse` (`gcodile-dialect`), `check` (`gcodile-verify`, with the run time),
 `heightmap` and `vbit_engagement` (the verify heightmap and exact-sweep kernels, as `check` calls them), `post`
-(`gcodile-post`), `simplify` and `medial_paths` (`gcodile-vcarve`). It defines the build's one
+(`gcodile-post`), `simplify` and `medial_paths` (`gcodile-vcarve`), and, since phase 5a, the whole-job kernels
+(`src/job.rs`): `build` runs a `JobSpec` (every operation through `gcodile-ops` Profile, Pocket and Trace and
+`gcodile-vcarve` `plan` and `vengrave`, one file per tool through `gcodile-plan`, the writer, and the checker on each
+file after the earlier ones) and answers the toolpaths, the notes and, per file, the posted G-code, the generator's and
+the checker's findings and the run time; `profile`, `pocket`, `trace`, `vcarve` and `vengrave` do the same for one
+operation spec on a stock; `carved_diff` compares two files' carved surfaces cell by cell (the parity tests' gate
+for a pinned exception). Their requests carry the library as TOML text (`machine_toml`, `tools_toml`,
+`materials_toml`, `dialect_toml`), may switch the checker off (`check: false`) and set the writer's `precision`; a
+pocket's relief (`clearance`) comes in with its spec, since `prepare_pockets` stays Python's. A refusal is status 1
+with the Python message, as everywhere. The new exports only add to the ABI, so `gcodile_wasm_abi_version()` stays 1.
+It defines the build's one
 `__getrandom_v03_custom` (risk K13): boostvoronoi's `ahash` seeds itself through getrandom, so without the hook the
 module would import `env.__getrandom_v03_custom`. The hook is a SplitMix64 stream from a fixed seed, deterministic per
 instance and call order (a fresh instance making the same calls in the same order gets the same bytes on any host),
@@ -299,6 +310,18 @@ max(2, 1 %), rho within 1e-6, Hausdorff in (x, y, rho) within max(1e-4, xy_error
 kept, every left-out move within the tolerance of its chord). The default set, run in CI, covers every kernel:
 `checker-adversarial`, `heart-profile`, `pocket-and-trace`, `star-clear`, `medial-and-geos-edge`; `--all` adds
 `sign-vengrave`, both B2 V-carves and the inlay pair.
+
+`node/run_jobs.mjs <wasm> [--all] [--case name] [--runs n]` (same rules, sharing `node/common.mjs`) runs whole jobs
+through `build` from the recorded `input.json`: `heart-profile` (B1), `pocket-and-trace`, `star-clear` and with `--all`
+`b2-vcarve-plain` and `b2-vcarve-clear` (B2-clear). It holds each toolpath to the tiers of the Rust parity tests, never
+looser: strict (every move within 1e-6 mm, the file byte-equal to `expected*.nc`, the recorded findings) except the
+pinned exceptions where `gcodile-geom`'s offset leaves GEOS's (the floor clearing and the V carving of both
+V-carvings under `plan_parity.rs`'s carved-result tier, the holes pocket of `pocket-and-trace` under
+`pocket_parity.rs`'s); and it fails when a whole job exceeds the Q3 budget (5 s for profiles and pockets, 30 s for
+V-carved text). The measured times are in
+[geometry-and-tolerances.md](target/geometry-and-tolerances.md#whole-job-times-in-webassembly). `sign-vengrave` and
+`notch-inlay-nc` are not run: the first's tier needs the GEOS region of `carve.json`, the second is an inlay pair
+(phase 6).
 
 `gcodile-component-smoke` (`native/tools/component-smoke/`, excluded from the workspace, its own `Cargo.lock`) is a
 Component Model guest on `wit-bindgen` whose world `gcodile:smoke/smoke` (`wit/smoke.wit`) exports `check` (a JSON
