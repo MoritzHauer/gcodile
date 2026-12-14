@@ -15,7 +15,8 @@
 //! - the carved result, through `gcodile-verify`'s heightmap on the golden corpus's 0.05 mm grid: the same deepest z
 //!   within [`DEEPEST_TOL`], the removed volume within [`VOLUME_SHARE`], at most [`OFF_CELLS`] of the cut cells off
 //!   by more than ADR 0016's bound max(0.02, 0.002 d);
-//! - the checker's verdict on the posted toolpath: the golden findings, values within [`CHECK_VALUE`];
+//! - the checker's verdict on the posted toolpath, the V-bit's file checked with the end mill's as `before` (as `build_job`
+//!   does): the golden findings, values within [`CHECK_VALUE`], and no `check.cut.too_deep` on any toolpath;
 //! - a floor: the V-bit's moves agree with Python's strictly (within `GEOM_TOL`, rapid for rapid) up to at least
 //!   [`PREFIX_SHARE`] of the path (measured: walls, cap contour and rows to the inside-corner rings).
 //!
@@ -50,13 +51,6 @@ const OFF_CELLS: f64 = 0.10;
 const CHECK_VALUE: f64 = 1e-3;
 /// The run time estimate of an exception within this share of Python's (rows in another order: another travel).
 const RUNTIME_SHARE: f64 = 0.01;
-/// The one checker finding that is not Python's, pinned: (case, label, Rust's value, Python's value) of the deepest
-/// V-bit cut per pass. Python's is `check.info.vbit_cut_depth` (star-clear 0.5117 mm, b2-vcarve-clear 0.5077 mm), Rust's passes the limit
-/// (`stepdown + ENGAGE_TOL` = 0.52 mm) with 0.5212 and 0.5437 mm and is `check.cut.too_deep`.
-const CHECK_FLIPS: [(&str, &str, f64, f64); 2] = [
-    ("star-clear", "V carving", 0.521_190_1, 0.511_651_7),
-    ("b2-vcarve-clear", "V carving", 0.543_680_7, 0.507_674_6),
-];
 /// The V-bit's strictly matching prefix, at least this share of its moves.
 const PREFIX_SHARE: f64 = 0.5;
 
@@ -151,16 +145,33 @@ fn carved(tp: &Toolpath, stock: &Stock, lib: &LibraryData) -> Heightmap {
     simulate(&prog, stock, &lib.tools[&tp.tool_id], CELL).expect("simulated")
 }
 
-fn findings_of(tp: &Toolpath, stock: &Stock, lib: &LibraryData) -> Vec<Finding> {
+/// The checker's findings on `tp` posted alone; `earlier` are the plan's toolpaths cut before it, whose files the
+/// V-bit's per-pass depth is measured on (the floor they cleared is no material for it, as `build_job` checks).
+fn findings_of(
+    tp: &Toolpath,
+    earlier: &[Toolpath],
+    stock: &Stock,
+    lib: &LibraryData,
+) -> Vec<Finding> {
     let dialect = Dialect::from_toml(GRBL).expect("grbl.toml");
     let tool = lib.tools[&tp.tool_id].clone();
     let prog = parse(&posted(tp, stock, lib), false, &dialect);
+    let progs: Vec<_> = earlier
+        .iter()
+        .map(|e| {
+            (
+                parse(&posted(e, stock, lib), false, &dialect),
+                lib.tools[&e.tool_id].clone(),
+            )
+        })
+        .collect();
+    let before: Vec<_> = progs.iter().map(|(p, t)| (p, t)).collect();
     let preset = tool.presets.get(stock.resolve_preset(&lib.materials));
     let opts = CheckOptions {
         tool: Some(&tool),
         preset,
         strict_inlay: false,
-        before: &[],
+        before: &before,
         faced: 0.0,
         rpm: Some(i64::from(tp.rpm)),
     };
@@ -209,7 +220,7 @@ fn floor_clearing_matches_the_python_engine() {
         let got = plan(&spec, &stock, &lib).expect("plan");
         assert_eq!(got.notes, notes, "{case}: notes");
         assert_eq!(got.toolpaths.len(), want.len(), "{case}: toolpaths");
-        for (g, w) in got.toolpaths.iter().zip(&want) {
+        for (i, (g, w)) in got.toolpaths.iter().zip(&want).enumerate() {
             let name = format!("{case}: {}", w.label);
             assert_eq!(
                 (&g.tool_id, g.rpm, &g.label),
@@ -278,28 +289,21 @@ fn floor_clearing_matches_the_python_engine() {
                 "{name}: {off} of {cut} cells off"
             );
             let (fg, fw) = (
-                findings_of(g, &stock, &lib),
+                findings_of(g, &got.toolpaths[..i], &stock, &lib),
                 golden_findings(case, &w.tool_id),
             );
             assert_eq!(fg.len(), fw.len(), "{name}: findings {fg:?} != {fw:?}");
-            let flip = CHECK_FLIPS
-                .iter()
-                .find(|f| (f.0, f.1) == (case, w.label.as_str()));
+            assert!(
+                fg.iter().all(|f| f.code != "check.cut.too_deep"),
+                "{name}: too deep: {fg:?}"
+            );
             for (x, y) in fg.iter().zip(&fw) {
-                if let Some(&(_, _, rust, python)) = flip
-                    && y.code == "check.info.vbit_cut_depth"
-                {
-                    assert_eq!(
-                        x.code, "check.cut.too_deep",
-                        "{name}: the flip is gone; take it off CHECK_FLIPS"
+                if y.code == "check.info.vbit_cut_depth" {
+                    println!(
+                        "{name:45} per pass {:.4} mm, Python {:.4} mm",
+                        x.value.unwrap_or(f64::NAN),
+                        y.value.unwrap_or(f64::NAN)
                     );
-                    let (p, q) = (x.value.expect("value"), y.value.expect("value"));
-                    assert!(
-                        (p - rust).abs() <= 1e-4 && (q - python).abs() <= 1e-4,
-                        "{name}: {p} / {q}"
-                    );
-                    println!("{name:45} checker: {p:.4} mm per pass (over 0.52), Python {q:.4} mm");
-                    continue;
                 }
                 if y.code == "check.info.runtime" {
                     // another row order is another travel: the estimate within RUNTIME_SHARE
