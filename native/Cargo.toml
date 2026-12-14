@@ -8,6 +8,7 @@ members = [
     "crates/gcodile-plan",
     "crates/gcodile-post",
     "crates/gcodile-py",
+    "crates/gcodile-render",
     "crates/gcodile-vcarve",
     "crates/gcodile-verify",
     "crates/gcodile-wasm",
@@ -33,8 +34,10 @@ gcodile-plan = { version = "0.1.0", path = "crates/gcodile-plan" }
 gcodile-post = { version = "0.1.0", path = "crates/gcodile-post" }
 gcodile-vcarve = { version = "0.1.0", path = "crates/gcodile-vcarve" }
 gcodile-verify = { version = "0.1.0", path = "crates/gcodile-verify" }
+png = { version = "0.18", default-features = false }
 pyo3 = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "png-format"] }
 toml = "0.8"
