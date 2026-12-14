@@ -1,5 +1,5 @@
-//! The V-carving operations from their specs, the twins of `gcodile/vcarve.py`'s `VCarve.generate` without floor
-//! clearing and `VEngrave.generate` (phase 5a, slices 2a and 2b): the checks and refusals, the cap region, the
+//! The V-carving operations from their specs, the twins of `gcodile/vcarve.py`'s `VCarve.generate` and
+//! `VEngrave.generate` (phase 5a, slices 2a and 2b; the floor clearing is in `floor`): the checks and refusals, the cap region, the
 //! V-engraving's region (the closed shapes and the open lines widened to a groove), the simplified outline
 //! ([`simplify_outline`]), the open-path and thin-stroke warnings, the widest place a V-engraving is refused for, and
 //! the V-bit's toolpath from [`carve_lines`] and [`carve_moves`].
@@ -19,8 +19,7 @@ use gcodile_model::{
     Region, Severity, Stock, Toolpath, VCarveSpec, VEngraveSpec, VProfile, format_g,
 };
 
-use crate::carve::{carve_lines, carve_moves};
-use crate::outline::simplify_outline;
+use crate::floor::{CarvePlan, plan_carving};
 
 /// Segments per quarter circle of the offsets: cap contours, the V-engraving's grooves (`vcarve.py:QUAD`).
 pub const QUAD: u32 = 64;
@@ -47,12 +46,10 @@ pub enum OpError {
     UnknownName(String),
     /// The geometry backend refused the input (a non-finite coordinate).
     Geom(GeomError),
-    /// A part of the operation not ported yet: floor clearing.
-    NotPorted(String),
 }
 
 impl OpError {
-    fn input(message: String) -> Self {
+    pub(crate) fn input(message: String) -> Self {
         Self::Input {
             code: "INPUT".to_owned(),
             message,
@@ -64,7 +61,7 @@ impl fmt::Display for OpError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Input { message, .. } => f.write_str(message),
-            Self::UnknownName(msg) | Self::NotPorted(msg) => f.write_str(msg),
+            Self::UnknownName(msg) => f.write_str(msg),
             Self::Geom(e) => e.fmt(f),
         }
     }
@@ -88,7 +85,7 @@ impl From<ModelError> for OpError {
     }
 }
 
-fn round(quad_segs: u32) -> BufferStyle {
+pub(crate) fn round(quad_segs: u32) -> BufferStyle {
     BufferStyle {
         join: Join::Round,
         arc: ArcSteps::QuadSegs(quad_segs),
@@ -96,7 +93,7 @@ fn round(quad_segs: u32) -> BufferStyle {
 }
 
 /// Python's `x or default` for an optional number: `None` and 0 take the default.
-fn or_preset(v: Option<f64>, preset: f64) -> f64 {
+pub(crate) fn or_preset(v: Option<f64>, preset: f64) -> f64 {
     v.filter(|&x| x != 0.0).unwrap_or(preset)
 }
 
@@ -313,22 +310,26 @@ pub fn vengrave_region(spec: &VEngraveSpec) -> Result<Region, OpError> {
 }
 
 /// A V-carving's parameters, as `VCarve` holds them.
-struct Carving<'a> {
-    region: &'a Region,
-    open_lines: Option<&'a PathSet>,
-    tool: &'a str,
-    max_depth: f64,
-    reference_z: f64,
-    stepdown: Option<f64>,
-    feed: Option<f64>,
-    plunge: Option<f64>,
-    rpm: Option<u32>,
-    label: &'a str,
-    ridge: f64,
-    clear_floor: bool,
+pub(crate) struct Carving<'a> {
+    pub(crate) region: &'a Region,
+    pub(crate) open_lines: Option<&'a PathSet>,
+    pub(crate) tool: &'a str,
+    pub(crate) max_depth: f64,
+    pub(crate) reference_z: f64,
+    pub(crate) stepdown: Option<f64>,
+    pub(crate) feed: Option<f64>,
+    pub(crate) plunge: Option<f64>,
+    pub(crate) rpm: Option<u32>,
+    pub(crate) label: &'a str,
+    pub(crate) ridge: f64,
+    pub(crate) clear_floor: bool,
+    pub(crate) clearing: &'a [String],
 }
 
-fn tool_of<'a>(library: &'a LibraryData, id: &str) -> Result<&'a gcodile_model::Tool, OpError> {
+pub(crate) fn tool_of<'a>(
+    library: &'a LibraryData,
+    id: &str,
+) -> Result<&'a gcodile_model::Tool, OpError> {
     match library.tools.get(id) {
         Some(tool) => Ok(tool),
         None => Err(OpError::UnknownName(format!(
@@ -338,97 +339,16 @@ fn tool_of<'a>(library: &'a LibraryData, id: &str) -> Result<&'a gcodile_model::
     }
 }
 
-/// `VCarve.plan` without clearing end mills, its V-bit's toolpath: the checks, the final path, its moves and the
-/// findings; the floor clearing is not ported ([`OpError::NotPorted`] when there is a floor to clear).
-fn carve(c: &Carving<'_>, stock: &Stock, library: &LibraryData) -> Result<Toolpath, OpError> {
-    let tool = tool_of(library, c.tool)?;
-    let profile = VProfile::from_tool(tool)?;
-    let preset = tool.preset(stock.resolve_preset(&library.materials))?;
-    if c.max_depth > profile.usable_depth() + 1e-9 {
-        return Err(OpError::input(format!(
-            "{} cuts {:.2} mm deep at most, not {} mm",
-            tool.id,
-            profile.usable_depth(),
-            format_g(c.max_depth)
-        )));
-    }
-    if c.reference_z > 0.0 || -c.reference_z > c.max_depth {
-        return Err(OpError::input(
-            "reference_z must lie between the stock top and max_depth".to_owned(),
-        ));
-    }
-    if c.ridge <= 0.0 {
-        return Err(OpError::input(format!(
-            "{}: ridge must be above 0 mm",
-            c.label
-        )));
-    }
-    let (t, depth, reference) = (profile.tan(), c.max_depth, c.reference_z);
-    let stepdown = or_preset(c.stepdown, preset.stepdown);
-    let cap = cap_region(c.region, &profile, depth, reference)?;
-    let floor = buffer(c.region, -(depth + reference) * t, &round(QUAD))?;
-    if c.clear_floor && !floor.polygons.is_empty() {
-        return Err(OpError::NotPorted(format!(
-            "{}: clearing the floor of a V-carving is not ported yet (clear_floor)",
-            c.label
-        )));
-    }
-    let (simple, simplified) = simplify_outline(c.region, None)?;
-    let lines = carve_lines(&simple, simplified, &cap, &profile, depth, reference)
-        .map_err(|e| OpError::input(e.to_string()))?;
-    let moves = carve_moves(
-        &lines,
-        library.machine.as_mill()?.safe_z,
-        or_preset(c.feed, preset.feed),
-        or_preset(c.plunge, preset.plunge),
-        stepdown,
-        t,
-    )
-    .map_err(|e| OpError::input(e.to_string()))?;
-    let found: Vec<Finding> = c
-        .open_lines
-        .and_then(|lines| open_paths(lines, c.label))
-        .into_iter()
-        .chain(thin_strokes(c.region, &profile, reference, c.label)?)
-        .collect();
-    if !moves.iter().any(|m| m.feed.is_some() && m.z < -1e-9) {
-        let prefix = format!("{}: ", c.label);
-        let why = found
-            .iter()
-            .map(|f| f.text.strip_prefix(&prefix).unwrap_or(&f.text))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let why = if why.is_empty() {
-            "The region has no part the bit can enter (no area, or narrower than its flat tip)."
-        } else {
-            why.as_str()
-        };
-        return Err(OpError::Input {
-            code: "build.vcarve.empty".to_owned(),
-            message: format!(
-                "{}: nothing to cut with {}, so no file is made. {why}",
-                c.label, tool.id
-            ),
-        });
-    }
-    Ok(Toolpath {
-        tool_id: tool.id.clone(),
-        rpm: c.rpm.filter(|&r| r != 0).unwrap_or(preset.rpm),
-        moves,
-        label: c.label.to_owned(),
-        findings: found,
-    })
-}
-
-/// The V-bit's toolpath of a V-carving without floor clearing, the twin of `VCarve.generate`: the region's walls
-/// down to `max_depth` along its medial axis, and the cap contours at `max_depth` where the region is wider. The open
+/// The V-bit's toolpath of a V-carving, the twin of `VCarve.generate`: the region's walls
+/// down to `max_depth` along its medial axis, the cap contours at `max_depth` where the region is wider, and, with
+/// `clear_floor`, its rows over the floor and passes into the corners ([`plan`] with end mills). The open
 /// lines are left out with a warning, and so are the strokes narrower than the bit's flat tip ([`thin_strokes`]).
 ///
 /// # Errors
 /// [`OpError::Input`] with the Python message: clearing end mills (they need `plan`), a depth below the bit's
 /// usable depth, `reference_z` outside the stock top to `max_depth`, a ridge of 0 or less, a tool that is no V-bit,
 /// nothing to cut (code `build.vcarve.empty`); [`OpError::UnknownName`] for a tool or preset the library lacks;
-/// [`OpError::NotPorted`] when `clear_floor` is on and there is a floor to clear; [`OpError::Geom`] for a
+/// [`OpError::Geom`] for a
 /// coordinate that is not finite.
 pub fn vcarve(
     spec: &VCarveSpec,
@@ -441,24 +361,40 @@ pub fn vcarve(
             spec.label
         )));
     }
-    carve(
-        &Carving {
-            region: &spec.region,
-            open_lines: Some(&spec.open_lines),
-            tool: &spec.tool,
-            max_depth: spec.max_depth,
-            reference_z: spec.reference_z,
-            stepdown: spec.stepdown,
-            feed: spec.feed,
-            plunge: spec.plunge,
-            rpm: spec.rpm,
-            label: &spec.label,
-            ridge: spec.ridge,
-            clear_floor: spec.clear_floor,
-        },
-        stock,
-        library,
-    )
+    let plan = plan_carving(&carving_of(spec), stock, library, false)?;
+    Ok(plan
+        .toolpaths
+        .into_iter()
+        .next_back()
+        .expect("the V-bit's toolpath"))
+}
+
+fn carving_of(spec: &VCarveSpec) -> Carving<'_> {
+    Carving {
+        region: &spec.region,
+        open_lines: Some(&spec.open_lines),
+        tool: &spec.tool,
+        max_depth: spec.max_depth,
+        reference_z: spec.reference_z,
+        stepdown: spec.stepdown,
+        feed: spec.feed,
+        plunge: spec.plunge,
+        rpm: spec.rpm,
+        label: &spec.label,
+        ridge: spec.ridge,
+        clear_floor: spec.clear_floor,
+        clearing: &spec.clearing,
+    }
+}
+
+/// A V-carving with its floor clearing, the twin of `VCarve.plan`: one toolpath per cutter (the clearing end mills
+/// largest first, the V-bit last), the setup sheet's notes and the floor left uncut (see [`CarvePlan`]).
+///
+/// # Errors
+/// As [`vcarve`], and: a clearing end mill that is no flat cutter, not smaller than the one before, or listed
+/// without `clear_floor`.
+pub fn plan(spec: &VCarveSpec, stock: &Stock, library: &LibraryData) -> Result<CarvePlan, OpError> {
+    plan_carving(&carving_of(spec), stock, library, true)
 }
 
 /// The deepest a V-engraving's tip may go (`VEngrave.depth_limit`): `max_depth`, or what the bit (less
@@ -531,7 +467,7 @@ pub fn vengrave(
             2.0 * profile.radius_at_depth(depth)
         )));
     }
-    carve(
+    let plan = plan_carving(
         &Carving {
             region: &region,
             open_lines: None,
@@ -545,10 +481,17 @@ pub fn vengrave(
             label: &spec.label,
             ridge: RIDGE,
             clear_floor: false,
+            clearing: &[],
         },
         stock,
         library,
-    )
+        false,
+    )?;
+    Ok(plan
+        .toolpaths
+        .into_iter()
+        .next_back()
+        .expect("the V-bit's toolpath"))
 }
 
 /// mm: highest ridge the V-bit's floor rows leave, by default (`vcarve.py:RIDGE`).
@@ -603,15 +546,62 @@ mod tests {
     }
 
     #[test]
-    fn a_floor_to_clear_is_not_ported() {
+    fn a_floor_to_clear_is_cleared_by_the_v_bit_rows() {
         let region = square(10.0, 10.0, 20.0);
         let spec: VCarveSpec = serde_json::from_value(serde_json::json!({
             "region": region, "open_lines": {"lines": []}, "tool": "v-60deg-1f", "max_depth": 2.0,
         }))
         .expect("spec");
         assert!(spec.clear_floor);
-        let got = vcarve(&spec, &stock(), &library());
-        assert!(matches!(got, Err(OpError::NotPorted(_))), "{got:?}");
+        let got = vcarve(&spec, &stock(), &library()).expect("carved");
+        let plain = VCarveSpec {
+            clear_floor: false,
+            ..spec
+        };
+        let walls = vcarve(&plain, &stock(), &library()).expect("carved");
+        assert!(got.moves.len() > walls.moves.len());
+    }
+
+    fn clearing(mills: &[&str], clear_floor: bool) -> VCarveSpec {
+        serde_json::from_value(serde_json::json!({
+            "region": square(10.0, 10.0, 20.0), "open_lines": {"lines": []}, "tool": "v-60deg-1f",
+            "max_depth": 2.0, "clearing": mills, "clear_floor": clear_floor,
+        }))
+        .expect("spec")
+    }
+
+    #[test]
+    fn clearing_end_mills_are_checked() {
+        let refused = |spec: &VCarveSpec| match plan(spec, &stock(), &library()) {
+            Err(OpError::Input { message, .. }) => message,
+            other => panic!("{other:?}"),
+        };
+        let m = refused(&clearing(&["v-60deg-1f"], true));
+        assert!(
+            m.ends_with("v-60deg-1f is not a flat end mill and cannot clear the floor"),
+            "{m}"
+        );
+        let m = refused(&clearing(&["flat-2mm-2f", "flat-4mm-2f"], true));
+        assert!(
+            m.contains("list the clearing end mills largest first"),
+            "{m}"
+        );
+        let m = refused(&clearing(&["flat-4mm-2f"], false));
+        assert!(m.ends_with("clearing end mills need clear_floor"), "{m}");
+    }
+
+    #[test]
+    fn an_end_mill_clears_the_floor_before_the_v_bit() {
+        let got = plan(&clearing(&["flat-4mm-2f"], true), &stock(), &library()).expect("plan");
+        let tools: Vec<&str> = got.toolpaths.iter().map(|t| t.tool_id.as_str()).collect();
+        assert_eq!(tools, ["flat-4mm-2f", "v-60deg-1f"]);
+        assert_eq!(got.toolpaths[0].label, "V carving: floor clearing");
+        assert_eq!(got.notes.len(), 1, "{:?}", got.notes);
+        assert!(
+            got.notes[0].contains("cleared to within 0.05 mm"),
+            "{:?}",
+            got.notes
+        );
     }
 
     #[test]
