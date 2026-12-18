@@ -1,5 +1,5 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // a host-only test reads the recorded fixture
-//! `gcodile-formats` against the Python reader (`gcodile/laser/svg.py`, `gcodile/drawing.py`), on the cases
+//! `gcodile-formats` against the Python reader (`gcodile/formats/svg.py`, `gcodile/drawing.py`), on the cases
 //! `scripts/record_formats_fixtures.py` records into `tests/fixtures/formats.json`: every SVG of `tests/fixtures/`,
 //! some motif icons, and synthetic documents (units, viewBox forms, every path command, arcs, rects, circles,
 //! transforms, styles, colours, unsupported elements and bad input). The same subpaths (points within 1e-9 mm,

@@ -1,4 +1,4 @@
-//! The SVG reader, a port of `gcodile/laser/svg.py` (`read_svg`, `document`, `_walk`, `_subpaths`, `_path_d`).
+//! The SVG reader, a port of `gcodile/formats/svg.py` (`read_svg`, `document`, `_walk`, `_subpaths`, `_path_d`).
 //!
 //! It understands path (all commands), rect, circle, ellipse, line, polyline, polygon, groups with fill/stroke
 //! inheritance, `style` attributes and transforms. What it does not understand is reported in `problems`,

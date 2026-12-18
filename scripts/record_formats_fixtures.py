@@ -8,7 +8,7 @@ Usage:
 Runs under the same isolation as `scripts/record_goldens.py` (`GCODILE_SETTINGS` points at an empty directory).
 
 Cases, each an SVG text (the files are copied into the fixture, so the Rust test needs no repo path) and what
-`gcodile.laser.svg.read_svg` made of it:
+`gcodile.formats.svg.read_svg` made of it:
 - `svg`: every SVG of `tests/fixtures/` (the Inkscape files, the inlay files), every sixth motif icon of
   `gcodile/data/tools/icons/`, and synthetic documents for what no file reaches: units and viewBox forms, every
   path command, relative and smooth commands, arcs with both flags, rounded and plain rects, circles, ellipses,
@@ -22,7 +22,7 @@ Not recorded: the text of an XML syntax error (the parsers word it differently, 
 is compared) and DXF (Python has no DXF reader).
 
 `--verify` compares bytes, so it assumes the Python and matplotlib versions the fixture names under `environment`
-(matplotlib resolves colour names). Regenerate after a change to `gcodile/laser/svg.py` or `gcodile/drawing.py`, in a
+(matplotlib resolves colour names). Regenerate after a change to `gcodile/formats/svg.py` or `gcodile/drawing.py`, in a
 PR that says why. The goldens are never touched here.
 """
 from __future__ import annotations
@@ -198,7 +198,7 @@ def record() -> dict[str, Any]:
     rec = _load_recorder()
     rec.isolate_settings()
     from gcodile import drawing
-    from gcodile.laser.svg import read_svg
+    from gcodile.formats.svg import read_svg
 
     svg = []
     for name, text, cut in [*collect_files(), *synthetic()]:
