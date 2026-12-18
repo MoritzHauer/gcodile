@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/gcodile-dialect",
+    "crates/gcodile-formats",
     "crates/gcodile-geom",
     "crates/gcodile-model",
     "crates/gcodile-ops",
@@ -36,6 +37,7 @@ gcodile-vcarve = { version = "0.1.0", path = "crates/gcodile-vcarve" }
 gcodile-verify = { version = "0.1.0", path = "crates/gcodile-verify" }
 png = { version = "0.18", default-features = false }
 pyo3 = "0.29"
+roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
