@@ -98,7 +98,8 @@ def synthetic() -> list[tuple[str, str, str]]:
     add("units-inch-no-viewbox", _doc('<line x1="0" y1="0" x2="96" y2="0" stroke="#ff0000" stroke-width="0.1"/>',
                                       'width="2in" height="1in"'))
     add("units-cm-pt-pc", _doc('<line x1="1cm" y1="0" x2="2cm" y2="1pt" stroke="#ff0000" stroke-width="0.1"/>'
-                               '<rect x="1pc" y="2in" width="3mm" height="4px" stroke="#ff0000" fill="none" stroke-width="0.1"/>',
+                               '<rect x="1pc" y="2in" width="3mm" height="4px" stroke="#ff0000" '
+                               'fill="none" stroke-width="0.1"/>',
                                'width="10cm" height="5cm" viewBox="0 0 100 50"'))
     add("units-px-no-units", _doc('<rect width="10" height="10" stroke="#ff0000"/>', 'width="100" height="50"'))
     add("units-pt-warning", _doc('<rect width="10" height="10" stroke="#ff0000"/>', 'width="100pt" height="50pt"'))
@@ -111,7 +112,8 @@ def synthetic() -> list[tuple[str, str, str]]:
                                       'width="40mm" height="20mm" viewBox="0 0 20"'))
     add("no-size", _doc('<rect width="10" height="10" stroke="#ff0000"/>', ""))
     add("width-only", _doc('<rect width="10" height="10" stroke="#ff0000"/>', 'width="50mm" viewBox="0 0 100 50"'))
-    add("style-routing", _doc('<g style="stroke:#0000ff;stroke-width:2"><rect id="a" x="0" y="0" width="5" height="5" style="fill:red"/>'
+    add("style-routing", _doc('<g style="stroke:#0000ff;stroke-width:2">'
+                              '<rect id="a" x="0" y="0" width="5" height="5" style="fill:red"/>'
                               '<rect id="b" x="10" y="0" width="5" height="5" fill="#fff" stroke="none"/>'
                               '<polyline id="c" points="0,0 5,5" fill="#00ff00"/></g>'
                               '<path id="d" d="M 0 0 L 9 9" style="stroke:RED;fill:none"/>'
@@ -135,7 +137,8 @@ def synthetic() -> list[tuple[str, str, str]]:
                          '<g display="none"><rect width="1" height="1"/></g><g visibility="hidden"/>'
                          '<metadata/><title>t</title><desc>d</desc>'))
     add("mask-and-clip-nested", _doc('<g><clipPath id="c"/></g><defs><mask id="m"/></defs>'))
-    add("nested-svg-and-links", _stroke('<a><rect width="5" height="5"/></a><switch><rect x="10" width="5" height="5"/></switch>'
+    add("nested-svg-and-links", _stroke('<a><rect width="5" height="5"/></a>'
+                                        '<switch><rect x="10" width="5" height="5"/></switch>'
                                         '<svg><rect x="20" width="5" height="5"/></svg>'))
     add("root-transform-is-ignored", _doc('<rect width="5" height="5" stroke="#ff0000"/>',
                                           'width="100mm" height="50mm" viewBox="0 0 100 50" transform="translate(50 50)"'))
