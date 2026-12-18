@@ -17,9 +17,9 @@ from shapely.geometry import LineString, Polygon
 from shapely.strtree import STRtree
 
 from ..config import Machine
+from ..formats.svg import SubPath, SvgFile
 from ..problems import Finding
 from ..raster import erode, label, polygons
-from .svg import SubPath, SvgFile
 
 
 @dataclass

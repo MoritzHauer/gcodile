@@ -224,7 +224,7 @@ the same assertions. Line numbers are at the commit that added the tests.
 | `milled.py:309` | `_polys` of diagonal and saddle masks | part and hole counts, area in cells. The repair is a no-op: no binary mask gave an invalid ring |
 | `drawing.py:163` | `parse` of a drawn area | as for `motifs.py` |
 | `laser/check.py:201` | `check_svg` of a cut path | thin bow-tie: one neck warning, in the kept lobe; self-touching: one slit warning; without the repair the check raises |
-| `laser/svg.py:87`, `:96` | `SvgFile.engrave()`, `SvgFile.parts()` | as for `motifs.py` |
+| `formats/svg.py:87`, `:96` | `SvgFile.engrave()`, `SvgFile.parts()` | as for `motifs.py` |
 
 The bow-tie result is the one a port is most likely to miss: a non-zero or even-odd fill keeps both lobes, GEOS's
 `buffer(0)` keeps one.
