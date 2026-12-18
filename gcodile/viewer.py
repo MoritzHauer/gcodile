@@ -25,12 +25,12 @@ from shapely.ops import unary_union
 
 from .milled import DESIGN, GOUGED, MISSED
 from .plan import minutes
+from .project_build import ProjectBuild
 from .stack import pose_matrix, position_label, surface
 
 if TYPE_CHECKING:
     from .job import Built
     from .plan import Load
-    from .project import ProjectBuild
 
 E = html.escape
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml"}
