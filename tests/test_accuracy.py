@@ -97,13 +97,14 @@ def test_alignment_checks_resolved_layer_edges():
 
 
 def test_simulation_warns_about_missed_accessible_edge_and_wrong_radius(tmp_path):
+    from gcodile.design import design_of
     from gcodile.milled import analyse
     job = edge_job()
     # A legacy closed pocket file, checked against the same drawing with available edge relief.
     p = job.operations[0]
     legacy = gcode.parse(to_gcode(job, [p.generate(job)]))
     h, extent = sim.simulate(legacy, job.stock, job.tool(TOOL), res=.1)
-    result = analyse(job, h, extent, .1, tmp_path, view3d=False)
+    result = analyse(design_of(job), h, extent, .1, tmp_path, view3d=False)
     assert any("reachable pocket material remains" in f.text for f in result.findings)
     # Missing compensation: a centre line 2 mm too far out must be caught from parsed NC.
     shape = box(10, 10, 40, 35)
@@ -111,19 +112,20 @@ def test_simulation_warns_about_missed_accessible_edge_and_wrong_radius(tmp_path
     wrong = replace(job.operations[0], shape=shape.buffer(2))
     prog = gcode.parse(to_gcode(job, [wrong.generate(job)]))
     h, extent = sim.simulate(prog, job.stock, job.tool(TOOL), res=.1)
-    result = analyse(job, h, extent, .1, tmp_path, view3d=False)
+    result = analyse(design_of(job), h, extent, .1, tmp_path, view3d=False)
     assert result.gouged_area > 100
     assert any("cut away that the design keeps" in f.text for f in result.findings)
     assert any("0.15 mm XY" in f.text for f in result.findings)
 
 
 def test_deeper_pocket_is_not_reported_as_gouged(tmp_path):
+    from gcodile.design import design_of
     from gcodile.milled import analyse
     job = resolved(Job("nested", "shapeoko-3-xxl", Stock(60, 50, 6), [
         Pocket(box(10, 10, 50, 40), TOOL, 1), Pocket(box(20, 20, 35, 30), TOOL, 2)]))
     prog = gcode.parse(to_gcode(job, [o.generate(job) for o in job.operations]))
     h, extent = sim.simulate(prog, job.stock, job.tool(TOOL), res=.1)
-    assert analyse(job, h, extent, .1, tmp_path, view3d=False).gouged_area == 0
+    assert analyse(design_of(job), h, extent, .1, tmp_path, view3d=False).gouged_area == 0
 
 
 @pytest.mark.parametrize("angle", [0, 90, 180, 270])
