@@ -1144,7 +1144,7 @@ def build(p: Plate) -> dict:
     if not rows:
         quick.append(Finding("ERROR", "no machine files: nothing on the plate is milled or lasered"))
     everything = quick + [f for r in rows for f in r["findings"]]
-    report = {"built_at": datetime.datetime.now().isoformat(timespec="seconds"), "state": _state_hash(p),
+    report: dict[str, Any] = {"built_at": datetime.datetime.now().isoformat(timespec="seconds"), "state": _state_hash(p),
               "kind": KIND, "previews": {}, "depth": p.thickness, "layers": rows, "machines": machines,
               "findings": quick, "errors": sum(f.level == "ERROR" for f in everything),
               "warnings": sum(f.level == "WARNING" for f in everything),
