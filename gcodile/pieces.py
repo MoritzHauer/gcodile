@@ -27,7 +27,7 @@ from .ops import Pocket
 from .problems import InputError, UnknownName
 from .raster import polygons
 from .shapes import heart, min_width, soften, text
-from .stack import Layer, Piece
+from .stack_model import Layer, Piece
 
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 SHAPES = ("heart", "smiley", "star", "moon", "anchor", "boat", "fish", "sun")
