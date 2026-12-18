@@ -1,4 +1,5 @@
-"""Record the Python reference for `gcodile-formats`' parity test: `native/crates/gcodile-formats/tests/fixtures/formats.json`.
+"""Record the Python reference for the `gcodile-formats` parity test:
+`native/crates/gcodile-formats/tests/fixtures/formats.json`.
 
 Usage:
     .venv/bin/python scripts/record_formats_fixtures.py           # rewrite the fixture
@@ -29,7 +30,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
