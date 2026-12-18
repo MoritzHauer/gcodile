@@ -13,7 +13,7 @@ from shapely.geometry import GeometryCollection, LineString, box
 
 from gcodile import check, gcode, inlay_model
 from gcodile.config import Stock, load_machine, load_materials, load_tools, machine_ids
-from gcodile.job import Job
+from gcodile.job import Job, resolved
 from gcodile.model import (
     FINDING_CODES,
     LEGACY_ALIASES,
@@ -91,7 +91,7 @@ def test_stock_data_resolves_preset_without_io():
     assert s.resolve_preset(mats) == "wood"
     assert StockData(100.0, 60.0, 8.0, material="foam").resolve_preset(mats) == "foam"
     assert isinstance(Stock(100.0, 60.0, 8.0, material="multiplex"), StockData)
-    assert Stock(100.0, 60.0, 8.0, material="multiplex").preset == "wood"
+    assert Stock(100.0, 60.0, 8.0, material="multiplex").resolve_preset(load_materials()) == "wood"
 
 
 def test_vprofile_model_and_inlay_subclass():
@@ -303,7 +303,7 @@ def test_every_check_and_vcarve_finding_has_a_registered_canonical_code() -> Non
         LineString([(25, 5), (35, 10)]),
     ])
     op = VCarve(region, "v-60deg-1f", 2.0, clear_floor=False)
-    job = Job("vc", machine, Stock(50, 50, 12, material="multiplex"), [op])
+    job = resolved(Job("vc", machine, Stock(50, 50, 12, material="multiplex"), [op]))
     samples.append(op.plan(job).toolpaths[-1].findings)
 
     seen_codes: set[str] = set()

@@ -189,7 +189,7 @@ def checker(files: list[tuple[Path, Any]], stock: tuple[float, float, float], pr
             material: str = "wood") -> dict[str, Any]:
     """gcodile's checker on every file, each on the stock the files before it left."""
     from gcodile import check
-    from gcodile.config import Stock, load_machine
+    from gcodile.config import Stock, load_machine, load_materials
     machine = load_machine(MACHINE)
     st = Stock(*stock, material=material)
     progs = progs if progs is not None else [parse(p) for p, _ in files]
@@ -197,7 +197,7 @@ def checker(files: list[tuple[Path, Any]], stock: tuple[float, float, float], pr
     texts = []
     for n, ((_path, tool), prog) in enumerate(zip(files, progs)):
         before = [(progs[k], files[k][1]) for k in range(n)]
-        found = check.check(prog, machine, st, tool, tool.presets.get(st.preset), before=before)
+        found = check.check(prog, machine, st, tool, tool.presets.get(st.resolve_preset(load_materials())), before=before)
         errors += sum(f.level == "ERROR" for f in found)
         warnings += sum(f.level == "WARNING" for f in found)
         texts += [f.text for f in found if f.level == "ERROR"]

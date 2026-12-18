@@ -541,7 +541,7 @@ class VCarve:
     def plan(self, job: Job) -> CarvePlan:
         tool = job.tool(self.tool)
         profile = VProfile.from_tool(tool)
-        preset = tool.preset(job.stock.preset)
+        preset = tool.preset(job.preset)
         if self.max_depth > profile.usable_depth + 1e-9:
             raise InputError(f"{tool.id} cuts {profile.usable_depth:.2f} mm deep at most, not {self.max_depth:g} mm")
         if self.reference_z > 0 or -self.reference_z > self.max_depth:

@@ -19,7 +19,7 @@ def run(shape, cond, out: Path, *, mode: str = "vcarve", **_: object) -> Output:
 def vcarve(shape, cond, out: Path) -> Output:
     from bench import cases
     from gcodile.config import Stock, load_machine
-    from gcodile.job import Job, toolpaths_of
+    from gcodile.job import Job, resolved, toolpaths_of
     from gcodile.post import to_gcode
     from gcodile.vcarve import VCarve
     out.mkdir(parents=True, exist_ok=True)
@@ -28,7 +28,8 @@ def vcarve(shape, cond, out: Path) -> Output:
         raise ValueError("gcodile: a V-carving needs an area; an open line is refused")
     op = VCarve(shape.drawing, cond.tool_id, cond.max_depth, stepdown=cases.STEPDOWN, feed=cases.FEED,
                 plunge=cases.PLUNGE, rpm=cases.RPM, clearing=(cases.CLEAR_TOOL,))
-    job = Job(f"bench-{shape.name}", load_machine(cases.MACHINE), Stock(*shape.stock), [op], tools=cases.tools())
+    job = resolved(Job(f"bench-{shape.name}", load_machine(cases.MACHINE), Stock(*shape.stock), [op],
+                       tools=cases.tools()))
     tps, notes = toolpaths_of(job)
     groups: dict[str, list] = {}
     for tp in tps:

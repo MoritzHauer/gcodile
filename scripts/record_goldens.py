@@ -250,7 +250,7 @@ def job_from_spec(spec: Any) -> Any:
     from shapely.geometry import GeometryCollection, MultiLineString
 
     from gcodile.config import Stock, load_machine
-    from gcodile.job import Job
+    from gcodile.job import Job, resolved
     from gcodile.model import PocketSpec, ProfileSpec, TraceSpec, VCarveSpec, VEngraveSpec
     from gcodile.ops import Pocket, Profile, Tabs, Trace
     from gcodile.vcarve import VCarve, VEngrave
@@ -349,7 +349,7 @@ def job_from_spec(spec: Any) -> Any:
             ))
         else:
             raise TypeError(f"Unsupported OperationSpec: {type(op).__name__}")
-    return Job(
+    return resolved(Job(
         name=spec.name,
         machine=machine,
         stock=stock,
@@ -358,7 +358,7 @@ def job_from_spec(spec: Any) -> Any:
         air_frame=spec.air_frame,
         arcs=spec.arcs,
         tool_order=spec.tool_order,
-    )
+    ))
 
 
 def _load_project_job(rel_path: str) -> Any:
@@ -367,7 +367,9 @@ def _load_project_job(rel_path: str) -> Any:
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.job()
+    from gcodile.job import resolved
+
+    return resolved(mod.job())
 
 
 def _load_bench_cases() -> Any:
@@ -535,7 +537,7 @@ def _record_milling_job(
         tmp_dir = Path(tmp_metrics)
         for idx, (tool_id, group) in enumerate(by_tool.items(), 1):
             tool = job.tool(tool_id)
-            preset = tool.presets.get(job.stock.preset)
+            preset = tool.presets.get(job.preset)
             nc_name = "expected.nc.gz" if single else f"expected_{idx:02d}_{tool_id}.nc.gz"
             nc_text = to_gcode(job, group, precision=3, arcs=False)
             write_gzip_ascii(case_dir / nc_name, nc_text)
@@ -563,7 +565,7 @@ def _record_milling_job(
                 rpm=group[0].rpm,
                 before_names=list(before_names),
                 op_findings=op_findings,
-                preset_material=job.stock.preset,
+                preset_material=job.preset,
             )
 
             if include_arcs:
@@ -583,7 +585,7 @@ def _record_milling_job(
                     rpm=group[0].rpm,
                     before_names=list(before_names),
                     op_findings=op_findings,
-                    preset_material=job.stock.preset,
+                    preset_material=job.preset,
                 )
 
             tp_entries.append(entry)

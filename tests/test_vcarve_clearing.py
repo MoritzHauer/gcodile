@@ -14,7 +14,7 @@ from gcodile import Job, Stock, gcode, sweep
 from gcodile.check import ENGAGE_TOL, check
 from gcodile.config import load_machine, load_tools
 from gcodile.inlay_model import VProfile
-from gcodile.job import build_job
+from gcodile.job import build_job, resolved
 from gcodile.post import to_gcode
 from gcodile.vcarve import LADDER, QUAD, REACH_QUAD, UNCUT, VCarve, floor_swept, reached
 
@@ -32,7 +32,7 @@ MILLS = [(), ("flat-4mm-2f",), ("flat-6mm-2f", "flat-2mm-2f")]
 @functools.cache
 def carved(bit: str, mills: tuple[str, ...], clear: bool = True, region=SHAPE, depth: float = DEPTH, ridge=0.05):
     """The plan, each file's parsed G-code with its tool, and the sweep of all files together."""
-    job = Job("clear", MACHINE, STOCK, tools=TOOLS)
+    job = resolved(Job("clear", MACHINE, STOCK, tools=TOOLS))
     plan = VCarve(region, bit, depth, clearing=mills, clear_floor=clear, ridge=ridge).plan(job)
     progs = [(gcode.parse(to_gcode(job, [tp], precision=5), strict=True), TOOLS[tp.tool_id]) for tp in plan.toolpaths]
     return plan, progs, sweep.join([sweep.cuts(p, t) for p, t in progs])
@@ -181,7 +181,8 @@ def test_rows_further_apart_leave_uncut_floor_that_is_reported():
 
 
 def test_files_are_built_in_cutting_order_with_a_tool_change_each(tmp_path):
-    job = Job("sign", MACHINE, STOCK, [VCarve(SHAPE, "v-60deg-1f", DEPTH, clearing=("flat-6mm-2f", "flat-2mm-2f"))])
+    job = resolved(Job("sign", MACHINE, STOCK,
+                       [VCarve(SHAPE, "v-60deg-1f", DEPTH, clearing=("flat-6mm-2f", "flat-2mm-2f"))]))
     built = build_job(job, tmp_path, view3d=False)
     assert [o.nc.name for o in built.outputs] == ["sign_1_flat-6mm-2f.nc", "sign_2_flat-2mm-2f.nc",
                                                  "sign_3_v-60deg-1f.nc"]
@@ -193,7 +194,7 @@ def test_files_are_built_in_cutting_order_with_a_tool_change_each(tmp_path):
 
 
 def test_clearing_lists_are_checked():
-    job = Job("bad", MACHINE, STOCK, tools=TOOLS)
+    job = resolved(Job("bad", MACHINE, STOCK, tools=TOOLS))
     with pytest.raises(ValueError, match="largest first"):
         VCarve(SHAPE, "v-60deg-1f", DEPTH, clearing=("flat-2mm-2f", "flat-4mm-2f")).plan(job)
     with pytest.raises(ValueError, match="not a flat end mill"):
@@ -212,7 +213,7 @@ def test_a_placed_v_carving_on_a_sheet_keeps_its_cutters_and_notes():
     op = VCarve(region, "v-60deg-1f", DEPTH, clearing=("flat-4mm-2f",), ridge=0.3)
     part = Part("sign", "wood", 10, box(-2, -2, 22, 12), [op], 3.175)
     at = Placement(part, 90, (40.0, 5.0))
-    job = Job("sheet", MACHINE, Stock(60, 40, 10), [Placed(op, at)], tools=TOOLS)
+    job = resolved(Job("sheet", MACHINE, Stock(60, 40, 10), [Placed(op, at)], tools=TOOLS))
     toolpaths, notes = toolpaths_of(job)
     assert [tp.tool_id for tp in toolpaths] == ["flat-4mm-2f", "v-60deg-1f"]
     placed = at.place(region)

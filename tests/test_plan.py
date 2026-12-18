@@ -11,7 +11,7 @@ from gcodile import Job, Layer, Rotary, Stack, Stock, gcode, sim
 from gcodile.__main__ import main
 from gcodile.check import estimate_minutes
 from gcodile.config import Material, load_machine, load_materials, load_tools
-from gcodile.job import build_job
+from gcodile.job import build_job, resolved
 from gcodile.nest import Part, check_spacing, nest
 from gcodile.ops import Pocket, Profile, Tabs
 from gcodile.plan import machine_blank, make_plan, parts_of_job, parts_of_stack
@@ -30,7 +30,8 @@ def test_library_knows_what_the_owner_has():
     assert "mdf" in mats and mats["mdf"].verify  # MDF sizes are not known yet
     assert {t for t, tool in TOOLS.items() if tool.owned} == {"flat-4mm-2f", "v-30deg-1f", "v-45deg-1f", "v-60deg-1f"}
     assert TOOLS["flat-4mm-2f"].flute_length == 22.0
-    assert Stock(10, 10, 3, "multiplex").preset == "wood" and Stock(10, 10, 3, "foam").preset == "foam"
+    assert Stock(10, 10, 3, "multiplex").resolve_preset(mats) == "wood"
+    assert Stock(10, 10, 3, "foam").resolve_preset(mats) == "foam"
 
 
 def test_estimate_counts_acceleration():
@@ -67,14 +68,14 @@ def test_milled_result_shows_what_the_cutter_cannot_reach(tmp_path):
 def test_rounded_corners_are_no_warning(tmp_path):
     window = box(20, 15, 60, 45)  # four sharp inside corners
     ops = [Profile(window, "flat-4mm-2f", 3.8, side="inside", tabs=Tabs(2), label="window", **CUTS)]
-    b = build_job(Job("t", "shapeoko-3-xxl", Stock(80, 60, 3, "multiplex"), operations=ops), tmp_path)
+    b = build_job(resolved(Job("t", "shapeoko-3-xxl", Stock(80, 60, 3, "multiplex"), operations=ops)), tmp_path)
     [f] = b.milled.features
     assert 0 < f.missed < 4 and not [x for x in b.milled.findings if x.level == "WARNING"]
 
 
 def test_rebuild_removes_files_of_other_tools(tmp_path):
     ops = [Pocket(box(10, 10, 30, 30), "flat-2mm-2f", 1.0), Profile(box(5, 5, 45, 35), "flat-4mm-2f", 3.8, **CUTS)]
-    build_job(Job("j", "shapeoko-3-xxl", Stock(50, 40, 3, "multiplex"), operations=ops), tmp_path, view3d=False)
+    build_job(resolved(Job("j", "shapeoko-3-xxl", Stock(50, 40, 3, "multiplex"), operations=ops)), tmp_path, view3d=False)
     assert {p.name for p in tmp_path.glob("*.nc")} == {"j_1_flat-2mm-2f.nc", "j_2_flat-4mm-2f.nc"}
     build_job(Job("j", "shapeoko-3-xxl", Stock(50, 40, 3, "multiplex"), operations=ops[1:]), tmp_path, view3d=False)
     assert {p.name for p in tmp_path.glob("*.nc")} == {"j.nc"}
@@ -207,7 +208,7 @@ def job():
 def plain_job():
     space: dict = {}
     exec(PLAIN_JOB, space)
-    return space["job"]()
+    return resolved(space["job"]())
 
 
 def test_one_part_job_builds_no_sheet_unless_asked(tmp_path):

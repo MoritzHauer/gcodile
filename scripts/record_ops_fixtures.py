@@ -228,7 +228,7 @@ def record() -> dict[str, Any]:
         ring = op._ring(tool.radius)
         nc = to_gcode(job, [tp], precision=3, arcs=False)
         prog = gcode.parse(nc, strict=False)
-        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=tp.rpm)
+        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.preset), rpm=tp.rpm)
         entry["ring"] = [[float(x), float(y)] for x, y in ring]
         entry["toolpath"] = tp_dict
         entry["findings"] = [to_dict(f) for f in found]
@@ -408,7 +408,7 @@ def record_pockets() -> dict[str, Any]:
         tool = job.tool(op.tool)
         nc = to_gcode(job, [tp], precision=3, arcs=False)
         prog = gcode.parse(nc, strict=False)
-        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=tp.rpm)
+        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.preset), rpm=tp.rpm)
         parts = [shape] if shape.geom_type == "Polygon" else list(shape.geoms)
         entry["cutting_shape"] = {"area": float(shape.area), "parts": len(parts),
                                   "holes": sum(len(p.interiors) for p in parts)}
@@ -559,7 +559,7 @@ def record_traces() -> dict[str, Any]:
         tool = job.tool(op.tool)
         nc = to_gcode(job, [tp], precision=3, arcs=False)
         prog = gcode.parse(nc, strict=False)
-        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=tp.rpm)
+        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.preset), rpm=tp.rpm)
         entry["toolpath"] = {**tp_dict, "moves": [
             {**m, "x": round(m["x"], DIGITS), "y": round(m["y"], DIGITS), "z": round(m["z"], DIGITS)}
             for m in tp_dict["moves"]]}
@@ -734,7 +734,7 @@ def record_carves() -> dict[str, Any]:
         try:
             tool = job.tool(op.tool)
             profile = VProfile.from_tool(tool)
-            preset = tool.preset(job.stock.preset)
+            preset = tool.preset(job.preset)
             if isinstance(op, vcarve.VEngrave):
                 region, depth, ref = op.region(), op.depth_limit(profile, job.stock.thickness), 0.0
                 carving = vcarve.VCarve(region, op.tool, depth, 0.0, label=op.label, clear_floor=False)
@@ -780,7 +780,7 @@ def record_carves() -> dict[str, Any]:
                 raise SystemExit(f"{name}: the regenerated toolpath leaves the golden one by more than {GEOM_TOL} mm")
         nc = to_gcode(job, [tp], precision=3, arcs=False)
         prog = gcode.parse(nc, strict=False)
-        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=tp.rpm)
+        found = check.check(prog, job.machine, job.stock, tool, tool.presets.get(job.preset), rpm=tp.rpm)
         entry.update({
             "rpm": tp.rpm, "golden": golden, "moves": None if golden is not None else _moves(tp_dict),
             "op_findings": tp_dict["findings"], "findings": [to_dict(f) for f in found],

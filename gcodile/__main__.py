@@ -20,7 +20,7 @@ from pathlib import Path
 from . import code, gcode, plate, plate_layers, sim
 from . import workflow as wf
 from .check import check
-from .config import MissingData, Stock, load_machine, load_tools, machine_ids
+from .config import MissingData, Stock, load_machine, load_materials, load_tools, machine_ids
 from .plan import minutes
 from .problems import InputError, UnknownName
 from .project import build_project
@@ -708,7 +708,7 @@ def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
         except OSError as e:
             raise InputError(f"cannot read {a.nc}: {e.strerror or e}") from e
         prog = gcode.parse(text, dialect=machine.as_mill().dialect)
-        findings = check(prog, machine, stock, tool, tool.presets.get(stock.preset))
+        findings = check(prog, machine, stock, tool, tool.presets.get(stock.resolve_preset(load_materials())))
         for f in findings:
             print(f)
         if a.preview:

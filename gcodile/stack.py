@@ -45,7 +45,7 @@ from shapely.geometry.polygon import orient
 from shapely.ops import substring, unary_union
 
 from .config import Machine, Stock, load_machine, load_tools
-from .job import Built, Job, Output, toolpaths_of
+from .job import Built, Job, Output, resolved, toolpaths_of
 from .mpl import agg
 from .ops import Pocket, Profile, Tabs, prepare_pockets
 from .problems import Finding, InputError, Unsupported
@@ -562,8 +562,8 @@ class Stack:
                              + ", ".join(p.label for p in layer.holes) + "."]
         notes = [*notes, face, f"Through cuts go {self.overcut:g} mm into the spoilboard. If the sheet is thicker "
                                f"than {layer.thickness + self.overcut:g} mm, change its thickness in job.py and rebuild."]
-        return Job(name=name or f"{number:02d}-{layer.name}", machine=self.machine, stock=stock,
-                   operations=ops, notes=notes, tools=tools, air_frame=self.air_frame, arcs=self.arcs)
+        return resolved(Job(name=name or f"{number:02d}-{layer.name}", machine=self.machine, stock=stock,
+                            operations=ops, notes=notes, tools=tools, air_frame=self.air_frame, arcs=self.arcs))
 
     def piece_job(self, piece: Piece, layer: Layer) -> tuple[Job, tuple[float, float]]:
         k = piece.layers.index(layer) + 1
