@@ -46,7 +46,9 @@ from shapely.ops import substring, unary_union
 
 from .config import Machine, Stock, load_machine, load_tools
 from .job import Built, Job, Output, toolpaths_of
+from .laser.build import build_layer
 from .mpl import agg
+from .nest import Part
 from .ops import Pocket, Profile, Tabs, prepare_pockets
 from .problems import Finding, InputError, Unsupported
 from .shapes import SMALL_PARTS, min_width
@@ -423,6 +425,37 @@ def laser_files(lb) -> list[Path]:
     return [lb.svg] + ([lb.burn] if lb.burn else []) + [lb.svg.parent / "SETUP.md"]
 
 
+def parts_of_stack(stack: Stack, planes) -> list[Part]:
+    """One part per milled layer and per layer of a loose piece, in the coordinates of its own job.
+    Laser layers are not milled: see `laser_parts`."""
+    parts, number = [], 0
+    jobs = []
+    for plane in planes:
+        for layer in plane:
+            number += 1
+            if not stack.lasered(layer):
+                jobs.append((layer, stack.layer_job(layer, number)[0]))
+    jobs += [(layer, stack.piece_job(pc, layer)[0]) for pc in stack.pieces for layer in pc.layers]
+    for layer, job in jobs:
+        parts.append(Part(job.name, job.stock.material, layer.thickness, stack.to_stock(layer, layer.shape),
+                          list(job.operations), job.tool(stack.cut_tool).diameter))
+    return parts
+
+
+def laser_parts(stack: Stack, planes) -> list[str]:
+    """The layers made on a laser, one line each for the plan: they need sheet material too."""
+    out, number = [], 0
+    for plane in planes:
+        for layer in plane:
+            number += 1
+            if stack.lasered(layer):
+                minx, miny, maxx, maxy = layer.shape.bounds
+                out.append(f"{number:02d}-{layer.name}: {layer.material or stack.material} {layer.thickness:g} mm, "
+                           f"{maxx - minx:.0f} x {maxy - miny:.0f} mm, on the {stack.machine_of(layer).title} "
+                           f"(see {number:02d}-{layer.name}/SETUP.md)")
+    return out
+
+
 @dataclass
 class StackBuild:
     planes: list[tuple[Layer, ...]]               # with the derived shapes
@@ -470,7 +503,6 @@ def build_stack_layers(stack: Stack, out_dir: Path, resolved=None) -> StackBuild
         for layer in plane:
             number += 1
             if stack.lasered(layer):
-                from .laser.build import build_layer
                 lb = build_layer(layer, stack.machine_of(layer), out_dir / f"{number:02d}-{layer.name}",
                                  material=layer.material or stack.material,
                                  notes=[f"Layer {number} of the stack '{stack.name}': see ../STACK.md for the whole "

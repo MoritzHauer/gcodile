@@ -90,16 +90,16 @@ The red edges, each with its import:
 
 ### The knots that keep the core from being a separate package
 
-- **Four import cycles**, counting the runtime imports and the 13 `TYPE_CHECKING` imports (8 of which import
-  from `job`). Only the second is a runtime cycle; Python and import-linter ignore the other three:
+- **Three import cycles**, counting the runtime imports and the 12 `TYPE_CHECKING` imports (8 of which import
+  from `job`). Only the second is a runtime cycle; Python and import-linter ignore the other two. (A fourth,
+  `laser.build` → `plan` → `stack` → `laser.build`, ended with S12: `parts_of_stack` and `laser_parts` moved from
+  `plan` into `stack`, so `plan` no longer imports `Stack`, and `stack` imports `laser.build` at the top.)
   1. the `job` knot (D18): `job`, `milled`, `ops`, `passes`, `post`, `report`, `vcarve`. `job` imports `ops`,
      `post`, `milled` and `report` at run time (`job.py:13-21`), and `ops`, `post`, `vcarve`, `milled` and
      `report` import `Job` back under `TYPE_CHECKING`. `nest`, `parallel` and `viewer` import `Job` or `Built`
      the same way, and `inlay` and `plan` import `job` at run time;
   2. `plate` ↔ `plate_layers`, at run time (below, D4);
-  3. `laser.build` → `plan` → `stack` → `laser.build`: `stack.py:646` imports `laser.build` inside a function,
-     `laser/build.py:26` imports `plan`, and `plan.py:28` imports `Stack` under `TYPE_CHECKING`;
-  4. `project` ↔ `viewer`: `project.py:77` imports `write_viewer` inside a function, and `viewer.py:33` imports
+  3. `project` ↔ `viewer`: `project.py:77` imports `write_viewer` inside a function, and `viewer.py:33` imports
      `ProjectBuild` under `TYPE_CHECKING`.
 - **Model types live in higher modules**: the general SVG reader in `laser/svg` (D20). (`Layer`, `Piece` and the other layer-stack types moved into `stack_model`, D16; `VProfile` has moved from `inlay_model` into `gcodile/model/vprofile.py`.)
 - **Two verifiers import generators**: `milled` (D3) and `inlay_fit` (D13).

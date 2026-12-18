@@ -18,9 +18,9 @@ from pathlib import Path
 from .config import load_tools
 from .job import Built, Job, build_job
 from .parallel import start
-from .plan import Plan, laser_parts, make_plan, parts_of_job, parts_of_stack, plan_sheet
+from .plan import Plan, make_plan, parts_of_job, plan_sheet
 from .problems import Finding
-from .stack import Stack, StackBuild, build_stack_layers
+from .stack import Stack, StackBuild, build_stack_layers, laser_parts, parts_of_stack
 
 
 @dataclass
