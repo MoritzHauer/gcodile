@@ -1,0 +1,20 @@
+[package]
+name = "gcodile-formats"
+description = "SVG bytes to plain data (phase 5b, first slice): the twin of gcodile/laser/svg.py's reader, no I/O"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# A core crate (ADR 0014): it reads text it is given and does no I/O. It reaches gcodile-model only (the `Point2`
+# of the data it returns); roxmltree (MIT OR Apache-2.0, pure Rust, only memchr below it) parses the XML and appears in no
+# public signature. The geometry (even-odd areas, buffering) stays with the caller or gcodile-geom.
+[dependencies]
+gcodile-model.workspace = true
+roxmltree.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+# tests only: the recorded Python reference
+[dev-dependencies]
+serde_json.workspace = true
