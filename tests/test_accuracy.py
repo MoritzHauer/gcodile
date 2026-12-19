@@ -7,6 +7,7 @@ import shapely
 from shapely.geometry import LineString, Polygon, box
 
 from gcodile import Job, Layer, Stack, Stock, gcode, sim
+from gcodile.job import resolved
 from gcodile.ops import Pocket, Profile, Tabs
 from gcodile.post import to_gcode
 
@@ -26,10 +27,10 @@ def sample(job, operation=0):
 
 def edge_job(**kw):
     sail = Polygon([(10, 15), (10, 40), (28, 15)])
-    return Job("edge", "shapeoko-3-xxl", Stock(60, 50, 6), [
+    return resolved(Job("edge", "shapeoko-3-xxl", Stock(60, 50, 6), [
         Pocket(sail, TOOL, 2, **kw),
         Profile(box(10, 10, 50, 45), TOOL, 6.8, tabs=Tabs()),
-    ])
+    ]))
 
 
 def test_open_tip_uses_later_kerf_without_cutting_retained_material():
@@ -61,9 +62,9 @@ def test_relief_needs_a_later_through_cut_at_pocket_depth(kind):
 
 
 def test_stock_edge_relief_and_closed_pocket_radius():
-    job = Job("stock", "shapeoko-3-xxl", Stock(60, 50, 6), [
+    job = resolved(Job("stock", "shapeoko-3-xxl", Stock(60, 50, 6), [
         Pocket(Polygon([(0, 10), (0, 35), (18, 10)]), TOOL, 2),
-    ])
+    ]))
     _, _, h, x, y = sample(job)
     assert np.all(h[shapely.contains_xy(box(.1, 33.2, .4, 33.6), x, y)] == -2)
     job.operations = [Pocket(box(10, 10, 45, 35), TOOL, 2)]
@@ -74,7 +75,7 @@ def test_stock_edge_relief_and_closed_pocket_radius():
 
 
 def test_ring_links_lift_above_floor_without_losing_coverage():
-    job = Job("links", "shapeoko-3-xxl", Stock(60, 50, 6), [Pocket(box(10, 10, 50, 40), TOOL, 2)])
+    job = resolved(Job("links", "shapeoko-3-xxl", Stock(60, 50, 6), [Pocket(box(10, 10, 50, 40), TOOL, 2)]))
     _, prog, h, x, y = sample(job)
     links = [s for s in prog.segments if not s.rapid and s.start[2] == s.end[2] == -1.8
              and s.start[:2] != s.end[:2]]
@@ -118,8 +119,8 @@ def test_simulation_warns_about_missed_accessible_edge_and_wrong_radius(tmp_path
 
 def test_deeper_pocket_is_not_reported_as_gouged(tmp_path):
     from gcodile.milled import analyse
-    job = Job("nested", "shapeoko-3-xxl", Stock(60, 50, 6), [
-        Pocket(box(10, 10, 50, 40), TOOL, 1), Pocket(box(20, 20, 35, 30), TOOL, 2)])
+    job = resolved(Job("nested", "shapeoko-3-xxl", Stock(60, 50, 6), [
+        Pocket(box(10, 10, 50, 40), TOOL, 1), Pocket(box(20, 20, 35, 30), TOOL, 2)]))
     prog = gcode.parse(to_gcode(job, [o.generate(job) for o in job.operations]))
     h, extent = sim.simulate(prog, job.stock, job.tool(TOOL), res=.1)
     assert analyse(job, h, extent, .1, tmp_path, view3d=False).gouged_area == 0
@@ -132,7 +133,7 @@ def test_relief_on_nested_rotated_parts_protects_neighbours(angle):
     local = edge_job()
     part = Part("sail", "wood", 6, local.operations[1].shape, local.operations, 4)
     at = Placement(part, angle, (80, 80))
-    job = Job("sheet", "shapeoko-3-xxl", Stock(160, 160, 6), at.ops())
+    job = resolved(Job("sheet", "shapeoko-3-xxl", Stock(160, 160, 6), at.ops()))
     # A neighbouring retained object in the candidate kerf, deliberately closer than nesting permits.
     neighbour = at.place(box(7, 34, 9, 42))
     job.operations.append(Profile(neighbour, TOOL, 6.8))
@@ -145,12 +146,12 @@ def test_relief_on_nested_rotated_parts_protects_neighbours(angle):
 
 def test_inside_cut_can_relieve_a_pocket_but_not_a_nested_part():
     from gcodile.ops import prepare_pockets
-    job = Job("window", "shapeoko-3-xxl", Stock(80, 70, 6), [
+    job = resolved(Job("window", "shapeoko-3-xxl", Stock(80, 70, 6), [
         Pocket(Polygon([(25, 20), (25, 50), (10, 20)]), TOOL, 2),
         Profile(box(25, 10, 65, 60), TOOL, 6.8, side="inside"),
         Profile(box(5, 5, 75, 65), TOOL, 6.8),
         Profile(box(26, 40, 30, 55), TOOL, 6.8),
-    ])
+    ]))
     p = prepare_pockets(job).operations[0]
     assert p.clearance.area > 0
     assert p.cutting_shape().intersection(box(26, 40, 30, 55)).area == 0
@@ -177,8 +178,8 @@ def test_wave_band_links_stay_off_the_finished_floor(clearance, crossing):
     from shapely.ops import unary_union
     xs = np.linspace(10, 190, 181)
     band = Polygon([*zip(xs, 40 + 6 * np.sin(xs / 12)), *zip(xs[::-1], 20 - 6 * np.sin(xs[::-1] / 12 + 1.3))])
-    job = Job("waves", "shapeoko-3-xxl", Stock(200, 60, 6),
-              [Pocket(band, TOOL, 2.5, stepdown=2.5, link_clearance=clearance)])
+    job = resolved(Job("waves", "shapeoko-3-xxl", Stock(200, 60, 6),
+              [Pocket(band, TOOL, 2.5, stepdown=2.5, link_clearance=clearance)]))
     rings = unary_union([band.buffer(-(2 + k * 1.6), quad_segs=16).boundary for k in range(20)])
     m = job.operations[0].generate(job).moves
     off_ring = [(a, b) for a, b in zip(m, m[1:]) if a.z == b.z == -2.5 and (a.x, a.y) != (b.x, b.y)

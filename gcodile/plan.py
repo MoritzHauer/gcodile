@@ -19,7 +19,7 @@ from shapely.geometry import box
 from shapely.ops import unary_union
 
 from .config import Machine, Material, Stock, Tool, load_materials
-from .job import Built, Job
+from .job import Built, Job, resolved
 from .nest import Part, Sheet, check_spacing, nest
 from .ops import Profile
 from .problems import Finding
@@ -257,9 +257,9 @@ def _sheet_job(name: str, n: int, k: int, g: Group, sheet: Sheet, machine: Machi
                                                  for p in sheet.placements) + ".",
              "Mill it FRONT FACE UP: the face that is seen in the finished piece.",
              f"Screw or clamp the sheet in its outer {margin:g} mm only: the parts start there."]
-    return Job(name=f"S{n}-{g.material}-{g.thickness:g}mm", machine=machine,
-               stock=Stock(bw, bh, g.thickness, g.material), operations=first + cuts, notes=notes, tools=tools,
-               parts=[p.shape for p in sheet.placements], air_frame=air_frame, arcs=arcs)
+    return resolved(Job(name=f"S{n}-{g.material}-{g.thickness:g}mm", machine=machine,
+                        stock=Stock(bw, bh, g.thickness, g.material), operations=first + cuts, notes=notes, tools=tools,
+                        parts=[p.shape for p in sheet.placements], air_frame=air_frame, arcs=arcs))
 
 
 def plan_sheet(plan: Plan) -> str:

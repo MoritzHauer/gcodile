@@ -13,6 +13,7 @@ from gcodile import Job, Stock, build, gcode, sim, sweep
 from gcodile.check import check
 from gcodile.config import load_machine, load_tools
 from gcodile.inlay_model import DEPTH_RESERVE, VProfile
+from gcodile.job import resolved
 from gcodile.post import to_gcode
 from gcodile.shapes import stroke_text, text
 from gcodile.vcarve import VEngrave
@@ -33,7 +34,7 @@ def sign_job() -> Job:
 
 
 def engrave(op: VEngrave):
-    job = Job("engrave", MACHINE, STOCK, tools=TOOLS)
+    job = resolved(Job("engrave", MACHINE, STOCK, tools=TOOLS))
     tp = op.generate(job)
     prog = gcode.parse(to_gcode(job, [tp]), strict=True)
     return job, tp, prog
@@ -117,7 +118,7 @@ def test_the_checker_accepts_letters_and_stroke_text(tool_id):
     from the checker, and no pass deeper than the stepdown."""
     letters = affinity.translate(text("Hi 8", 7), 6, 22)
     strokes = affinity.translate(stroke_text("CNC", 8, str(ROOT / "gcodile/data/tools/fonts/futural.jhf")), 40, 22)
-    job = Job("check", MACHINE, STOCK, tools=TOOLS)
+    job = resolved(Job("check", MACHINE, STOCK, tools=TOOLS))
     tps = [VEngrave(letters, tool_id, label="letters").generate(job),
            VEngrave(strokes, tool_id, width=1.0, label="strokes").generate(job)]
     code = to_gcode(job, tps)

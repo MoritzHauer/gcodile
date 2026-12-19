@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 from gcodile import _native, heightmap, sweep, vcarve
+from gcodile.job import resolved
 from gcodile.toolpath import Move
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -306,7 +307,7 @@ def test_installed_native_simplify_matches_python_on_a_real_v_carve(monkeypatch)
 
     monkeypatch.setattr(vcarve, "simplify", recording)
     monkeypatch.setenv("GCODILE_NATIVE", "0")
-    vcarve.VCarve(NOTCH, "v-60deg-1f", 1.72).generate(Job("carve", MACHINE, STOCK, tools=TOOLS))
+    vcarve.VCarve(NOTCH, "v-60deg-1f", 1.72).generate(resolved(Job("carve", MACHINE, STOCK, tools=TOOLS)))
     monkeypatch.setattr(vcarve, "simplify", original)
     total = sum(len(m) for m, _ in captured)
     assert captured and total > 100
@@ -920,9 +921,9 @@ def _golden_posts(case):
         stock = Stock(st["size_x"], st["size_y"], st["thickness"], material=st["material"],
                       origin=tuple(st["origin"]))
         if case == "notch-inlay-nc":
-            job = Job(entry["job_name"], machine, stock, tools=tools)
+            job = resolved(Job(entry["job_name"], machine, stock, tools=tools))
         else:
-            job = Job(entry["job_name"], machine, stock, tools=tools, air_frame=spec.air_frame, arcs=spec.arcs)
+            job = resolved(Job(entry["job_name"], machine, stock, tools=tools, air_frame=spec.air_frame, arcs=spec.arcs))
         tps = [from_dict(Toolpath, tp) for tp in entry["toolpaths"]]
         out.append((entry["nc_file"], job, tps, entry["precision"], entry.get("nc_arcs_file")))
     return out
@@ -990,7 +991,7 @@ def test_post_dispatches_to_the_kernel_and_falls_back(monkeypatch):
 
     fake = _fake_module(post=fake_post)
     monkeypatch.setitem(sys.modules, "_gcodile_native", fake)
-    job = Job(name="p", machine=MACHINE, stock=Stock(50, 40, 10), air_frame=True)
+    job = resolved(Job(name="p", machine=MACHINE, stock=Stock(50, 40, 10), air_frame=True))
     tp = _toolpath()
     assert post.to_gcode(job, [tp], arcs=False) == "native\n"
     [kw] = calls
@@ -1068,7 +1069,7 @@ def test_native_post_matches_python_and_the_small_goldens(monkeypatch):
     cases = []
     for machine in (MACHINE, by_gcode):
         for air_frame in (False, True):
-            job = Job(name="p (x)", machine=machine, stock=Stock(50.5, 40.25, 9.999), air_frame=air_frame)
+            job = resolved(Job(name="p (x)", machine=machine, stock=Stock(50.5, 40.25, 9.999), air_frame=air_frame))
             for precision in (None, 3, 5, 8):
                 cases.append((job, [_toolpath(), ties, empty], precision))
     for job, tps, precision in cases:
@@ -1083,14 +1084,14 @@ def test_native_post_matches_python_and_the_small_goldens(monkeypatch):
     for dialect in (OTHER, waits, half):
         monkeypatch.setattr(post, "load_dialect", lambda name="grbl", d=dialect: d)
         for air_frame in (False, True):
-            job = Job(name="p", machine=other, stock=Stock(50, 50, 10), air_frame=air_frame)
+            job = resolved(Job(name="p", machine=other, stock=Stock(50, 50, 10), air_frame=air_frame))
             native, python = _both_ways(monkeypatch, job, [_toolpath(), ties], arcs=False)
             assert native == python and native.startswith("; Job: p\n") and native.endswith("\nM30\n")
     assert len(calls) == len(cases) + 6
     monkeypatch.setattr(post, "load_dialect", load_dialect)
 
     # refusals: the same message from both writers
-    job = Job(name="p", machine=MACHINE, stock=Stock(50, 50, 10))
+    job = resolved(Job(name="p", machine=MACHINE, stock=Stock(50, 50, 10)))
     no_arcs = replace(job, machine=replace(MACHINE, mill=replace(MACHINE.as_mill(), arcs=False)))
     flat = parse_dialect_toml(with_("expressible = true", "expressible = false"))
     long_tp = replace(_toolpath(), moves=[Move(10.123456, 20.123456, 5), *_toolpath().moves[1:]])
@@ -1140,7 +1141,7 @@ def _verdict(text, job, tp):
     from gcodile.check import check
 
     tool = job.tool(tp.tool_id)
-    found = check(gcode.parse(text), job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=tp.rpm)
+    found = check(gcode.parse(text), job.machine, job.stock, tool, tool.presets.get(job.preset), rpm=tp.rpm)
     return sorted((f.level, f.code, re.sub(r"line \d+", "line N", f.text)) for f in found)
 
 
@@ -1359,10 +1360,10 @@ def test_setup_sheet_names_the_medial_engines(monkeypatch, tmp_path, mode):
     for name, op in (("carve", VCarve(bar, "v-60deg-1f", 2.0, clear_floor=False)),
                      ("engrave", VEngrave(bar, "v-60deg-1f"))):
         out = tmp_path / name
-        build_job(Job(name, machine, Stock(50, 40, 12, material="multiplex"), [op]), out, view3d=False)
+        build_job(resolved(Job(name, machine, Stock(50, 40, 12, material="multiplex"), [op])), out, view3d=False)
         sheet = (out / "SETUP.md").read_text(encoding="utf-8")
         assert ENGINES[mode] in sheet.splitlines(), name
-    plain = Job("plain", machine, Stock(50, 40, 6), [Profile(box(10, 10, 40, 30), "flat-4mm-2f", 1.0)])
+    plain = resolved(Job("plain", machine, Stock(50, 40, 6), [Profile(box(10, 10, 40, 30), "flat-4mm-2f", 1.0)]))
     build_job(plain, tmp_path / "plain", view3d=False)
     assert "**Engines:**" not in (tmp_path / "plain" / "SETUP.md").read_text(encoding="utf-8")
 
@@ -1439,7 +1440,7 @@ def _findings(job: Any, files: list[tuple[Path, Any, Any]]) -> list[list[Any]]:
     out = []
     for k, ((_, tool, group), prog) in enumerate(zip(files, progs)):
         before = [(progs[j], files[j][1]) for j in range(k)]
-        out.append(check(prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset), rpm=group[0].rpm,
+        out.append(check(prog, job.machine, job.stock, tool, tool.presets.get(job.preset), rpm=group[0].rpm,
                          before=before))
     return out
 

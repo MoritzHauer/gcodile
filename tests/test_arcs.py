@@ -12,7 +12,7 @@ from shapely import affinity
 from gcodile import Job, Stock, gcode, sweep
 from gcodile.check import check
 from gcodile.config import load_machine
-from gcodile.job import build, toolpaths_of
+from gcodile.job import build, resolved, toolpaths_of
 from gcodile.ops import prepare_pockets
 from gcodile.post import ARC_TOL, fit_arcs, to_gcode
 from gcodile.shapes import text
@@ -29,7 +29,7 @@ def heart_job():
     spec = importlib.util.spec_from_file_location("heart", ROOT / "projects/heart/job.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.job()
+    return resolved(mod.job())
 
 
 def fine(code: str) -> gcode.Program:
@@ -89,7 +89,7 @@ def swept_difference(lines: str, arcs: str, tool, stock: Stock, cell: float = 0.
 
 
 def verdict(code: str, job: Job, tool) -> dict:
-    found = check(gcode.parse(code), job.machine, job.stock, tool, tool.presets.get(job.stock.preset))
+    found = check(gcode.parse(code), job.machine, job.stock, tool, tool.presets.get(job.preset))
     return {level: sorted(re.sub(r"line \d+", "line N", f.text) for f in found if f.level == level)
             for level in ("ERROR", "WARNING")}
 
@@ -101,8 +101,8 @@ def circle_job(z_end: float = -0.3, n: int = 720, tool: str = "v-60deg-1f") -> J
     moves = [Move(70, 50, 5), Move(70, 50, -0.3, 50)]
     moves += [Move(50 + 20 * np.cos(a), 50 + 20 * np.sin(a), zz, 180) for a, zz in zip(t[1:], z[1:])]
     moves += [Move(moves[-1].x, moves[-1].y, 5)]
-    return Job("circle", MACHINE, Stock(100, 100, 12, material="multiplex"),
-               operations=[_Fixed(Toolpath(tool, 18000, moves, "circle"))])
+    return resolved(Job("circle", MACHINE, Stock(100, 100, 12, material="multiplex"),
+               operations=[_Fixed(Toolpath(tool, 18000, moves, "circle"))]))
 
 
 class _Fixed:
@@ -134,8 +134,8 @@ def test_circle_as_arcs_passes_the_checker_and_matches_the_lines(z_end):
 
 def test_lettering_as_arcs_passes_the_checker_and_matches_the_lines():
     region = affinity.translate(text("Go", 12), 10, 10)
-    job = Job("go", MACHINE, Stock(40, 32, 12, material="multiplex"),
-              [VCarve(region, "v-60deg-1f", 1.5, clear_floor=False)])
+    job = resolved(Job("go", MACHINE, Stock(40, 32, 12, material="multiplex"),
+              [VCarve(region, "v-60deg-1f", 1.5, clear_floor=False)]))
     lines, arcs, tp = _both(job)
     tool = job.tool(tp.tool_id)
     assert len(arcs) < 0.7 * len(lines)

@@ -680,7 +680,7 @@ def _built_files(case: str) -> list[tuple[str, tuple, dict[str, Any]]]:
             continue
         tool = job.tool(tool_id)
         prog = gcode.parse(to_gcode(job, group, precision=3, arcs=False))
-        out.append((f"{case}/{tool_id}", (prog, job.machine, job.stock, tool, tool.presets.get(job.stock.preset)),
+        out.append((f"{case}/{tool_id}", (prog, job.machine, job.stock, tool, tool.presets.get(job.preset)),
                     {"before": list(before), "rpm": group[0].rpm}))
         before.append((prog, tool))
     assert out

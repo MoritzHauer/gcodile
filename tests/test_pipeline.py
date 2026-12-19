@@ -7,6 +7,7 @@ import pytest
 from gcodile import Stock, build, gcode, sim
 from gcodile.check import check
 from gcodile.config import load_machine, load_tools
+from gcodile.job import resolved
 from gcodile.post import _num
 from gcodile.shapes import heart
 
@@ -29,7 +30,7 @@ def heart_job():
     spec = importlib.util.spec_from_file_location("heart", ROOT / "projects/heart/job.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.job()
+    return resolved(mod.job())
 
 
 def test_heart_size():
@@ -129,9 +130,9 @@ def test_every_written_line_is_short(tmp_path):
     from gcodile.ops import Profile
     long_name = "a-very-long-layer-name-that-goes-on-and-on-and-on-well-past-seventy-characters"
     stack = Stack("t", MACHINE, [Layer(long_name, 4, box(0, 0, 60, 40))], air_frame=True)
-    plain = Job(name=long_name, machine=MACHINE, stock=Stock(100, 80, 6), air_frame=True,
+    plain = resolved(Job(name=long_name, machine=MACHINE, stock=Stock(100, 80, 6), air_frame=True,
                 operations=[Profile(box(10, 10, 70, 50), tool="flat-4mm-2f", depth=6.8, side="outside",
-                                    label="outline " * 12)])
+                                    label="outline " * 12)]))
     built = [*build(heart_job(), tmp_path / "heart"), *build(stack.layer_job(stack.planes[0], 1)[0], tmp_path / "layer"),
              *build(plain, tmp_path / "plain")]
     assert len(built) == 3
@@ -210,7 +211,7 @@ def test_machine_profiles_load():
 def test_laser_job_is_not_built_by_the_mill_pipeline(tmp_path):
     from gcodile import Job
     with pytest.raises(NotImplementedError):
-        build(Job("x", "omtech-max1060", STOCK), tmp_path)
+        build(resolved(Job("x", "omtech-max1060", STOCK)), tmp_path)
 
 
 def test_gcode_spindle_control(tmp_path):

@@ -11,6 +11,7 @@ from gcodile import Job, Stock, gcode, sweep, vcarve
 from gcodile.check import check
 from gcodile.config import load_machine, load_tools
 from gcodile.inlay_model import VProfile
+from gcodile.job import resolved
 from gcodile.post import to_gcode
 from gcodile.problems import InputError
 from gcodile.toolpath import Move
@@ -36,7 +37,7 @@ EPS = 0.004     # mm: points this close to a section's edge are not judged
 
 
 def carve(region, tool_id: str, depth: float, **kw):
-    job = Job("carve", MACHINE, STOCK, tools=TOOLS)
+    job = resolved(Job("carve", MACHINE, STOCK, tools=TOOLS))
     tp = VCarve(region, tool_id, depth, **kw).generate(job)
     prog = gcode.parse(to_gcode(job, [tp], precision=5), strict=True)
     return tp, prog, sweep.cuts(prog, TOOLS[tool_id])
