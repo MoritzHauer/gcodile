@@ -1,6 +1,6 @@
 //! SVG bytes to plain data, with no I/O (phase 5b, first slice of the `gcodile-formats` core crate).
 //!
-//! [`read_svg`] is the twin of the reader in `gcodile/laser/svg.py` (`read_svg`, `document`, the transform, style,
+//! [`read_svg`] is the twin of the reader in `gcodile/formats/svg.py` (`read_svg`, `document`, the transform, style,
 //! colour and path parsing): the same elements, the same flattening rule, the same findings, so a host without Python
 //! sees what the laser checker and the drawing import see. Coordinates come back in mm with Y up (0 = bottom edge of
 //! the document), like the rest of gcodile. The geometry that Python builds with shapely (even-odd areas,

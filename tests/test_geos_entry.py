@@ -20,8 +20,8 @@ from shapely.geometry.base import BaseGeometry
 
 from gcodile import drawing, motifs, vcarve
 from gcodile.config import load_tools
+from gcodile.formats.svg import read_svg
 from gcodile.laser.check import check_svg
-from gcodile.laser.svg import read_svg
 from gcodile.milled import _polys
 from gcodile.model.vprofile import VProfile
 from gcodile.ops import Pocket
@@ -212,13 +212,13 @@ def test_laser_check_judges_repaired_cut_path():
 
 @pytest.mark.parametrize("d, want", DEFECTS)
 def test_svg_engrave_repairs_fills(d, want):
-    """gcodile/laser/svg.py:87: Polygon(fill subpath).buffer(0) in SvgFile.engrave() (bow-tie, self-touching)."""
+    """gcodile/formats/svg.py:87: Polygon(fill subpath).buffer(0) in SvgFile.engrave() (bow-tie, self-touching)."""
     same_shape(read_svg(svg(d, stroke="none", fill="#000000")).engrave(), want)
 
 
 @pytest.mark.parametrize("d, want", DEFECTS)
 def test_svg_parts_repairs_cut_paths(d, want):
-    """gcodile/laser/svg.py:96: Polygon(cut path).buffer(0) in SvgFile.parts(), the laser sheet's material
+    """gcodile/formats/svg.py:96: Polygon(cut path).buffer(0) in SvgFile.parts(), the laser sheet's material
     (bow-tie, self-touching)."""
     same_shape(read_svg(svg(d)).parts(), want)
 

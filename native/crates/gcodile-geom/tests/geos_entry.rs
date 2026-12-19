@@ -5,7 +5,7 @@
 //!
 //! Python-only for now, as they need the full gcodile pipeline: the trace sites (`trace.py:130`, `:145`), text
 //! outlines (`shapes.py:106`), `plain_letter` (`pieces.py:102`), the SVG readers (`motifs.py`, `drawing.py`,
-//! `laser/svg.py`), the mask contours (`milled.py:309`) and the laser check (`laser/check.py:201`). Their geometry
+//! `formats/svg.py`), the mask contours (`milled.py:309`) and the laser check (`laser/check.py:201`). Their geometry
 //! (the bow-tie and self-touching repairs, the recorded outlines) is held here.
 
 use std::f64::consts::PI;

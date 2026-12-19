@@ -26,7 +26,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .config import DATA, ROOT, data_path
-from .laser.svg import read_svg
+from .formats.svg import read_svg
 from .problems import InputError
 from .raster import polygons
 from .shapes import stroke_text

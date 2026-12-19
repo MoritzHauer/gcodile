@@ -5,7 +5,7 @@ Both kinds of projects use it: a code project's named object (gcodile.code), an 
 is a point of the picture, written into the file (gcodile:origin), so the drawing comes back where it was.
 
 Each drawn area or line has its own stroke colour (red for a single object, one colour per role for a layer);
-the reader takes the paths of one colour with the laser SVG reader (gcodile.laser.svg: all path commands,
+the reader takes the paths of one colour with the SVG reader (gcodile.formats.svg: all path commands,
 transforms, styles, curves). The rest of the picture is drawn grey on a locked layer for reference and ignored.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from shapely.geometry import LineString, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .laser.svg import read_svg
+from .formats.svg import read_svg
 from .problems import InputError
 from .raster import polygons
 

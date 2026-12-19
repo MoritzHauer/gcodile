@@ -4,10 +4,10 @@ It replaces the standalone scripts that were in laser/ (archived in archive/lase
 burn simulator and the stack tools are here, with tests, and run from the shell as `gcodile laser check | burn |
 stack` (cli.py).
 """
+from ..formats.svg import SvgFile, read_svg, write_svg
 from .build import LaserBuilt, LaserJob, LaserPlan, build_laser, plan_laser
 from .burn import BurnSettings
 from .check import Limits, check_svg
-from .svg import SvgFile, read_svg, write_svg
 
 __all__ = ["BurnSettings", "LaserBuilt", "LaserJob", "LaserPlan", "Limits", "SvgFile", "build_laser", "check_svg",
            "plan_laser", "read_svg", "write_svg"]
