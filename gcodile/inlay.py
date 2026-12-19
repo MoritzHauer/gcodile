@@ -43,6 +43,14 @@ from .inlay_model import (
 )
 from .job import Job, resolved
 from .medial import EngineMissing, polygons
+from .model.inlay_budget import (
+    CARRIER_MARGIN,
+    GUARD,
+    QUAD,
+    SLIVER,
+    over_allowance,
+)
+from .model.inlay_budget import error_budget as _error_budget
 from .ops import Pocket, Profile, Tabs
 from .passes import LINK, Chain, Cutting
 from .passes import cut_chains as _cut_chains
@@ -56,10 +64,8 @@ from .passes import serpentine as _serpentine
 from .passes import wide as _wide
 from .post import to_gcode
 from .toolpath import Move, Toolpath
-from .vcarve import MEDIAL_ERROR, QUAD, SIMPLIFY, carve_lines, cut_in_levels, simplify
+from .vcarve import carve_lines, cut_in_levels, simplify
 
-GUARD = 0.0003          # mm: the ladder passes keep this far from the common section
-SLIVER = 0.00001        # mm: thinner differences between two sections are rounding, not material
 LADDER = 0.01           # mm of depth between two ladder passes
 OVERLAP = 0.12          # mm: the V-bit's floor clearing reaches this far into what the flat cutter cleared
 FINE = 0.02             # mm: highest ridge the last floor pass leaves (or a quarter of the glue gap)
@@ -67,16 +73,11 @@ OPENING_LIMIT = 0.001   # mm: how much a section may change when it is opened by
 OVERCUT = 0.8           # mm into the spoilboard when the plug's carrier is cut out
 CLEARING_MARGIN = 10.0  # mm around the drawing that is cleared on the plug board
 EDGE_ROOM = 1.0         # mm: with the whole board cleared, the plug's widest outline stays this far inside its edges
-CARRIER_MARGIN = 6.0    # mm around the drawing that stays as the plug's carrier
 TABS = Tabs(count=4, width=6.0, height=2.0)
 PRECISION = 5           # decimals of the pair's G-code
 
-# mm of height each half may be off by, and what it is spent on (docs/inlay.md, "Accuracy")
-ALLOWANCE = {"drawing": 0.0005, "medial": 0.0005, "grid": 0.0005, "sections": 0.00245, "rounding": 0.00005}
-ARC = 1 - math.cos(math.pi / (4 * QUAD))    # how far a round offset's chords fall short, per mm of radius
 CHORD = 0.015           # of the tip radius: shortest chord an offset by the tip radius is given in an inward corner
 SHALLOW = 0.068         # of the tip radius: below this much narrowing the plug's section is built another way
-PLUG_CORNER = 0.00041   # of the tip radius: how far the plug's section can be off at an inward corner for that
 
 
 # ---------------------------------------------------------------- sections
@@ -292,20 +293,9 @@ class InlayPlan:
 
 
 def error_budget(profile: VProfile, depth: float) -> dict[str, float]:
-    """mm of height each half's planned surface may differ from the common section, by cause. The steps of the
-    ladders and the ridges between floor rows are real shapes of the cut and are measured by the fit check;
-    they are not part of this."""
-    t, r0 = profile.tan, profile.r0
-    budget = {
-        "drawing": ALLOWANCE["drawing"],                                 # the allowance for flattened curves
-        "medial": MEDIAL_ERROR + math.sqrt(2) * SIMPLIFY,                # lines between points, points left out
-        "grid": math.sqrt(2) * 0.000005 / t,                             # the outline on the diagram's grid
-        # round offsets (measured against exact sections: twice the chords' share), the plug's inward corners
-        # at shallow depths, guard, slivers
-        "sections": (2 * (depth * t + r0) * ARC + PLUG_CORNER * r0 + GUARD + 2 * SLIVER) / t,
-        "rounding": 0.000005 + math.sqrt(2) * 0.000005 / t,              # five decimals in the file
-    }
-    if any(budget[k] > ALLOWANCE[k] + 1e-12 for k in budget):
+    """The budget of `model.inlay_budget`; the planner cannot go on when a cause is spent beyond its allowance."""
+    budget = _error_budget(profile, depth)
+    if over_allowance(budget):
         raise InlayProblem("INLAY_FIT_UNRESOLVED")
     return budget
 

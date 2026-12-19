@@ -13,7 +13,7 @@ This is already a principle ([ROADMAP](../../../ROADMAP.md), "Checking is indepe
 in `CLAUDE.md` ("The checker only works on parsed output"). Main follows it in `gcodile/gcode.py`,
 `gcodile/check.py`, `gcodile/sweep.py` and `gcodile/sim.py`. Two modules on the verification side do not:
 `gcodile/milled.py` imports `ops`, `vcarve` and `inlay_model` to rebuild the design (D3), and
-`gcodile/inlay_fit.py` imports `inlay` and `medial` (D13).
+`gcodile/inlay_fit.py` imported `inlay` and `medial` (D13); since S8 it takes its constants from `model.inlay_budget` and is under the contract.
 
 ## Decision
 
