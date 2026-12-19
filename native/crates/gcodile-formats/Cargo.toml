@@ -1,6 +1,6 @@
 [package]
 name = "gcodile-formats"
-description = "SVG bytes to plain data (phase 5b, first slice): the twin of gcodile/laser/svg.py's reader, no I/O"
+description = "SVG bytes to plain data (phase 5b, first slice): the twin of gcodile/formats/svg.py's reader, no I/O"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

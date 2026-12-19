@@ -215,7 +215,7 @@ def laser_sample(tmp_path, **plate_args):
 
 def svg_marks(path, colour):
     """The centres of the crosshairs in one colour of a hand-off SVG, read back like any other file."""
-    from gcodile.laser.svg import read_svg
+    from gcodile.formats.svg import read_svg
     arms = [s.points for s, _, c in read_svg(path).lines if c == colour and len(s.points) == 2]
     return sorted((round(float(a[:, 0].mean()), 1), round(float(a[:, 1].mean()), 1)) for a in arms[::2])
 
