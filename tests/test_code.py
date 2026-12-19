@@ -17,7 +17,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from gcodile import Layer, PinTrack, Stack, code
 from gcodile.__main__ import main
 from gcodile.app import serve
-from gcodile.laser.svg import read_svg
+from gcodile.formats.svg import read_svg
 from gcodile.params import named, param
 from gcodile.workflow import WorkflowError
 

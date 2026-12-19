@@ -13,9 +13,9 @@ from shapely import affinity
 from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
 
+from ..formats.svg import ENGRAVE
 from ..raster import polygons
 from ..shapes import text
-from .svg import ENGRAVE
 
 REFERENCE = "#1f6feb"
 

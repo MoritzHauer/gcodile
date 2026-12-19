@@ -353,7 +353,7 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
 - **Work**:
   - `gcodile-protocol` (protocol v3 messages, dispatch, cancel token — booked once here, not in phase 2);
   - `gcodile-formats` (SVG and DXF bytes to model data, zero I/O); the SVG reader is built ahead of phase 2 (it needs no
-    protocol v3), as the twin of `gcodile/laser/svg.py`; DXF waits for the owner to choose its subset, because Python has no
+    protocol v3), as the twin of `gcodile/formats/svg.py`; DXF waits for the owner to choose its subset, because Python has no
     DXF reader to match;
   - `gcodile-render` (PNG previews with tiny-skia, removal heightmap export);
   - `gcodile-engine` (native stdio CLI binary);
