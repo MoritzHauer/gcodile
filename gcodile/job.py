@@ -42,11 +42,14 @@ class Job:
     # `build_job` calls it first.
 
     def tool(self, tool_id: str) -> Tool:
+        machine = None if isinstance(self.machine, str) else self.machine   # an id until `resolved` loads it
         if self.tools is None:
-            self.machine.as_mill()   # a laser has no cutters: say so
+            if machine is not None:
+                machine.as_mill()   # a laser has no cutters: say so
             raise InputError("the job's cutters are not loaded: call resolved(job), or pass `tools=`")
         if tool_id not in self.tools:
-            raise UnknownName(f"unknown tool '{tool_id}' (see gcodile/data/tools/{self.machine.as_mill().tools}.toml)")
+            where = f" (see gcodile/data/tools/{machine.as_mill().tools}.toml)" if machine is not None else ""
+            raise UnknownName(f"unknown tool '{tool_id}'{where}")
         return self.tools[tool_id]
 
     @property

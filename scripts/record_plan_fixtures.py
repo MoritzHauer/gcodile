@@ -186,7 +186,7 @@ def record_sheets(rec: Any) -> list[dict[str, Any]]:
     from shapely.geometry import box
 
     from gcodile.config import Stock, load_machine
-    from gcodile.job import Job, Output
+    from gcodile.job import Job, Output, resolved
     from gcodile.milled import Feature
     from gcodile.model import Finding, InputError
     from gcodile.report import setup_sheet
@@ -202,7 +202,7 @@ def record_sheets(rec: Any) -> list[dict[str, Any]]:
         tools = ["flat-4mm-2f", "v-60deg-1f", "flat-2mm-2f"]
         res = []
         for n, m in enumerate(minutes):
-            tool = job.tool(tools[n % len(tools)])
+            tool = resolved(job).tool(tools[n % len(tools)])
             nc = Path(f"out/{job.name}_{n + 1}_{tool.id}.nc")
             findings = [Finding("INFO", f"file {n + 1}", "check.info.extents"),
                         Finding("WARNING", "toolpath reaches the stock edge", "check.bounds.stock_edge")]
