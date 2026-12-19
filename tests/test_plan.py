@@ -14,9 +14,10 @@ from gcodile.config import Material, load_machine, load_materials, load_tools
 from gcodile.job import build_job, resolved
 from gcodile.nest import Part, check_spacing, nest
 from gcodile.ops import Pocket, Profile, Tabs
-from gcodile.plan import machine_blank, make_plan, parts_of_job, parts_of_stack
+from gcodile.plan import machine_blank, make_plan, parts_of_job
 from gcodile.project import build_project
 from gcodile.shapes import soften
+from gcodile.stack import parts_of_stack
 
 MACHINE = load_machine("shapeoko-3-xxl")
 TOOLS = load_tools("mill")
