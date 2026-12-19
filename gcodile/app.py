@@ -1,7 +1,8 @@
 """Local web app: `gcodile app` serves app.html and a JSON API on 127.0.0.1.
 
 Three kinds of projects, each over its one operation layer: image projects (project.json) over gcodile.workflow,
-code projects (job.py) over gcodile.code, plate projects (project.json with "kind": "plate") over gcodile.plate.
+code projects (job.py) over gcodile.code, plate projects (project.json with "kind": "plate") over
+gcodile.plate_service, gcodile.plate and gcodile.plate_layers.
 Every request opens the project folder, runs one function and returns its result together with the project's view.
 The page only shows that view and sends the user's decisions back, so everything it can do, an agent can do with the
 same functions or the CLI.
@@ -40,7 +41,7 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import code, plate, plate_layers, settings
+from . import code, plate, plate_layers, plate_service, settings
 from . import workflow as wf
 from .config import ROOT
 from .problems import InputError
@@ -59,15 +60,15 @@ CODE_OPS: dict[str, Callable[..., dict]] = {  # operation -> gcodile.code functi
     "set_machining": code.set_machining, "set": code.set_params, "reset": code.reset_params, "revert": code.revert_object,
     "simulate": code.simulate, "export": code.export,
 }
-PLATE_OPS: dict[str, Callable[..., dict]] = {  # operation -> gcodile.plate function, for plate projects
-    "plate": plate.set_plate, "colour": plate.set_colour, "add_colour": plate.add_colour,
+PLATE_OPS: dict[str, Callable[..., dict]] = {  # operation -> plate_service/plate/plate_layers function
+    "plate": plate_service.set_plate, "colour": plate.set_colour, "add_colour": plate.add_colour,
     "remove_colour": plate.remove_colour, "add_object": plate.add_object, "set_object": plate.set_object,
     "remove_object": plate.remove_object, "add_layer": plate_layers.add_layer, "set_layer": plate_layers.set_layer,
-    "remove_layer": plate_layers.remove_layer, "import_svg": plate.import_svg, "simulate": plate.simulate,
-    "export": plate.export,
+    "remove_layer": plate_layers.remove_layer, "import_svg": plate.import_svg, "simulate": plate_service.simulate,
+    "export": plate_service.export,
 }
 KINDS: dict[str, tuple[Any, dict[str, Callable[..., dict]]]] = {
-    "image": (wf, OPS), "code": (code, CODE_OPS), "plate": (plate, PLATE_OPS)}
+    "image": (wf, OPS), "code": (code, CODE_OPS), "plate": (plate_service, PLATE_OPS)}
 MAX_SVG = 20 * 1024 * 1024
 TEXT = {".md", ".nc", ".json", ".txt", ".svg", ".html"}
 
