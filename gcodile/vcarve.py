@@ -26,6 +26,7 @@ from shapely.ops import unary_union
 
 from . import _native
 from .medial import clip, medial_paths, polygons
+from .model.inlay_budget import ARC, MEDIAL_ERROR, QUAD, SIMPLIFY
 from .model.vprofile import DEPTH_RESERVE, MIN_BASE_FLOOR, VProfile
 from .ops import TIE, Pocket, _cmp_left_top, _left_top
 from .passes import Cutting, cut_chains, cut_rows, hatch, ladder, polylines, serpentine
@@ -35,10 +36,7 @@ from .toolpath import Move, Toolpath
 if TYPE_CHECKING:
     from .job import Job
 
-QUAD = 64            # segments per quarter circle of the offsets (cap contours, sections)
-SIMPLIFY = 0.0001    # mm of height: points that change the cut by less are left out
 OUTLINE = 0.02       # mm the outline may move inward before the medial axis is built (`simplify_outline`)
-MEDIAL_ERROR = 0.0003   # mm of height the medial lines may be off between two points
 JOIN = 0.02          # mm: a medial line that ends this close to the cap contour is joined to it
 RIDGE = 0.05         # mm: highest ridge the V-bit's floor rows leave, by default
 UNCUT = 0.05         # mm: floor material higher than this above the floor counts as uncut
@@ -49,7 +47,6 @@ REACH_QUAD = 16      # segments per quarter circle of `reached`: only for the un
 WALL_GAP = 0.01      # mm the clearing end mills keep from the V-bit's wall at the floor
 SPECK = 0.005        # mm: pieces of floor thinner than twice this are rounding, not material
 THIN_LONG = 1.0      # mm: an uncut stroke shorter than this (a sharp corner's very tip) is not worth a warning
-ARC = 1 - math.cos(math.pi / (4 * QUAD))    # how far a round offset's chords fall short, per mm of radius
 ARC16 = 1 - math.cos(math.pi / 64)          # the same for the end mills' offsets (16 segments a quarter)
 
 
