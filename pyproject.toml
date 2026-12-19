@@ -19,7 +19,7 @@ requires = ["setuptools>=77"]   # PEP 639: license as an SPDX expression
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["gcodile", "gcodile.model", "gcodile.laser", "gcodile.workflow"]
+packages = ["gcodile", "gcodile.model", "gcodile.formats", "gcodile.laser", "gcodile.workflow"]
 
 [tool.setuptools.package-data]
 # the machine profiles and libraries ship inside the package (gcodile/config.py reads them with importlib.resources)
@@ -65,7 +65,7 @@ layers = [
     "__main__ : app",
     "workflow : code : plate_service : plate : plate_layers : stack : inlay_package : package",
     "ops : passes : vcarve : medial : inlay : inlay_model : inlay_outline : pieces : nest : plan : laser.build",
-    "model : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect",
+    "model : formats : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect",
 ]
 ignore_imports = [
     "gcodile.pieces -> gcodile.stack",  # debt D16: Layer and Piece are model types but live in the workflow module stack
