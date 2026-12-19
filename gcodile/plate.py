@@ -33,10 +33,11 @@ import json
 import math
 import shutil
 import zipfile
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 import numpy as np
 from shapely import affinity
@@ -290,6 +291,25 @@ def create(folder: Path | str, name: str | None = None, machine: str | None = No
     return p
 
 
+class Layers(Protocol):
+    """What the layered mode (`gcodile.plate_layers`) offers. This module does not import it: `gcodile.plate_service`
+    passes the module as `layers=` to the functions below when a plate is in mode `layers`."""
+
+    def set_mode(self, p: Plate, mode: Any) -> None: ...
+    def check(self, p: Plate) -> tuple[list[Finding], list[dict]]: ...
+    def build(self, p: Plate) -> dict: ...
+    def steps(self, p: Plate) -> list[dict]: ...
+    def view(self, p: Plate, result: Callable[[Plate, Resolved], dict]) -> dict: ...
+    def summary(self, p: Plate) -> list[str]: ...
+    def layer_of(self, p: Plate, o: PlateObject) -> PlateLayer | None: ...
+
+
+def _single(p: Plate) -> None:
+    """This module works on one plate. A layered piece goes through `gcodile.plate_service`."""
+    if p.mode == "layers":
+        raise WorkflowError("a layered piece is worked on through gcodile.plate_service, not gcodile.plate")
+
+
 def _log(p: Plate, step: str, change: str, by: str) -> None:
     p.history.append({"at": datetime.datetime.now().isoformat(timespec="seconds"), "by": by, "step": step,
                       "change": change})
@@ -311,7 +331,7 @@ def _num(key: str, v, lo: float = 0.0, none: bool = False):
     return v
 
 
-def _set_plate(p: Plate, changes: dict) -> list[str]:
+def _set_plate(p: Plate, changes: dict, layers: Layers | None = None) -> list[str]:
     done = []
     for k, v in sorted(changes.items(), key=lambda kv: kv[0] == "mode"):  # the first layer takes the new board
         if k == "name":
@@ -355,8 +375,9 @@ def _set_plate(p: Plate, changes: dict) -> list[str]:
         elif k == "air_frame":
             p.mill.air_frame = v in (True, "true", "yes", "on", 1, "1")
         elif k == "mode":
-            from .plate_layers import set_mode
-            set_mode(p, v)
+            if layers is None:
+                raise WorkflowError("the mode is set through gcodile.plate_service (set_plate)")
+            layers.set_mode(p, v)
         else:
             raise WorkflowError(f"no plate setting {k!r}")
         done.append(f"{k}={v}")
@@ -368,8 +389,14 @@ def set_plate(p: Plate, by: str = "python", **changes) -> dict:
     (cut_tool, stepdown, feed, plunge, overcut, tab_spacing; an empty value = the tool's preset; air_frame: every
     mill file traces its outer bound 3 mm above the stock first, then waits 3 s) or the laser
     settings (laser_machine, order: mill-first or laser-first, squared, marks), or the mode: plate or layers (a
-    layered piece, gcodile.plate_layers)."""
-    done = _set_plate(p, changes)
+    layered piece, gcodile.plate_layers; through `plate_service.set_plate`)."""
+    return apply_plate(p, changes, by)
+
+
+def apply_plate(p: Plate, changes: dict, by: str = "python", layers: Layers | None = None) -> dict:
+    """`set_plate` with the changes as a dict, so no setting name can collide with `layers`, which only
+    `plate_service.set_plate` passes (for the mode)."""
+    done = _set_plate(p, changes, layers)
     _log(p, "plate", ", ".join(done), by)
     p.save()
     return {"step": "plate", "message": ", ".join(done)}
@@ -826,9 +853,7 @@ def _tool_of(p: Plate, c: Colour) -> str:
 
 def check(p: Plate, res: Resolved | None = None) -> tuple[list[Finding], list[dict]]:
     """Quick checks without building: findings, and the one-click fixes that go with some of them."""
-    if p.mode == "layers":
-        from .plate_layers import check as layered
-        return layered(p)
+    _single(p)
     res = res or resolve(p)
     found = list(res.errors)
     fixes: list[dict] = []
@@ -1086,9 +1111,7 @@ def build(p: Plate) -> dict:
     checkers and simulations, and return the report in the form the app shows for image projects (also
     out/report.json)."""
     from .code import _mill_row
-    if p.mode == "layers":
-        from .plate_layers import build as layered
-        return layered(p)
+    _single(p)
     res = resolve(p)
     quick, _ = check(p, res)
     out = p.out
@@ -1225,17 +1248,20 @@ def _steps_md(p: Plate, res: Resolved) -> list[str]:
     return out
 
 
-def simulate(p: Plate, by: str = "python") -> dict:
-    """Build every file and check and simulate what was written. A build is no decision: project.json stays."""
-    report = build(p)
+def simulate(p: Plate, by: str = "python", layers: Layers | None = None) -> dict:
+    """Build every file and check and simulate what was written. A build is no decision: project.json stays.
+    `layers`: the layered mode, for a plate in it (see `plate_service`)."""
+    report = layers.build(p) if layers else build(p)
     return {"step": "simulate", "message": f"{report['errors']} errors, {report['warnings']} warnings", "report": report}
 
 
-def export(p: Plate, by: str = "python") -> dict:
+def export(p: Plate, by: str = "python", layers: Layers | None = None) -> dict:
     """The machine files and setup sheet (built again if the plate changed since), and a zip of them."""
+    if layers is None:
+        _single(p)
     report = last_report(p)
     if report is None or report.get("stale"):
-        report = build(p)
+        report = layers.build(p) if layers else build(p)
     zpath = p.out / f"{p.slug}-files.zip"
     skip = {zpath.name, "report.json"}
     files = [f for f in sorted(p.out.rglob("*")) if f.is_file() and f.name not in skip]
@@ -1343,16 +1369,15 @@ def _result(p: Plate, res: Resolved, tools: dict) -> dict:
             else dimple(tools[p.mill.cut_tool].radius) if p.mill.cut_tool in tools else MARK_RING}
 
 
-def view(p: Plate) -> dict:
+def view(p: Plate, layers: Layers | None = None) -> dict:
     """Everything the workbench shows: the plate, colours, objects as SVG path data (stock coordinates, Y up),
     what each operation mills, the quick checks with their fixes, and the last build."""
     res = resolve(p)
     machine = load_machine(p.machine)
     tools = load_tools(machine.mill.tools) if machine.mill else {}
     layered = None
-    if p.mode == "layers":
-        from .plate_layers import view as layers_view
-        layered = layers_view(p, lambda sp, r: _result(sp, r, tools))
+    if layers is not None:      # a layered piece
+        layered = layers.view(p, lambda sp, r: _result(sp, r, tools))
         found, fixes = layered.pop("findings"), layered.pop("fixes")
     else:
         found, fixes = check(p, res)
@@ -1408,9 +1433,7 @@ def view(p: Plate) -> dict:
 def steps(p: Plate, res: Resolved | None = None) -> list[dict]:
     """The job steps in order: one setup per machine (the one that runs first first), its steps (one per tool file
     and operation) and files."""
-    if p.mode == "layers":
-        from .plate_layers import steps as layered
-        return layered(p)
+    _single(p)
     res = res or resolve(p)
     j = job(p, res)
     by_tool: dict[str, list[str]] = {}
@@ -1506,10 +1529,10 @@ def projects(root: Path = ROOT) -> list[dict]:
             for where in ROOTS for state in sorted((root / where).glob(f"*/{STATE}")) if is_plate(state.parent)]
 
 
-def summary(p: Plate) -> str:
+def summary(p: Plate, layers: Layers | None = None) -> str:
     """The plate as text: for the command line and for an agent to read."""
     res = resolve(p)
-    found, fixes = check(p, res)
+    found, fixes = layers.check(p) if layers else check(p, res)
     lines = [f"Plate {p.name} ({p.folder}): {p.stock.width:g} x {p.stock.length:g} mm {p.stock.material} "
              f"{p.stock.thickness:g} mm" + (f", measured {p.stock.measured:g}" if p.stock.measured else ", NOT measured")
              + f", on {p.machine}, cutter {p.mill.cut_tool}",
@@ -1527,10 +1550,8 @@ def summary(p: Plate) -> str:
                      + (", alignment marks " + (" ".join(f"{n} {x:g},{y:g}" for n, (x, y) in zip("AB", res.marks))
                                                 or "(none: one machine only)") if p.laser.marks else ", marks off")
                      + f" (`gcodile plate set {p.folder} order=... squared=yes marks=no laser_machine=...`)")
-    if p.mode == "layers":
-        from .plate_layers import layer_of as on_layer
-        from .plate_layers import summary as layered
-        lines += layered(p)
+    if layers is not None:
+        lines += layers.summary(p)
     lines.append(f"  objects (`gcodile plate place {p.folder} <source> ...`):")
     for o in p.objects:
         g = res.geoms.get(o.id)
@@ -1539,8 +1560,8 @@ def summary(p: Plate) -> str:
                      + (", mirrored" if o.mirror else "") + f", colour {o.colour}"
                      + (f", font {o.font}" if o.source.startswith("text:") else "")
                      + "".join(f", {rgb} -> {cid}" for rgb, cid in o.parts.items()) + f", {size}"
-                     + (f", on {cast(PlateLayer, on_layer(p, o)).id}" if p.mode == "layers" else ""))
-    for s in steps(p, res):
+                     + (f", on {cast(PlateLayer, layers.layer_of(p, o)).id}" if layers is not None else ""))
+    for s in (layers.steps(p) if layers else steps(p, res)):
         lines.append(f"  {s['title']}:")
         lines += [f"    {k}. {t}" for k, t in enumerate(s["steps"], 1)]
     lines += [f"  {f}" for f in found if f.level != "INFO"]

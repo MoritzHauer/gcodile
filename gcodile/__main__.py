@@ -17,7 +17,7 @@ import contextlib
 import sys
 from pathlib import Path
 
-from . import code, gcode, plate, plate_layers, sim
+from . import code, gcode, plate, plate_layers, plate_service, sim
 from . import workflow as wf
 from .check import check
 from .config import MissingData, Stock, load_machine, load_materials, load_tools, machine_ids
@@ -293,14 +293,14 @@ def _plate(a) -> int:
     if a.step == "new":
         p = plate.create(a.project, name=a.name, machine=a.machine, width=a.width, length=a.length,
                          material=a.material, thickness=a.thickness, outline=not a.no_outline, by=by)
-        print(plate.summary(p))
+        print(plate_service.summary(p))
         return 0
     p = plate.load(a.project)
     if a.step == "show":
-        print(plate.summary(p))
+        print(plate_service.summary(p))
         return 0
     if a.step == "set":
-        r = plate.set_plate(p, by=by, **_values(a.values))
+        r = plate_service.set_plate(p, by=by, **_values(a.values))
     elif a.step == "colour":
         r = plate.set_colour(p, a.id, by=by, **_values(a.values))
     elif a.step == "add-colour":
@@ -323,7 +323,7 @@ def _plate(a) -> int:
     elif a.step == "layer-remove":
         r = plate_layers.remove_layer(p, a.id, by=by)
     else:
-        r = (plate.simulate if a.step == "simulate" else plate.export)(p, by=by)
+        r = (plate_service.simulate if a.step == "simulate" else plate_service.export)(p, by=by)
         rep = r["report"]
         for f in rep["findings"]:
             if f["level"] != "INFO":
@@ -338,7 +338,7 @@ def _plate(a) -> int:
             print(f"Plan {m['machine']}: {p.folder / m['plan']}")
         return 1 if rep["errors"] else 0
     print(f"{a.step}: {r['message']}")
-    print(plate.summary(p))
+    print(plate_service.summary(p))
     return 0
 
 
