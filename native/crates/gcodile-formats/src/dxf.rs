@@ -30,8 +30,8 @@ pub struct DxfPath {
     pub path: SubPath,
     /// Group 8, `0` when the entity has none.
     pub layer: String,
-    /// AutoCAD colour index 1..=255: the entity's own (group 62), else its layer's. `None` for BYLAYER with no layer
-    /// colour known, BYBLOCK and 0.
+    /// AutoCAD colour index 1..=255: the entity's own (group 62), else (BYLAYER: 256 or no group 62) its layer's.
+    /// `None` for BYLAYER with no layer colour known and for BYBLOCK (0), which never takes the layer's.
     pub aci: Option<u16>,
 }
 
@@ -187,6 +187,9 @@ fn records<'a>(text: &'a str, f: &mut DxfFile) -> Vec<Rec<'a>> {
             break;
         };
         let val = val.trim();
+        if code == 0 && val == "EOF" {
+            break; // whatever follows (a trailing blank line) is not part of the drawing
+        }
         if code == 0 {
             recs.push(Rec {
                 name: val,
@@ -315,12 +318,12 @@ pub fn read_dxf(text: &str) -> DxfFile {
         match result {
             Ok(Some(mut sp)) => {
                 sp.element = kind.to_owned();
-                let own = r
-                    .text(62)
-                    .and_then(|c| c.parse::<i32>().ok())
-                    .and_then(aci_of);
                 let layer = r.layer();
-                let aci = own.or_else(|| layer_aci.get(layer.as_str()).copied());
+                // only BYLAYER (256, or no group 62) takes the layer's colour; BYBLOCK (0) stays None
+                let aci = match r.text(62).and_then(|c| c.parse::<i32>().ok()) {
+                    None | Some(256) => layer_aci.get(layer.as_str()).copied(),
+                    Some(c) => aci_of(c),
+                };
                 f.paths.push(DxfPath {
                     path: sp,
                     layer,
@@ -349,7 +352,7 @@ pub fn read_dxf(text: &str) -> DxfFile {
 
 /// 1..=255 stays; BYBLOCK (0), BYLAYER (256), layer-off (negative: its magnitude) and the rest are mapped.
 fn aci_of(c: i32) -> Option<u16> {
-    match c.abs() {
+    match c.unsigned_abs() {
         a @ 1..=255 => Some(a as u16),
         _ => None,
     }
@@ -386,6 +389,11 @@ fn path(mut pts: Vec<[f64; 2]>, closed: bool, nz: f64) -> Res {
     }
     if pts.len() < 2 {
         return Ok(None);
+    }
+    if !pts.iter().flatten().all(|v| v.is_finite()) {
+        return Err(Skip::Problem(
+            "coordinates out of range (not finite after scaling to mm)".to_owned(),
+        ));
     }
     Ok(Some(SubPath {
         points: pts
@@ -424,10 +432,19 @@ fn circle(r: &Rec, k: f64) -> Res {
 }
 
 /// The counter-clockwise sweep from `a0` to `a1` in (0, 2 pi]: equal angles (or a full turn) sweep a whole circle.
+/// A full turn is told from the raw difference, before wrapping, within `FULL_TURN`, so `2 pi` written with 6 to 16
+/// digits (above or below `TAU`) stays a full turn while a genuinely tiny partial arc stays tiny.
 fn sweep_of(a0: f64, a1: f64) -> f64 {
-    let s = (a1 - a0).rem_euclid(TAU);
+    let d = a1 - a0;
+    if d.abs() < 1e-12 || (d.abs() - TAU).abs() < FULL_TURN {
+        return TAU;
+    }
+    let s = d.rem_euclid(TAU);
     if s < 1e-12 { TAU } else { s }
 }
+
+/// Radians: how far a written `2 pi` may be off a full turn (6 decimals are 3.1e-7 off).
+const FULL_TURN: f64 = 1e-5;
 
 fn arc(r: &Rec, k: f64) -> Res {
     let nz = normal(r)?;
@@ -462,7 +479,7 @@ fn ellipse(r: &Rec, k: f64) -> Res {
     // axis is the minor axis direction: (-my, mx) for +Z, (my, -mx) for -Z.
     let (nx, ny) = (-my * nz * ratio, mx * nz * ratio);
     let sweep = sweep_of(t0, t1);
-    let full = (sweep - TAU).abs() < 1e-9;
+    let full = sweep == TAU;
     let at = |t: f64| {
         let (s, c) = t.sin_cos();
         [cx + c * mx + s * nx, cy + c * my + s * ny]
@@ -487,7 +504,9 @@ fn ellipse(r: &Rec, k: f64) -> Res {
 fn bulge_arc(p0: [f64; 2], p1: [f64; 2], bulge: f64) -> Vec<[f64; 2]> {
     let (dx, dy) = (p1[0] - p0[0], p1[1] - p0[1]);
     let chord = dx.hypot(dy);
-    if bulge == 0.0 || chord < 1e-12 {
+    // a sagitta below a nanometre is a straight segment: tiny bulges are float residue, and their huge centre offset
+    // would put the points off the chord (or make them NaN)
+    if chord < 1e-12 || (bulge * chord / 2.0).abs() < 1e-6 {
         return vec![p1];
     }
     let theta = 4.0 * bulge.atan(); // included angle, positive counter-clockwise

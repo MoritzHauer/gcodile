@@ -735,7 +735,7 @@ fn subpaths(el: Node, tag: &str, m: &Mat, f: &mut SvgFile, mm_per_unit: f64) -> 
 }
 
 /// `np.linspace(start, stop, num, endpoint)`: `i * step + start`, and `stop` itself as the last one if `endpoint`.
-pub(crate) fn linspace(start: f64, stop: f64, num: usize, endpoint: bool) -> Vec<f64> {
+fn linspace(start: f64, stop: f64, num: usize, endpoint: bool) -> Vec<f64> {
     let div = if endpoint { num.saturating_sub(1) } else { num };
     let step = if div > 0 {
         (stop - start) / div as f64

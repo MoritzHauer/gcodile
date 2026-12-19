@@ -343,3 +343,94 @@ fn truncation_never_panics() {
         let _ = read_dxf_bytes(&bytes[..n]);
     }
 }
+
+// Regression tests for the round-1 review of #19.
+
+#[test]
+fn colour_of_i32_min_does_not_panic() {
+    let e = "0\nLINE\n8\nL\n62\n-2147483648\n10\n0\n20\n0\n11\n1\n21\n0\n";
+    let f = read_dxf(&dxf("", e));
+    assert_eq!(f.paths.len(), 1);
+    assert_eq!(f.paths[0].aci, None);
+}
+
+#[test]
+fn byblock_does_not_take_the_layer_colour() {
+    let tables = "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\nCUT\n70\n0\n62\n1\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n";
+    let e = "0\nLINE\n8\nCUT\n62\n0\n10\n0\n20\n0\n11\n1\n21\n0\n\
+             0\nLINE\n8\nCUT\n62\n256\n10\n0\n20\n0\n11\n1\n21\n0\n";
+    let f = read_dxf(&format!("{tables}{}", dxf("", e)));
+    assert_eq!(f.paths[0].aci, None); // BYBLOCK
+    assert_eq!(f.paths[1].aci, Some(1)); // BYLAYER
+}
+
+#[test]
+fn tiny_bulges_are_straight_segments() {
+    for (bulge, dy) in [("1e-16", "0"), ("1e-310", "0"), ("1e-16", "3")] {
+        let e =
+            format!("0\nLWPOLYLINE\n90\n2\n70\n0\n10\n0\n20\n0\n42\n{bulge}\n10\n10\n20\n{dy}\n");
+        let f = read_dxf(&dxf("", &e));
+        assert!(f.problems.is_empty(), "{:?}", f.problems);
+        let p = &f.paths[0].path;
+        assert_eq!(p.points.len(), 2, "bulge {bulge}");
+        assert!(p.points.iter().all(|q| q.x.is_finite() && q.y.is_finite()));
+        assert!(near(pt(&f, 0, 1), [10.0, dy.parse().unwrap()]));
+    }
+}
+
+#[test]
+fn full_ellipse_with_2pi_written_to_few_digits() {
+    for end in [
+        "6.283185",
+        "6.2831853",
+        "6.28318531",
+        "6.2831853072",
+        "6.283185307179586",
+    ] {
+        let e = format!("0\nELLIPSE\n{MAJOR}41\n0\n42\n{end}\n");
+        let f = read_dxf(&dxf("", &e));
+        let p = &f.paths[0].path;
+        assert!(p.closed, "42 = {end}");
+        assert!(
+            (242..=244).contains(&p.points.len()),
+            "42 = {end}: {}",
+            p.points.len()
+        );
+    }
+}
+
+#[test]
+fn a_tiny_partial_ellipse_stays_tiny() {
+    let e = format!("0\nELLIPSE\n{MAJOR}41\n1.0\n42\n1.0001\n");
+    let f = read_dxf(&dxf("", &e));
+    let p = &f.paths[0].path;
+    assert!(!p.closed);
+    assert_eq!(p.points.len(), 5); // the shared minimum of 4 segments
+}
+
+#[test]
+fn trailing_blank_lines_after_eof_are_ignored() {
+    let text = format!("{}\n\n", dxf("", &line("0", [0.0, 0.0], [1.0, 0.0])));
+    let f = read_dxf(&text);
+    assert!(f.problems.is_empty(), "{:?}", f.problems);
+    assert_eq!(f.paths.len(), 1);
+    // EOF without ENDSEC is no unsupported entity
+    let f = read_dxf(&format!(
+        "0\nSECTION\n2\nENTITIES\n{}0\nEOF\n\n",
+        line("0", [0.0, 0.0], [1.0, 0.0])
+    ));
+    assert!(
+        f.problems.is_empty() && f.warnings.is_empty(),
+        "{:?} {:?}",
+        f.problems,
+        f.warnings
+    );
+}
+
+#[test]
+fn coordinates_that_overflow_after_scaling_are_a_problem() {
+    let e = "0\nLINE\n8\nL\n10\n1e308\n20\n0\n11\n1\n21\n0\n";
+    let f = read_dxf(&dxf("9\n$INSUNITS\n70\n1\n", e)); // inches: 25.4 x 1e308 is not finite
+    assert!(f.paths.is_empty());
+    assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
+}
