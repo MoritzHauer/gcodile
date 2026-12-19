@@ -31,7 +31,7 @@ from .config import (
     tools_provenance,
 )
 from .dialect import list_dialects
-from .laser.svg import CUT, ENGRAVE
+from .formats.svg import CUT, ENGRAVE
 from .model.types import Provenance
 from .model.vprofile import vbit_usable_depth
 from .problems import Finding, InputError

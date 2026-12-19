@@ -1,5 +1,5 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // a host-only test reads the recorded fixture
-//! `gcodile-formats` against the Python reader (`gcodile/laser/svg.py`, `gcodile/drawing.py`), on the cases
+//! `gcodile-formats` against the Python reader (`gcodile/formats/svg.py`, `gcodile/drawing.py`), on the cases
 //! `scripts/record_formats_fixtures.py` records into `tests/fixtures/formats.json`: every SVG of `tests/fixtures/`,
 //! some motif icons, and synthetic documents (units, viewBox forms, every path command, arcs, rects, circles,
 //! transforms, styles, colours, unsupported elements and bad input). The same subpaths (points within 1e-9 mm,
@@ -9,6 +9,7 @@
 //! passes without comparing (record it with `scripts/record_formats_fixtures.py` and commit it).
 //! The text of an XML syntax error is the parser's own, so only its prefix is compared.
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 
 use gcodile_formats::{SubPath, SvgFile, read_frame, read_svg};
@@ -43,10 +44,47 @@ fn strings(v: &Value) -> Vec<String> {
         .collect()
 }
 
+thread_local! {
+    static MISMATCHES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Records a numeric mismatch instead of stopping, so one run lists every difference.
 fn near(got: f64, want: f64, what: &str) {
+    if (got - want).abs() > TOL {
+        MISMATCHES.with(|m| {
+            m.borrow_mut()
+                .push(format!("{what}: {got} differs from Python's {want}"));
+        });
+    }
+}
+
+/// Runs `check` on every case; a structural assert failing stops that case only. Reports all mismatches together.
+fn run_cases(cases: &[Value], mut one: impl FnMut(&Value)) {
+    let mut failures = Vec::new();
+    for case in cases {
+        let name = case["name"].as_str().unwrap().to_owned();
+        MISMATCHES.with(|m| m.borrow_mut().clear());
+        if let Err(e) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(case))) {
+            let msg = e
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default();
+            failures.push(format!("{name}: {msg}"));
+        }
+        MISMATCHES.with(|m| {
+            let m = m.borrow();
+            failures.extend(m.iter().take(3).map(|x| format!("{name}: {x}")));
+            if m.len() > 3 {
+                failures.push(format!("{name}: ... and {} more mismatches", m.len() - 3));
+            }
+        });
+    }
     assert!(
-        (got - want).abs() <= TOL,
-        "{what}: {got} differs from Python's {want}"
+        failures.is_empty(),
+        "{} mismatches:\n{}",
+        failures.len(),
+        failures.join("\n")
     );
 }
 
@@ -159,14 +197,14 @@ fn svg_matches_python() {
     let Some(doc) = fixture() else { return };
     let cases = doc["svg"].as_array().expect("svg cases");
     assert!(cases.len() > 40, "{} cases", cases.len());
-    for case in cases {
+    run_cases(cases, |case| {
         let name = case["name"].as_str().unwrap();
         let got = read_svg(
             case["text"].as_str().unwrap(),
             case["cut_color"].as_str().unwrap(),
         );
         check(&got, &case["expected"], name);
-    }
+    });
 }
 
 #[test]
@@ -174,7 +212,7 @@ fn frame_matches_python() {
     let Some(doc) = fixture() else { return };
     let cases = doc["frame"].as_array().expect("frame cases");
     assert!(!cases.is_empty());
-    for case in cases {
+    run_cases(cases, |case| {
         let name = case["name"].as_str().unwrap();
         let frame = read_frame(case["text"].as_str().unwrap()).expect(name);
         // Python's `origin` answers the fallback when the file names none
@@ -183,7 +221,7 @@ fn frame_matches_python() {
         let want = &case["origin"];
         near(got[0], f(&want[0]), &format!("{name}: origin x"));
         near(got[1], f(&want[1]), &format!("{name}: origin y"));
-    }
+    });
 }
 
 /// Needs no recording: the repo's own SVG fixtures and motif icons read without a problem and with shapes in them.

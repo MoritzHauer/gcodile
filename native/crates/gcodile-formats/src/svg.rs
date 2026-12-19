@@ -1,4 +1,4 @@
-//! The SVG reader, a port of `gcodile/laser/svg.py` (`read_svg`, `document`, `_walk`, `_subpaths`, `_path_d`).
+//! The SVG reader, a port of `gcodile/formats/svg.py` (`read_svg`, `document`, `_walk`, `_subpaths`, `_path_d`).
 //!
 //! It understands path (all commands), rect, circle, ellipse, line, polyline, polygon, groups with fill/stroke
 //! inheritance, `style` attributes and transforms. What it does not understand is reported in `problems`,
@@ -1022,8 +1022,11 @@ fn arc(p0: P, p1: P, rx: f64, ry: f64, phi: f64, large: bool, sweep: bool, step:
         rx *= lam.sqrt();
         ry *= lam.sqrt();
     }
-    let num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
-    let den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+    // Python's `rx ** 2 * ry ** 2 - ...`: the squares first. After the radii scale up `num` cancels to ~0, so
+    // `((rx * rx) * ry) * ry` (another rounding) would move `k` by 1e-8.
+    let (rx2, ry2, x12, y12) = (rx * rx, ry * ry, x1 * x1, y1 * y1);
+    let num = rx2 * ry2 - rx2 * y12 - ry2 * x12;
+    let den = rx2 * y12 + ry2 * x12;
     let mut k = if den == 0.0 {
         0.0
     } else {
