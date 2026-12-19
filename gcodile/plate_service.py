@@ -19,7 +19,7 @@ def _layers(p: Plate):
 
 def set_plate(p: Plate, by: str = "python", **changes) -> dict:
     """`plate.set_plate`, and the mode: plate or layers."""
-    return plate.set_plate(p, by, layers=plate_layers, **changes)
+    return plate.apply_plate(p, changes, by, layers=plate_layers)
 
 
 def check(p: Plate, res: Resolved | None = None) -> tuple[list[Finding], list[dict]]:

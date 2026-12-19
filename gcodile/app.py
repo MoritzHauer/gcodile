@@ -1,7 +1,8 @@
 """Local web app: `gcodile app` serves app.html and a JSON API on 127.0.0.1.
 
 Three kinds of projects, each over its one operation layer: image projects (project.json) over gcodile.workflow,
-code projects (job.py) over gcodile.code, plate projects (project.json with "kind": "plate") over gcodile.plate.
+code projects (job.py) over gcodile.code, plate projects (project.json with "kind": "plate") over
+gcodile.plate_service, gcodile.plate and gcodile.plate_layers.
 Every request opens the project folder, runs one function and returns its result together with the project's view.
 The page only shows that view and sends the user's decisions back, so everything it can do, an agent can do with the
 same functions or the CLI.
@@ -59,7 +60,7 @@ CODE_OPS: dict[str, Callable[..., dict]] = {  # operation -> gcodile.code functi
     "set_machining": code.set_machining, "set": code.set_params, "reset": code.reset_params, "revert": code.revert_object,
     "simulate": code.simulate, "export": code.export,
 }
-PLATE_OPS: dict[str, Callable[..., dict]] = {  # operation -> gcodile.plate function, for plate projects
+PLATE_OPS: dict[str, Callable[..., dict]] = {  # operation -> plate_service/plate/plate_layers function
     "plate": plate_service.set_plate, "colour": plate.set_colour, "add_colour": plate.add_colour,
     "remove_colour": plate.remove_colour, "add_object": plate.add_object, "set_object": plate.set_object,
     "remove_object": plate.remove_object, "add_layer": plate_layers.add_layer, "set_layer": plate_layers.set_layer,

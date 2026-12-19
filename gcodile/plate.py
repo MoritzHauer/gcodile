@@ -384,12 +384,18 @@ def _set_plate(p: Plate, changes: dict, layers: Layers | None = None) -> list[st
     return done
 
 
-def set_plate(p: Plate, by: str = "python", layers: Layers | None = None, **changes) -> dict:
+def set_plate(p: Plate, by: str = "python", **changes) -> dict:
     """Change the plate: name, machine, stock (width, length, material, thickness, measured), the mill settings
     (cut_tool, stepdown, feed, plunge, overcut, tab_spacing; an empty value = the tool's preset; air_frame: every
     mill file traces its outer bound 3 mm above the stock first, then waits 3 s) or the laser
     settings (laser_machine, order: mill-first or laser-first, squared, marks), or the mode: plate or layers (a
-    layered piece, gcodile.plate_layers). Only `plate_service.set_plate` passes `layers`)."""
+    layered piece, gcodile.plate_layers; through `plate_service.set_plate`)."""
+    return apply_plate(p, changes, by)
+
+
+def apply_plate(p: Plate, changes: dict, by: str = "python", layers: Layers | None = None) -> dict:
+    """`set_plate` with the changes as a dict, so no setting name can collide with `layers`, which only
+    `plate_service.set_plate` passes (for the mode)."""
     done = _set_plate(p, changes, layers)
     _log(p, "plate", ", ".join(done), by)
     p.save()
@@ -1250,6 +1256,8 @@ def simulate(p: Plate, by: str = "python", layers: Layers | None = None) -> dict
 
 def export(p: Plate, by: str = "python", layers: Layers | None = None) -> dict:
     """The machine files and setup sheet (built again if the plate changed since), and a zip of them."""
+    if layers is None:
+        _single(p)
     report = last_report(p)
     if report is None or report.get("stale"):
         report = layers.build(p) if layers else build(p)

@@ -423,7 +423,7 @@ def test_layered_plate_turns_a_wheel(tmp_path):
         at = lambda xy, h=h, x0=x0, y0=y0, ly=ly: h[(lambda q: (round((q.y - y0) / 0.25), round((q.x - x0) / 0.25)))(
             m.stack.to_stock(ly, Point(*xy)))]
         assert at(solid) == 0 and at(cut) <= -ly.thickness, (ly.name, at(solid), at(cut))
-    steps = plate_service.steps(p, load_machine(p.machine))
+    steps = plate_service.steps(p)
     assert [s["title"] for s in steps][-1].startswith("Assembly")
     assert any("dowel 8 mm" in line for s in steps for line in s["steps"])
     assert "Assemble back to front" in (p.out / "STACK.md").read_text()
@@ -467,6 +467,29 @@ def test_layered_refusals(tmp_path):
     texts = [str(f) for f in plate_layers.check(plate.load(p.folder))[0] if f.level == "ERROR"]
     assert any("front" in t and "grooves" in t for t in texts) and any("back" in t and "laser colours" in t
                                                                        for t in texts), texts
+
+
+def test_plate_refuses_a_layered_plate_and_names_the_service(tmp_path):
+    """S10: `plate` works on one plate; a layered piece goes through `plate_service`."""
+    p = wheel_toy(tmp_path)
+    for fn in (plate.check, plate.build, plate.steps, plate.view, plate.summary, plate.simulate, plate.export):
+        with pytest.raises(wf.WorkflowError, match="plate_service"):
+            fn(p)
+
+
+def test_the_mode_is_set_through_the_service(tmp_path):
+    p = sample(tmp_path)
+    with pytest.raises(wf.WorkflowError, match="plate_service"):
+        plate.set_plate(p, mode="layers")
+    assert p.mode == "plate"
+
+
+@pytest.mark.parametrize("set_plate", [plate.set_plate, plate_service.set_plate], ids=["plate", "plate_service"])
+def test_layers_is_no_plate_setting(tmp_path, set_plate):
+    """No setting name collides with the mode dispatch: `layers=` is an unknown setting, not a TypeError."""
+    p = sample(tmp_path)
+    with pytest.raises(wf.WorkflowError, match="no plate setting 'layers'"):
+        set_plate(p, layers="yes")
 
 
 def test_cli_plate_layers(tmp_path, capsys):

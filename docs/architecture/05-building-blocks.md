@@ -90,8 +90,9 @@ The red edges, each with its import:
 
 ### The knots that keep the core from being a separate package
 
-- **Four import cycles**, counting the runtime imports and the 13 `TYPE_CHECKING` imports (8 of which import
-  from `job`). Only the second is a runtime cycle; Python and import-linter ignore the other three:
+- **Three import cycles**, all through the 13 `TYPE_CHECKING` imports (8 of which import from `job`) or
+  function-local imports, so none is a runtime cycle and Python and import-linter ignore them (the former
+  runtime cycle, number 2, is gone):
   1. the `job` knot (D18): `job`, `milled`, `ops`, `passes`, `post`, `report`, `vcarve`. `job` imports `ops`,
      `post`, `milled` and `report` at run time (`job.py:13-21`), and `ops`, `post`, `vcarve`, `milled` and
      `report` import `Job` back under `TYPE_CHECKING`. `nest`, `parallel` and `viewer` import `Job` or `Built`
