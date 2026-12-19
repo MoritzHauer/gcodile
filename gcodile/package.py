@@ -41,7 +41,7 @@ from shapely.ops import unary_union
 from . import medial, settings
 from .check import checker_names
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
-from .job import Built, Job, Progress, build_job
+from .job import Built, Job, Progress, build_job, resolved
 from .model.vprofile import VProfile
 from .ops import Pocket, Profile, Tabs, Trace
 from .problems import InputError
@@ -143,12 +143,12 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
     if t <= 0:
         return None, [Problem("Enter the material thickness in mm (measure the board).")]
     opts = data.get("options", {})
-    job = Job(name=_name(data.get("name", "router")), machine=data["machine"],
-              stock=Stock(w, h, t), air_frame=bool(opts.get("air_frame")))
+    job = resolved(Job(name=_name(data.get("name", "router")), machine=data["machine"],
+                       stock=Stock(w, h, t), air_frame=bool(opts.get("air_frame"))))
     cutter = data["cutter"]
     try:
         tool = job.tool(cutter)
-        tool.preset(job.stock.preset)
+        tool.preset(job.preset)
     except KeyError as e:
         return None, [Problem(str(e).strip("'\""))]
     r = tool.radius

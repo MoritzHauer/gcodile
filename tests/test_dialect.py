@@ -15,6 +15,7 @@ from gcodile.dialect import (
     load_dialect,
     parse_dialect_toml,
 )
+from gcodile.job import resolved
 from gcodile.model.errors import InputError, UnknownName
 from gcodile.toolpath import Move, Toolpath
 
@@ -220,7 +221,7 @@ def _toolpath() -> Toolpath:
 
 
 def test_the_writer_uses_the_machines_dialect(other):
-    job = Job(name="p", machine=other, stock=Stock(50, 50, 10), air_frame=True)
+    job = resolved(Job(name="p", machine=other, stock=Stock(50, 50, 10), air_frame=True))
     text = post.to_gcode(job, [_toolpath()], arcs=False)
     lines = text.splitlines()
     assert lines[0] == "; Job: p" and not any(line.startswith("(") for line in lines)
@@ -233,7 +234,7 @@ def test_the_writer_uses_the_machines_dialect(other):
     prog = gcode.parse(text, strict=True, dialect=OTHER)
     assert prog.problems == [], prog.problems
     # the same job on Grbl: today's words
-    grbl_job = Job(name="p", machine=MACHINE, stock=Stock(50, 50, 10), air_frame=True)
+    grbl_job = resolved(Job(name="p", machine=MACHINE, stock=Stock(50, 50, 10), air_frame=True))
     grbl = post.to_gcode(grbl_job, [_toolpath()], arcs=False)
     assert grbl.splitlines()[0] == "(Job: p)" and "G4 P3" in grbl.splitlines() and grbl.splitlines()[-1] == "M2"
 
@@ -242,8 +243,8 @@ def test_a_dialect_without_arcs_refuses_arc_output(monkeypatch):
     flat = parse_dialect_toml(with_('id = "test-other"', 'id = "test-flat"',
                                     with_("expressible = true", "expressible = false", OTHER_TOML)))
     monkeypatch.setattr(post, "load_dialect", lambda name="grbl": flat)
-    job = Job(name="p", machine=replace(MACHINE, mill=replace(MACHINE.as_mill(), dialect="test-flat")),
-              stock=Stock(50, 50, 10))
+    job = resolved(Job(name="p", machine=replace(MACHINE, mill=replace(MACHINE.as_mill(), dialect="test-flat")),
+              stock=Stock(50, 50, 10)))
     assert MACHINE.as_mill().arcs
     with pytest.raises(InputError, match="cannot write G2/G3"):
         post.to_gcode(job, [_toolpath()], arcs=True)
@@ -251,7 +252,7 @@ def test_a_dialect_without_arcs_refuses_arc_output(monkeypatch):
 
 
 def test_the_writer_refuses_too_few_decimals_and_a_move_line_over_the_limit(monkeypatch):
-    job = Job(name="p", machine=MACHINE, stock=Stock(50, 50, 10))
+    job = resolved(Job(name="p", machine=MACHINE, stock=Stock(50, 50, 10)))
     with pytest.raises(InputError, match="G-code precision: 0 decimals, at least 1 are needed"):
         post.to_gcode(job, [_toolpath()], precision=0, arcs=False)
     # comments wrap to the limit, a move line cannot: a dialect built by hand (a file could not go below 64) with a
@@ -268,7 +269,7 @@ def test_no_dwell_after_spin_up_when_the_controller_waits_by_itself(monkeypatch)
     waits = parse_dialect_toml(with_("spin_up_s = 3", "spin_up_s = 0", OTHER_TOML))
     monkeypatch.setattr(post, "load_dialect", lambda name="grbl": waits)
     machine = replace(MACHINE, mill=replace(MACHINE.as_mill(), dialect="test-other", spindle_control="gcode"))
-    job = Job(name="p", machine=machine, stock=Stock(50, 50, 10))
+    job = resolved(Job(name="p", machine=machine, stock=Stock(50, 50, 10)))
     lines = post.to_gcode(job, [_toolpath()], arcs=False).splitlines()
     assert "M3 S18000" in lines and not [line for line in lines if line.startswith("G4")]   # no "G4 P0"
     half = parse_dialect_toml(with_("spin_up_s = 3", "spin_up_s = 0.5", OTHER_TOML))
@@ -294,8 +295,8 @@ def test_internal_readers_use_the_machines_dialect(other, monkeypatch, tmp_path)
         return real(text, strict, dialect)
 
     monkeypatch.setattr(gcode, "parse", spy)
-    job = Job(name="p", machine=other, stock=Stock(60, 60, 6),
-              operations=[Profile(box(10, 10, 40, 40), tool="flat-4mm-2f", depth=1.0, side="outside")])
+    job = resolved(Job(name="p", machine=other, stock=Stock(60, 60, 6),
+              operations=[Profile(box(10, 10, 40, 40), tool="flat-4mm-2f", depth=1.0, side="outside")]))
     [out] = build(job, tmp_path)
     assert asked and set(asked) == {"test-other"}
     assert out.nc.read_text(encoding="ascii").splitlines()[-1] == "M30"

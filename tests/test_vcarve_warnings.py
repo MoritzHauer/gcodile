@@ -10,7 +10,7 @@ from shapely.geometry import GeometryCollection, LineString, MultiPolygon, Polyg
 
 from gcodile.__main__ import main
 from gcodile.config import Stock, load_machine
-from gcodile.job import Job, build_job, toolpaths_of
+from gcodile.job import Job, build_job, resolved, toolpaths_of
 from gcodile.post import to_gcode
 from gcodile.problems import InputError
 from gcodile.shapes import text
@@ -22,7 +22,7 @@ VBIT = "v-60deg-1f"      # 0.2 mm flat tip
 
 def _job(region, *ops, name="t") -> Job:
     _, _, x1, y1 = region.bounds
-    return Job(name, load_machine("shapeoko-3-xxl"), Stock(x1 + 10, y1 + 10, 12, material="multiplex"), list(ops))
+    return resolved(Job(name, load_machine("shapeoko-3-xxl"), Stock(x1 + 10, y1 + 10, 12, material="multiplex"), list(ops)))
 
 
 def _findings(region, **kw):
@@ -105,7 +105,7 @@ def test_heart_gcode_is_unchanged():
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    job = mod.job()
+    job = resolved(mod.job())
     tps, _ = toolpaths_of(job)
     assert to_gcode(job, tps) == (ROOT / "projects/heart/out/heart.nc").read_text(encoding="ascii")
 
@@ -116,8 +116,8 @@ def test_lettering_gcode_is_unchanged():
     g = text("GCODE", 30)
     x0, y0, x1, y1 = g.bounds
     g = affinity.translate(g, (200 - (x1 - x0)) / 2 - x0, (60 - (y1 - y0)) / 2 - y0)
-    job = Job("bench-b2-plain", load_machine("shapeoko-3-xxl"), Stock(200, 60, 12, material="multiplex"),
-              [VCarve(g, VBIT, 2.5, clear_floor=False)])
+    job = resolved(Job("bench-b2-plain", load_machine("shapeoko-3-xxl"), Stock(200, 60, 12, material="multiplex"),
+              [VCarve(g, VBIT, 2.5, clear_floor=False)]))
     tps, _ = toolpaths_of(job)
     assert tps[-1].findings == []
     digest = hashlib.sha256(to_gcode(job, tps).encode()).hexdigest()

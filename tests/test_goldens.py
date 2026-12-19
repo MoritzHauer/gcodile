@@ -29,8 +29,8 @@ from jsonschema import Draft202012Validator
 
 from bench import metrics
 from gcodile import gcode
-from gcodile.config import Stock, load_machine, load_tools
-from gcodile.job import Job, toolpaths_of
+from gcodile.config import Stock, load_machine, load_materials, load_tools
+from gcodile.job import Job, resolved, toolpaths_of
 from gcodile.model import (
     JobSpec,
     Region,
@@ -500,18 +500,18 @@ def test_golden_milling_case(case: str):
                 material=st_d["material"],
                 origin=tuple(st_d["origin"]),
             )
-            preset = tool.presets.get(stock.preset)
+            preset = tool.presets.get(stock.resolve_preset(load_materials()))
             recorded_tps = [from_dict(Toolpath, tp) for tp in exp_file["toolpaths"]]
             recorded_by_tool.append((tool_id, recorded_tps))
 
-            writer_job = Job(
+            writer_job = resolved(Job(
                 exp_file["job_name"],
                 machine,
                 stock,
                 tools=tools,
                 air_frame=spec.air_frame,
                 arcs=spec.arcs,
-            )
+            ))
             nc_name = exp_file["nc_file"]
             expected_nc = _read_text(case_dir / nc_name)
             posted_nc = to_gcode(writer_job, recorded_tps, precision=exp_file["precision"], arcs=False)
@@ -531,7 +531,7 @@ def test_golden_milling_case(case: str):
                 rpm=recorded_tps[0].rpm,
                 before_names=list(before_names),
                 op_findings=op_findings,
-                preset_material=stock.preset,
+                preset_material=stock.resolve_preset(load_materials()),
             )
             _assert_check_entry_equal(got_check, expected_findings[nc_name])
 
@@ -557,7 +557,7 @@ def test_golden_milling_case(case: str):
                     rpm=recorded_tps[0].rpm,
                     before_names=list(before_names),
                     op_findings=op_findings,
-                    preset_material=stock.preset,
+                    preset_material=stock.resolve_preset(load_materials()),
                 )
                 _assert_check_entry_equal(got_arcs, expected_findings[arcs_name])
 
@@ -654,7 +654,7 @@ def test_golden_notch_inlay_nc():
             origin=tuple(st_d["origin"]),
         )
         tps = [from_dict(Toolpath, tp) for tp in entry["toolpaths"]]
-        job = Job(entry["job_name"], machine, stock, tools=tools)
+        job = resolved(Job(entry["job_name"], machine, stock, tools=tools))
         expected_nc = _read_text(case_dir / nc_name)
         posted_nc = to_gcode(job, tps, precision=entry["precision"], arcs=False)
         assert posted_nc == expected_nc

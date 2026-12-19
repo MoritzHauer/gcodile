@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import os
 import tomllib
-from dataclasses import dataclass
 from functools import cache
 from importlib import resources
 from importlib.resources.abc import Traversable
@@ -140,14 +139,8 @@ def tools_provenance(library: str) -> dict[str, Provenance]:
     return _parse_provenance(raw)
 
 
-@dataclass(frozen=True)
-class Stock(StockData):
-    """Raw material block with library-backed `preset` lookup (backwards-compatible wrapper over `StockData`)."""
-
-    @property
-    def preset(self) -> str:
-        """Key into the tool presets: a library material names its preset, anything else is one."""
-        return self.resolve_preset(load_materials())
+Stock = StockData
+"""The raw material block. Its preset key is `resolve_preset(materials)`, with the materials a caller loaded."""
 
 
 def machine_ids() -> list[str]:

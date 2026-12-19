@@ -71,7 +71,7 @@ The red edges, each with its import:
 | generators → build | `inlay.py:44` `Job`; `plan.py:23` `Built, Job`; `pieces.py:30` `Layer, Piece` from `stack` | D16, D18 |
 | generators → dialect and verifier | `inlay.py:31` `gcode`, `inlay.py:57` `post.to_gcode`: the inlay planner writes and parses G-code itself | D18 |
 | verifier → generators | `inlay_fit.py`: `inlay_model` (`InlaySpec`, `InlayProblem`, `resolve_depths`), not a forbidden module (S8 moved the rest, D13) | D13 |
-| review → generators | `milled.py:85-86, 118` (function-local): `ops`, `vcarve`; `viewer.py:27` `plan.minutes` | D3 |
+| review → generators | `viewer.py:27` `plan.minutes` (`milled` no longer: D3 resolved, `design.py` reads the operations) | |
 | review → build | `viewer.py:28` `stack.pose_matrix`, `position_label`, `surface`; `viewer.py:266` (function-local) `stack.laser_files` | D16 |
 | build → services | `stack.py:658` (function-local) `parallel.start`: `parallel` is runtime infrastructure, not a service | - |
 
@@ -83,7 +83,7 @@ The red edges, each with its import:
 | Build | `job`, `stack` | `job` holds both the `Job` type and `build_job` (generate, write, parse, simulate, check, review, setup sheet). `stack` holds both the layer-stack model types (`Layer`, `Piece`, `Stack`, `Rotary`, `Linear`, `PinTrack`, `Alignment`, `pose_matrix`) and `build_stack` (D16). |
 | Generators | `ops`, `passes`, `shapes`, `nest`, `plan`, `pieces`, `medial`, `vcarve`, `inlay`, `inlay_model`, `inlay_outline` | Operations implement `generate(job) -> Toolpath` (`Profile` in `ops.py` is the pattern). `vcarve` takes the canonical `VProfile` from `model.vprofile` (`vcarve.py:28`); `inlay_model.VProfile` subclasses it for inlay error translation and numpy `.kernel()`. |
 | Dialect and verifier | `post`, `gcode`; `check`, `sweep`, `heightmap`, `sim`, `inlay_fit` | `post` writes and `gcode` parses the machine's dialect (`mill.dialect`, default `grbl`), read through `dialect`; `check` takes its line limit from it. `gcode.parse` runs the native `parse` kernel when the wheel is loaded, and pure Python otherwise. `heightmap` is the pure-numpy simulation kernel (zero matplotlib); `sim` holds the matplotlib preview renderer and re-exports the kernel functions. The verifier works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)), except `inlay_fit` (D13). |
-| Review and output | `milled`, `report`, `viewer`, `mpl` | The milled result, setup sheets and SVG, `viewer.html`; `mpl` selects matplotlib's Agg backend once for every renderer. |
+| Review and output | `milled`, `report`, `viewer`, `mpl` (and `design`, which turns a job's operations into the `Design` data `milled` compares against) | The milled result, setup sheets and SVG, `viewer.html`; `mpl` selects matplotlib's Agg backend once for every renderer. |
 | Laser | `laser/{build, burn, check, labels, layers, stack}` | Laser files for LightBurn. `laser/build` uses the sheet planning of `plan` (`laser/build.py:26`). |
 | IO | `formats/svg`, `drawing`, `motifs`, `raster`, `trace` | `formats/svg` is the general SVG reader (and the laser hand-off writer), used by `laser`, `drawing`, `motifs`, `plate` and `settings`; in the bottom layer of the `layers` contract (D20, resolved by S4). |
 | Model | `model/*`, `problems`, `config`, `toolpath`, `params`, `dialect`, `_native` | Stdlib-only `gcodile/model/` holds the plain-data types (`Machine`, `Tool`, `StockData`, `VProfile`, `Region`, `PathSet`, `OperationSpec`, `JobSpec`, `PostContext`, `LibraryData`, `Move`, `Toolpath`, `Finding`, `InputError`, `FINDING_CODES`, draft previews, JSON Schemas; [ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)). `problems`, `config` and `toolpath` re-export their existing types (`config.Stock` subclasses `StockData` for library-backed `.preset` lookup); `_native` holds the optional `_gcodile_native` dispatch/fallback hook (`GCODILE_NATIVE`, `GCODILE_NATIVE_DISABLE`). `dialect` loads and validates the controller dialects, `gcodile/data/dialects/<id>.toml` ([ADR 0013](adr/0013-posts-as-data.md)), and imports only `model`. Internal modules import `Finding` from `problems` and `vbit_usable_depth` from `model.vprofile` (no longer re-exported from `check`). |
@@ -103,7 +103,7 @@ The red edges, each with its import:
      `ProjectBuild` under `TYPE_CHECKING`.
 - **Model types live in higher modules**: `Layer`, `Piece` and the other layer-stack types in `stack` (D16).
   (`VProfile` has moved from `inlay_model` into `gcodile/model/vprofile.py`.)
-- **One verifier imports generators**: `milled` (D3). (`inlay_fit` no longer does, S8.)
+- **No verifier imports generators any more**: `milled` takes a `Design` as data (S7, D3), and `inlay_fit` takes its constants from the model (S8, D13).
 - **The runtime import cycle** `plate` ↔ `plate_layers` (D4). `plate` imports `plate_layers` inside functions
   (`plate.py:358, 830, 1089, 1353, 1411, 1530-1531`); `plate_layers` imports `plate` at the top (`plate_layers.py:41, 58-59`).
 
@@ -128,8 +128,6 @@ These rules are `import-linter` contracts in `[tool.importlinter]` of `pyproject
 
 Each import that breaks a rule today is on the contract's explicit ignore list with a comment naming its debt.
 The test fails when one of them goes away, so its entry goes with it:
-- `milled -> ops` and `milled -> vcarve` (rule 1): `milled.py` imports them inside functions to rebuild the
-  design it compares against; debt D3. (`milled.py:84` now imports `VProfile` from `model.vprofile`, not `inlay_model`.)
 - `pieces -> stack` (rule 2): `Layer` and `Piece` are model types but live in `stack`; debt D16.
 - `plate -> plate_layers` (rule 3): debt D4.
 

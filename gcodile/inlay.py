@@ -41,7 +41,7 @@ from .inlay_model import (
     mm,
     resolve_depths,
 )
-from .job import Job
+from .job import Job, resolved
 from .medial import EngineMissing, polygons
 from .model.inlay_budget import (
     CARRIER_MARGIN,
@@ -539,7 +539,7 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
         for role, number, region, v_area, stock, depth, ref, ladders in halves:
             flip = role == "plug" and "mirror" not in omit
             placed = (lambda g: mirror(g)) if flip else (lambda g: g)
-            job = Job(f"{spec.name} {role}", config.machine, stock, tools=config.tools)
+            job = resolved(Job(f"{spec.name} {role}", config.machine, stock, tools=config.tools))
             inset = r0 + (depth + ref) * t
             cap = region.buffer(-inset, quad_segs=QUAD)      # where the tip can be at full depth
             v_cap = cap if v_area is region else v_area.buffer(-inset, quad_segs=QUAD)
@@ -565,7 +565,7 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
                     if raised > 0:
                         # the facing first, from the original top; the rest from the same zero, as deep again
                         # as the facing went
-                        out_job = Job(f"{spec.name} {role}", config.machine, raw, tools=config.tools)
+                        out_job = resolved(Job(f"{spec.name} {role}", config.machine, raw, tools=config.tools))
                         facing = Pocket(whole.buffer(flat.radius, join_style="mitre"), flat.id, raised,
                                         open_edges=False, label="Face the inlay board").generate(out_job)
                         paths = [facing, *(_lowered(p, raised) for p in paths)]

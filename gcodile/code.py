@@ -36,8 +36,8 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from . import drawing
-from .config import ROOT, Stock, load_tools
-from .job import Job
+from .config import ROOT, Stock, load_materials, load_tools
+from .job import Job, resolved
 from .params import NAME, ParamError, Session, collecting
 from .problems import Finding
 from .project import build_project
@@ -135,6 +135,8 @@ def run_job(cp: CodeProject) -> Loaded:
             project = mod.job()
             if not isinstance(project, (Job, Stack)):
                 raise TypeError(f"job() returned a {type(project).__name__}, not a Job or a Stack")
+            if isinstance(project, Job):
+                project = resolved(project)
             machining = _apply_machining(project, cp.machining)
         except Exception as e:  # report it with the line in job.py, and keep what was declared before
             where = [f for f in traceback.extract_tb(e.__traceback__) if Path(f.filename) == path]
@@ -164,16 +166,17 @@ def _machining_sources(project):
         return {}, {}
     tools = {**load_tools(project.machine.mill.tools), **(project.tools or {})}
     sources = {}
+    materials = load_materials()
     if isinstance(project, Job):
         for op in project.operations:
-            sources.setdefault(op.tool, (op, project.stock.preset))
+            sources.setdefault(op.tool, (op, project.stock.resolve_preset(materials)))
     else:
         layers = [l for plane in project.planes for l in (plane if isinstance(plane, (tuple, list)) else (plane,))]
         layers += [l for pc in project.pieces for l in pc.layers]
         for layer in layers:
             if project.lasered(layer):
                 continue
-            preset = Stock(1, 1, layer.thickness, layer.material or project.material).preset
+            preset = Stock(1, 1, layer.thickness, layer.material or project.material).resolve_preset(materials)
             sources.setdefault(project.cut_tool, (project, preset))
             for op in layer.pockets + layer.back_pockets + layer.holes:
                 sources.setdefault(op.tool, (op, preset))

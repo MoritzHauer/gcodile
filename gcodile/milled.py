@@ -2,8 +2,9 @@
 
 The height map comes from simulating the G-code (`sim.simulate_files`), so the render shows the
 real milled part, not the drawing: inside corners rounded to the cutter radius, pocket floors,
-holding tabs, and what a cutter cannot reach. The design comes from the job's operations:
-outside profiles keep their shape, inside profiles (holes) and pockets remove theirs.
+holding tabs, and what a cutter cannot reach. The design comes in as data (`Design`, which `design.py` makes
+from a job's operations): outside profiles keep their shape, inside profiles (holes) and pockets remove theirs.
+This module knows no generator, so it judges a design from any source.
 
 Two differences are measured on the height map:
 - missed: the design removes it, but no cutter got there. A pocket corner, a slit or a letter
@@ -16,22 +17,18 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import NamedTuple
 
 import contourpy
 import numpy as np
 import shapely
 from PIL import Image
-from shapely.geometry import MultiLineString, Polygon, box
+from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .config import load_materials
 from .mpl import agg
 from .problems import Finding
-
-if TYPE_CHECKING:
-    from .job import Job
 
 SPOILBOARD = "#46525a"   # through cuts: you look at the spoilboard
 WOOD = "#d9bf94"         # material without a colour in gcodile/data/tools/materials.toml
@@ -76,58 +73,51 @@ class Milled:
         return self.gouged.area
 
 
-def design_of(job: Job) -> list[tuple[str, BaseGeometry, float, float, str]]:
-    """(kind, shape, depth, cutter radius, label) for each operation, in job coordinates.
-    Kinds: "outline" (outside profile), "hole" (inside profile), "pocket" (also a groove: a profile on the line,
-    or a traced line), "carve" (a V-carving: its region is cut, to no single depth, so it is not measured).
-    Other ops are skipped."""
-    from .model.vprofile import VProfile
-    from .ops import Pocket, Profile, Trace
-    from .vcarve import VCarve, VEngrave
-    out: list[tuple[str, BaseGeometry, float, float, str]] = []
-    for op in job.operations:
-        op = op.as_drawn() if hasattr(op, "as_drawn") else op
-        r = job.tool(op.tool).radius
-        if isinstance(op, Pocket):
-            out.append(("pocket", op.shape, op.depth, r, op.label))
-        elif isinstance(op, Profile) and op.side in ("outside", "inside"):
-            out.append(("outline" if op.side == "outside" else "hole", op.shape, op.depth, r, op.label))
-        elif isinstance(op, Profile) and op.side == "on":  # a groove: the cutter's width along the line, to a depth
-            out.append(("pocket", op.shape.exterior.buffer(r), op.depth, r, op.label))
-        elif isinstance(op, Trace):  # single-stroke lines: the cutter's width along them
-            lines = MultiLineString([list(getattr(ln, "coords", ln)) for ln in op.lines])
-            out.append(("pocket", lines.buffer(r), op.depth, r, op.label))
-        elif isinstance(op, VEngrave):
-            profile = VProfile.from_tool(job.tool(op.tool))
-            out.append(("carve", op.region(), op.depth_limit(profile, job.stock.thickness), r, op.label))
-        elif isinstance(op, VCarve):
-            out.append(("carve", op.region, op.max_depth, r, op.label))
-    return out
+class Cut(NamedTuple):
+    """One cut of the design, in job coordinates. Kinds: "outline" (outside profile), "hole" (inside profile),
+    "pocket" (also a groove: a profile on the line, or a traced line), "carve" (a V-carving: its region is cut,
+    to no single depth, so it is not measured)."""
+    kind: str
+    shape: BaseGeometry
+    depth: float     # mm below the stock top
+    radius: float    # the cutter's
+    label: str
 
 
-def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, view3d: bool = True) -> Milled:
+class Reach(NamedTuple):
+    """The part of a drawn pocket that its cutter can reach, edge relief included, at the pocket's depth."""
+    label: str
+    shape: BaseGeometry
+    depth: float
+
+
+@dataclass
+class Design:
+    """What the job should leave, as data: the stock, its colour, the cuts and what each pocket can reach."""
+    name: str
+    bounds: tuple[float, float, float, float]   # the stock in job coordinates: min x, min y, max x, max y
+    thickness: float
+    cuts: list[Cut]
+    reach: list[Reach] = field(default_factory=list)
+    color: str = WOOD                           # the raw material's colour
+
+
+def analyse(design: Design, heights: np.ndarray, extent, res: float, out_dir: Path, view3d: bool = True) -> Milled:
     """Compare the milled height map with the design, write `<job>_milled.jpg` (render) and
     `<job>_milled.png` (render with the differences, plus a 3D view)."""
-    st = job.stock
     ny, nx = heights.shape
     xs = extent[0] + np.arange(nx) * res
     ys = extent[2] + np.arange(ny) * res
     tol = 0.05
     edge = 1.5 * res  # grid rounding: stay this far from every design edge
-    design = design_of(job)
-    from .ops import Pocket, prepare_pockets
-    # Re-derive accessibility from the job, not from whether its generator used relief.
-    pockets = [(op.as_drawn() if hasattr(op, "as_drawn") else op)
-               for op in prepare_pockets(job).operations]
-    pockets = [op for op in pockets if isinstance(op, Pocket)]
-
-    outlines = [g for k, g, *_ in design if k == "outline"]
-    solid = unary_union(outlines) if outlines else box(*st.bounds)
-    keep = solid.difference(unary_union([g for k, g, *_ in design if k != "outline"] or [Polygon()]))
+    cuts = design.cuts
+    outlines = [g for k, g, *_ in cuts if k == "outline"]
+    solid = unary_union(outlines) if outlines else box(*design.bounds)
+    keep = solid.difference(unary_union([g for k, g, *_ in cuts if k != "outline"] or [Polygon()]))
 
     missed = []
     features = []
-    measured = [d for d in design if d[0] != "carve"]
+    measured = [d for d in cuts if d[0] != "carve"]
     for kind, g, depth, r, label in measured:
         zone: BaseGeometry
         if kind == "pocket":
@@ -142,25 +132,23 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
         area = g.area if kind != "outline" else sum(Polygon(q.exterior).area for q in _plist(g))  # inside the cut line
         features.append(Feature(label, kind, area, spots.area, max((q.area for q in _plist(spots)), default=0.0)))
     gouged = _mask(keep.buffer(-edge), xs, ys) & (heights < -tol)
-    for kind, g, depth, *_ in design:
+    for kind, g, depth, *_ in cuts:
         if kind == "pocket":
             # Deeper pockets and through-cuts are intentional, including nested pockets.
-            deeper = unary_union([other.buffer(edge) for k, other, d, *_ in design
+            deeper = unary_union([other.buffer(edge) for k, other, d, *_ in cuts
                                   if k != "outline" and d > depth + tol and other.intersects(g)])
             protected = g.buffer(-edge).intersection(solid.buffer(-edge)).difference(deeper)
             gouged |= _mask(protected, xs, ys) & (heights < -depth - tol)
 
     missed_g, gouged_g = unary_union(missed or [Polygon()]), _polys(gouged, xs, ys)
     findings = []
-    for op in pockets:
-        radius = job.tool(op.tool).radius
-        reachable = op.cutting_shape().buffer(-radius, quad_segs=16).buffer(radius, quad_segs=16)
-        zone = reachable.intersection(op.shape).buffer(-edge)
-        left = _mask(zone, xs, ys) & (heights > -op.depth + tol)
+    for label, reachable, depth in design.reach:
+        zone = reachable.buffer(-edge)
+        left = _mask(zone, xs, ys) & (heights > -depth + tol)
         missed_reachable = np.count_nonzero(left) * res * res
         if missed_reachable > max(0.1, 3 * res * res):
             c = max(_plist(_polys(left, xs, ys)), key=lambda p: p.area).centroid
-            findings.append(Finding("WARNING", f"{op.label}: {missed_reachable:.1f} mm² reachable pocket material "
+            findings.append(Finding("WARNING", f"{label}: {missed_reachable:.1f} mm² reachable pocket material "
                                                f"remains (including permitted edge relief, the largest at x {c.x:.0f}, "
                                                f"y {c.y:.0f}); inspect the toolpath"))
     for f, (_, _, _, r, _) in zip(features, measured):
@@ -175,9 +163,9 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
     findings.append(Finding("INFO", f"Outline comparison tolerance: {edge:g} mm XY (1.5 simulation cells), "
                                     f"{tol:g} mm Z; drawn pocket edges include the cutter radius"))
 
-    name = job.name
-    color = getattr(load_materials().get(st.material), "color", "") or WOOD
-    rgb = shade(heights, st.thickness, res, color)
+    name = design.name
+    color = design.color
+    rgb = shade(heights, design.thickness, res, color)
     image = out_dir / f"{name}_milled.jpg"
     k = max(1, math.ceil(max(rgb.shape[:2]) / 1600))
     ky, kx = rgb.shape[0] // k * k, rgb.shape[1] // k * k
@@ -187,8 +175,8 @@ def analyse(job: Job, heights: np.ndarray, extent, res: float, out_dir: Path, vi
 
     plt.imsave(image, small[::-1], format="jpeg", pil_kwargs={"quality": 88})
     x0, y0 = extent[0] - res / 2, extent[2] - res / 2  # cell i is centred on x0 + i * res
-    milled = Milled(extent, res, st.thickness, image, (x0, x0 + kx * res, y0, y0 + ky * res),
-                    out_dir / f"{name}_milled.png", [(kd, g) for kd, g, *_ in design], missed_g, gouged_g,
+    milled = Milled(extent, res, design.thickness, image, (x0, x0 + kx * res, y0, y0 + ky * res),
+                    out_dir / f"{name}_milled.png", [(kd, g) for kd, g, *_ in cuts], missed_g, gouged_g,
                     features, findings, color)
     _figure(milled, heights, small, f"{name}: milled result", view3d)
     return milled

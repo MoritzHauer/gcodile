@@ -2,6 +2,7 @@
 import pytest
 
 from gcodile import Job, Stock, gcode
+from gcodile.job import resolved
 from gcodile.post import to_gcode
 from gcodile.toolpath import Move, Toolpath
 
@@ -48,7 +49,7 @@ def test_ordinary_parsing_is_unchanged():
 
 
 def test_five_decimals_are_written_on_request():
-    job = Job(name="p", machine="shapeoko-3-xxl", stock=Stock(50, 50, 10))
+    job = resolved(Job(name="p", machine="shapeoko-3-xxl", stock=Stock(50, 50, 10)))
     moves = [Move(10.123456, 10.0, 5.0), Move(10.123456, 10.0, -0.123456, 50.0),
              Move(10.123466, 10.0, -0.123456, 180.0), Move(10.123466, 10.00004, -0.123456, 180.0),
              Move(10.123466, 10.00004, 5.0)]

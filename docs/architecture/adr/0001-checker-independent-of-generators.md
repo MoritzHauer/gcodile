@@ -23,7 +23,7 @@ They do not import the generator modules `ops`, `passes`, `vcarve`, `medial`, `i
 even inside a function. `gcodile check` runs the same code on any `.nc` file.
 
 This is layer rule 1 in [05-building-blocks.md](../05-building-blocks.md). It is enforced with `import-linter`
-by `tests/test_import_rules.py`; `milled` stays on an explicit, commented ignore list until D3 is paid.
+by `tests/test_import_rules.py`; `milled` stayed on an explicit, commented ignore list until D3 was paid (seam S7: `milled.analyse` takes the design as data).
 
 ## Alternatives considered
 

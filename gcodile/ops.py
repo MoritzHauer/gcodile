@@ -59,7 +59,7 @@ class Profile:
 
     def generate(self, job: Job) -> Toolpath:
         tool = job.tool(self.tool)
-        preset = tool.preset(job.stock.preset)
+        preset = tool.preset(job.preset)
         stepdown = self.stepdown or preset.stepdown
         feed = self.feed or preset.feed
         plunge = self.plunge or preset.plunge
@@ -176,7 +176,7 @@ class Pocket:
 
     def generate(self, job: Job) -> Toolpath:
         tool = job.tool(self.tool)
-        preset = tool.preset(job.stock.preset)
+        preset = tool.preset(job.preset)
         stepdown = self.stepdown or preset.stepdown
         feed = self.feed or preset.feed
         plunge = self.plunge or preset.plunge
@@ -348,7 +348,7 @@ class Trace:
 
     def generate(self, job: Job) -> Toolpath:
         tool = job.tool(self.tool)
-        preset = tool.preset(job.stock.preset)
+        preset = tool.preset(job.preset)
         stepdown = self.stepdown or preset.stepdown
         feed = self.feed or preset.feed
         plunge = self.plunge or preset.plunge

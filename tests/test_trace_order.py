@@ -10,13 +10,14 @@ from shapely.ops import unary_union
 
 from gcodile import Job, Stock
 from gcodile.config import load_machine
+from gcodile.job import resolved
 from gcodile.ops import Trace
 
 TOOL = "flat-2mm-2f"
 
 
 def toolpath(lines: list, depth: float = 1.0) -> np.ndarray:
-    job = Job("order", load_machine("shapeoko-3-xxl"), Stock(100, 90, 6), [Trace(lines, TOOL, depth)])
+    job = resolved(Job("order", load_machine("shapeoko-3-xxl"), Stock(100, 90, 6), [Trace(lines, TOOL, depth)]))
     tp = job.operations[0].generate(job)
     return np.array([(m.x, m.y, m.z, -1.0 if m.feed is None else m.feed) for m in tp.moves])
 
