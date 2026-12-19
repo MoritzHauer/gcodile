@@ -281,12 +281,13 @@ def equivalence_cases():
     from test_pipeline import heart_job
 
     from gcodile import Job, inlay, inlay_package
+    from gcodile.job import resolved
     from gcodile.post import to_gcode
     from gcodile.vcarve import VCarve
 
     job = heart_job()
     heart = [(gcode.parse(to_gcode(job, [tp])), job.tool(tp.tool_id)) for tp in [op.generate(job) for op in job.operations]]
-    vjob = Job("carve", MACHINE, STOCK, tools=TOOLS)
+    vjob = resolved(Job("carve", MACHINE, STOCK, tools=TOOLS))
     notch = Polygon([(12, 12), (40, 12), (40, 20), (44, 20), (44, 21), (40, 21), (40, 40), (12, 40)],
                     [[(20, 20), (28, 20), (28, 28), (20, 28)]])
     tps = VCarve(notch, "v-60deg-1f", 1.5, clearing=("flat-4mm-2f",)).plan(vjob).toolpaths
