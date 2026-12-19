@@ -17,9 +17,9 @@ from pathlib import Path
 from .config import load_tools
 from .job import Job, build_job
 from .parallel import start
-from .plan import laser_parts, make_plan, parts_of_job, parts_of_stack, plan_sheet
+from .plan import make_plan, parts_of_job, plan_sheet
 from .project_build import ProjectBuild
-from .stack import Stack, build_stack_layers
+from .stack import Stack, build_stack_layers, laser_parts, parts_of_stack
 from .viewer import write_viewer
 
 
