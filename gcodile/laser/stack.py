@@ -23,9 +23,9 @@ from shapely.geometry import LineString, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from ..formats.svg import CUT, _color, _style, document, read_svg
 from ..problems import Finding, InputError
 from ..raster import polygons
-from .svg import CUT, _color, _style, document, read_svg
 
 EDGE = 0.2       # mm: material this close to the edge of the document reaches it
 MIN_AREA = 0.2   # mm²: smaller pieces are slivers at sharp tips, not parts

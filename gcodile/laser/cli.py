@@ -12,12 +12,12 @@ from shapely.geometry import LineString
 from shapely.ops import unary_union
 
 from ..config import load_machine, machine_ids
+from ..formats.svg import CUT, SvgFile, read_svg
 from ..problems import Finding, InputError
 from ..raster import rasterize
 from . import stack as stk
 from .burn import MODES, BurnSettings, burn_image, burn_line, similarity, to_wood
 from .check import Limits, check_image, check_svg
-from .svg import CUT, SvgFile, read_svg
 
 IMAGES = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp")
 

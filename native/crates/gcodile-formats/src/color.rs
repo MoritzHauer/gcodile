@@ -1,4 +1,4 @@
-//! Colour strings as `gcodile/laser/svg.py`'s `_color` reads them: `#rrggbb` lower case, or the lower-cased text
+//! Colour strings as `gcodile/formats/svg.py`'s `_color` reads them: `#rrggbb` lower case, or the lower-cased text
 //! when it is not a colour that reader knows.
 //!
 //! Python resolves names with matplotlib's `to_hex`. This port knows the forms that matter in SVG files: `#rgb`,

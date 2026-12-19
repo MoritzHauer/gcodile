@@ -21,13 +21,13 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from ..config import Machine, Material, load_machine, load_materials
+from ..formats.svg import SvgFile, read_svg, write_svg
 from ..nest import Part, Sheet, check_spacing, nest
 from ..plan import DEFAULT_SHEET, machine_blank
 from ..problems import Finding, InputError
 from ..raster import polygons, rasterize
 from .burn import CHAR, BurnSettings, burn_image, burn_line, similarity, to_wood
 from .check import Limits, check_svg
-from .svg import SvgFile, read_svg, write_svg
 
 BED = (58, 63, 68)   # the honeycomb under the sheet, where material is cut away
 
