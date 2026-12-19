@@ -13,7 +13,6 @@ limited by the work area and the clamping area of the machine profile.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 from shapely.geometry import box
 from shapely.ops import unary_union
@@ -23,9 +22,6 @@ from .job import Built, Job
 from .nest import Part, Sheet, check_spacing, nest
 from .ops import Profile
 from .problems import Finding
-
-if TYPE_CHECKING:
-    from .stack import Stack
 
 DEFAULT_SHEET = (600.0, 1000.0)   # mm, when the material library does not know the material
 
@@ -143,37 +139,6 @@ def parts_of_job(job: Job) -> list[Part]:
     outlines = [op for op in job.operations if isinstance(op, Profile) and op.side == "outside"]
     kerf = max((job.tool(op.tool).diameter for op in outlines or job.operations), default=0.0)
     return [Part(job.name, job.stock.material, job.stock.thickness, shape, list(job.operations), kerf)]
-
-
-def parts_of_stack(stack: Stack, planes) -> list[Part]:
-    """One part per milled layer and per layer of a loose piece, in the coordinates of its own job.
-    Laser layers are not milled: see `laser_parts`."""
-    parts, number = [], 0
-    jobs = []
-    for plane in planes:
-        for layer in plane:
-            number += 1
-            if not stack.lasered(layer):
-                jobs.append((layer, stack.layer_job(layer, number)[0]))
-    jobs += [(layer, stack.piece_job(pc, layer)[0]) for pc in stack.pieces for layer in pc.layers]
-    for layer, job in jobs:
-        parts.append(Part(job.name, job.stock.material, layer.thickness, stack.to_stock(layer, layer.shape),
-                          list(job.operations), job.tool(stack.cut_tool).diameter))
-    return parts
-
-
-def laser_parts(stack: Stack, planes) -> list[str]:
-    """The layers made on a laser, one line each for the plan: they need sheet material too."""
-    out, number = [], 0
-    for plane in planes:
-        for layer in plane:
-            number += 1
-            if stack.lasered(layer):
-                minx, miny, maxx, maxy = layer.shape.bounds
-                out.append(f"{number:02d}-{layer.name}: {layer.material or stack.material} {layer.thickness:g} mm, "
-                           f"{maxx - minx:.0f} x {maxy - miny:.0f} mm, on the {stack.machine_of(layer).title} "
-                           f"(see {number:02d}-{layer.name}/SETUP.md)")
-    return out
 
 
 def make_plan(name: str, machine: Machine, parts: list[Part], tools: dict[str, Tool],
