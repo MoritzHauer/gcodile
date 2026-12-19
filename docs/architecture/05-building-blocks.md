@@ -70,7 +70,7 @@ The red edges, each with its import:
 |---|---|---|
 | generators → build | `inlay.py:44` `Job`; `plan.py:23` `Built, Job`| D18 |
 | generators → dialect and verifier | `inlay.py:31` `gcode`, `inlay.py:57` `post.to_gcode`: the inlay planner writes and parses G-code itself | D18 |
-| verifier → generators | `inlay_fit.py:41-43`: `inlay` (`CARRIER_MARGIN`, `error_budget`), `inlay_model`, `medial.polygons` | D13 |
+| verifier → generators | `inlay_fit.py`: `inlay_model` (`InlaySpec`, `InlayProblem`, `resolve_depths`), not a forbidden module (S8 moved the rest, D13) | D13 |
 | review → generators | `milled.py:85-86, 118` (function-local): `ops`, `vcarve`; `viewer.py:27` `plan.minutes` | D3 |
 | review → build | `viewer.py:28` `stack.pose_matrix`, `position_label`, `surface`; `viewer.py:266` (function-local) `stack.laser_files` | D16 |
 | build → services | `stack.py:658` (function-local) `parallel.start`: `parallel` is runtime infrastructure, not a service | - |
@@ -102,7 +102,7 @@ The red edges, each with its import:
   4. `project` ↔ `viewer`: `project.py:77` imports `write_viewer` inside a function, and `viewer.py:33` imports
      `ProjectBuild` under `TYPE_CHECKING`.
 - **Model types live in higher modules**: the general SVG reader in `laser/svg` (D20). (`Layer`, `Piece` and the other layer-stack types moved into `stack_model`, D16; `VProfile` has moved from `inlay_model` into `gcodile/model/vprofile.py`.)
-- **Two verifiers import generators**: `milled` (D3) and `inlay_fit` (D13).
+- **One verifier imports generators**: `milled` (D3). (`inlay_fit` no longer does, S8.)
 - **The runtime import cycle** `plate` ↔ `plate_layers` (D4). `plate` imports `plate_layers` inside functions
   (`plate.py:358, 830, 1089, 1353, 1411, 1530-1531`); `plate_layers` imports `plate` at the top (`plate_layers.py:41, 58-59`).
 
@@ -137,7 +137,7 @@ What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken
   `sweep`, `gcode`, `dialect`, `model` and `problems` (`tests/test_imports.py` asserts `import gcodile.check` loads none of
   shapely, PIL, contourpy or matplotlib); `sweep` imports `config`, `gcode` and `problems`; `sim` imports
   `heightmap`, `gcode`, `model` and `mpl`.
-- `inlay_fit` is not a source module of rule 1, so its imports of `inlay` and `medial` are not checked (D13).
+- `inlay_fit` is a source module of rule 1 since S8 (D13); its constants come from `model.inlay_budget`.
 - Rule 2 names 33 modules. These are in no layer, so no layer rule checks their imports: `job`, `post`, `gcode`,
   `check`, `sweep`, `heightmap`, `sim`, `milled`, `report`, `viewer`, `project`, `parallel`, `mpl`, `_native`,
   `inlay_fit` and `laser.{burn, check, cli, labels, layers, stack, svg}` (D17). That is why these imports pass

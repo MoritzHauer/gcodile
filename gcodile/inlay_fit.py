@@ -38,9 +38,9 @@ from shapely.ops import unary_union
 from . import sweep
 from .config import Tool
 from .gcode import Program
-from .inlay import CARRIER_MARGIN, error_budget
 from .inlay_model import MAX_OUTLINE_CHANGE, InlayProblem, InlaySpec, VProfile, mm, resolve_depths
-from .medial import polygons
+from .model.inlay_budget import CARRIER_MARGIN, error_budget, over_allowance
+from .raster import polygons
 
 GRID = 0.00625              # mm between the points of the check
 REFINE = 3                  # how often a cell above the limit is split in four (down to 0.00078 mm)
@@ -261,7 +261,10 @@ def verify_pair(spec: InlaySpec, files: Sequence[tuple[str, Program, Tool]], *, 
     profile = VProfile.from_tool(next(iter(vbits.values())))
     depths = resolve_depths(spec, profile)
     deep, e_in, gap = depths.pocket, depths.insertion, depths.glue_gap
-    budget = 2 * sum(error_budget(profile, max(deep, depths.plug_cut)).values())
+    causes = error_budget(profile, max(deep, depths.plug_cut))
+    if over_allowance(causes):
+        raise InlayProblem("INLAY_FIT_UNRESOLVED")
+    budget = 2 * sum(causes.values())
     limit = LIMIT - budget                      # what a cell bound may reach
     halves = [sweep.join([sweep.cuts(prog, tool, mirror_x=spec.stock_x if role == "plug" else None)
                           for r, prog, tool in files if r == role]) for role in ROLES]
