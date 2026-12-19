@@ -93,7 +93,7 @@ The red edges, each with its import:
 - **Four import cycles**, counting the runtime imports and the 13 `TYPE_CHECKING` imports (8 of which import
   from `job`). Only the second is a runtime cycle; Python and import-linter ignore the other three:
   1. the `job` knot (D18): `job`, `milled`, `ops`, `passes`, `post`, `report`, `vcarve`. `job` imports `ops`,
-     `post`, `milled` and `report` at run time (`job.py:13-21`), and `ops`, `post`, `vcarve`, `milled` and
+     `post`, `milled` and `report` at run time (`job.py:13-21`), and `ops`, `post`, `vcarve`, `design` and
      `report` import `Job` back under `TYPE_CHECKING`. `nest`, `parallel` and `viewer` import `Job` or `Built`
      the same way, and `inlay` and `plan` import `job` at run time;
   2. `plate` ↔ `plate_layers`, at run time (below, D4);
@@ -139,7 +139,7 @@ What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken
   `heightmap`, `gcode`, `model` and `mpl`.
 - `inlay_fit` is a source module of rule 1 since S8 (D13); its constants come from `model.inlay_budget`.
 - Rule 2 names 33 modules. These are in no layer, so no layer rule checks their imports: `job`, `post`, `gcode`,
-  `check`, `sweep`, `heightmap`, `sim`, `milled`, `report`, `viewer`, `project`, `parallel`, `mpl`, `_native`,
+  `check`, `sweep`, `heightmap`, `sim`, `milled`, `design`, `report`, `viewer`, `project`, `parallel`, `mpl`, `_native`,
   `inlay_fit` and `laser.{burn, check, cli, labels, layers, stack}` (D17). That is why these imports pass
   unchecked: `inlay` → `post` and `job`, `plan` → `job` (generators into the build), `settings`, `drawing` and
   and `viewer` → `stack`.

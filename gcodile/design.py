@@ -12,6 +12,7 @@ from shapely.geometry import MultiLineString
 from .milled import WOOD, Cut, Design, Reach
 from .model.vprofile import VProfile
 from .ops import Pocket, Profile, Trace, prepare_pockets
+from .problems import InputError
 from .vcarve import VCarve, VEngrave
 
 if TYPE_CHECKING:
@@ -58,6 +59,8 @@ def reach_of(job: Job) -> list[Reach]:
 def design_of(job: Job) -> Design:
     """The design of a resolved job (`job.resolved`): the stock, the material's colour, the cuts, the reach."""
     st = job.stock
-    material = (job.materials or {}).get(st.material)
+    if job.materials is None:
+        raise InputError("the job's materials are not loaded: call resolved(job), or pass `materials=`")
+    material = job.materials.get(st.material)
     color = getattr(material, "color", "") or WOOD
     return Design(job.name, st.bounds, st.thickness, cuts_of(job), reach_of(job), color)
