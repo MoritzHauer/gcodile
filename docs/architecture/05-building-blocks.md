@@ -99,8 +99,8 @@ The red edges, each with its import:
   2. `plate` ↔ `plate_layers`, at run time (below, D4);
   3. `laser.build` → `plan` → `stack` → `laser.build`: `stack.py:646` imports `laser.build` inside a function,
      `laser/build.py:26` imports `plan`, and `plan.py:28` imports `Stack` under `TYPE_CHECKING`;
-  4. `project` ↔ `viewer`: `project.py:77` imports `write_viewer` inside a function, and `viewer.py:33` imports
-     `ProjectBuild` under `TYPE_CHECKING`.
+  4. (the former `project` ↔ `viewer` cycle is gone, S11: `ProjectBuild` lives in `project_build`, which `project` and
+     `viewer` both import).
 - **Model types live in higher modules**: `Layer`, `Piece` and the other layer-stack types in `stack` (D16).
   (`VProfile` has moved from `inlay_model` into `gcodile/model/vprofile.py`.)
 - **One verifier imports generators**: `milled` (D3). (`inlay_fit` no longer does, S8.)
