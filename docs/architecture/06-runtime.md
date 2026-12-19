@@ -177,7 +177,7 @@ sequenceDiagram
   U->>P: create, set, add or import, each saved to project.json
   U->>P: simulate
   alt mode layers: a layered piece
-    P->>L: build, a Stack through project.build_project (plate_layers imports plate back, D4)
+    P->>L: build, a Stack through project.build_project (through `plate_service`, which picks `plate_layers` by the mode)
   else mode plate: one board
     P->>J: build_job of the mill colours, one file per tool
     P->>X: the laser colours: SVG with LightBurn layers, read back and checked

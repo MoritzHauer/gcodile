@@ -6,7 +6,7 @@ import pytest
 from shapely.geometry import Point
 from test_app import call, server  # noqa: F401 (the fixture)
 
-from gcodile import gcode, motifs, plate, plate_layers, settings, sim
+from gcodile import gcode, motifs, plate, plate_layers, plate_service, settings, sim
 from gcodile import workflow as wf
 from gcodile.__main__ import main
 from gcodile.config import load_machine, load_tools
@@ -17,7 +17,7 @@ TOOL = "flat-4mm-2f"
 def sample(tmp_path):
     """200 x 120 multiplex 8 (measured 8.2): outline, a star 4 deep, letters 2 deep, a hexagon groove, a hole."""
     p = plate.create(tmp_path / "sign", width=200, length=120, thickness=8)
-    plate.set_plate(p, measured=8.2)
+    plate_service.set_plate(p, measured=8.2)
     plate.add_object(p, "shared/star", x=50, y=60, scale=1.2, colour="C02")
     plate.add_object(p, "text:HI", x=135, y=80, size=30, colour="C03")
     plate.add_object(p, "shape:hexagon", x=135, y=35, width=30, colour="C04")
@@ -37,7 +37,7 @@ def heights(p):
 
 def test_plate_mills_each_colour_as_its_operation(tmp_path):
     p = sample(tmp_path)
-    rep = plate.build(p)
+    rep = plate_service.build(p)
     assert rep["errors"] == 0 and rep["warnings"] == 0, rep["findings"]
     h, extent, at = heights(p)
     through = -8.2 - 0.8
@@ -69,7 +69,7 @@ def test_plate_mills_each_colour_as_its_operation(tmp_path):
 
 def test_setup_sheet_names_machine_stock_and_tool(tmp_path):
     p = sample(tmp_path)
-    plate.build(p)
+    plate_service.build(p)
     text = (p.out / "SETUP.md").read_text()
     assert "Shapeoko 3 XXL" in text and "200 x 120" in text.replace("×", "x") and TOOL in text
     assert "8.2" in text and "job.py" not in text
@@ -78,13 +78,13 @@ def test_setup_sheet_names_machine_stock_and_tool(tmp_path):
 def test_too_fine_letters_get_a_scale_fix(tmp_path):
     p = plate.create(tmp_path / "tag", width=120, length=60, thickness=8)
     plate.add_object(p, "text:tiny", size=5)
-    found, fixes = plate.check(p)
+    found, fixes = plate_service.check(p)
     assert any("narrower than the 4 mm cutter" in f.text for f in found)
     fix, stroke = fixes
     assert fix["op"] == "set_object" and fix["args"]["scale"] > 1 and "mm letters" in fix["text"]
     assert stroke["args"] == {"id": "tiny", "font": "stroke"}
     plate.set_object(p, **fix["args"])
-    found, fixes = plate.check(p)
+    found, fixes = plate_service.check(p)
     assert not any("narrower" in f.text for f in found) and not fixes
 
 
@@ -97,7 +97,7 @@ SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="40mm" view
 def test_svg_colours_become_plate_colours(tmp_path):
     """One imported SVG: black pocketed 1 mm, its red ring 3 mm, its blue box cut through as a hole."""
     p = plate.create(tmp_path / "logo", width=120, length=80, thickness=8)
-    plate.set_plate(p, measured=8)
+    plate_service.set_plate(p, measured=8)
     plate.set_colour(p, "C02", depth=1)
     r = plate.import_svg(p, "My Logo.svg", SVG, x=60, y=40, colour="C02")
     o = p.object(r["id"])
@@ -111,7 +111,7 @@ def test_svg_colours_become_plate_colours(tmp_path):
         plate.remove_colour(p, red.id)
     with pytest.raises(wf.WorkflowError, match="no colour #00ff00"):
         plate.set_object(p, o.id, **{"part:#00ff00": "C01"})
-    rep = plate.build(p)
+    rep = plate_service.build(p)
     assert rep["errors"] == 0, rep["findings"]
     [nc] = sorted(p.out.glob("*.nc"))
     h, extent = sim.simulate(gcode.parse(nc.read_text()), plate.job(p).stock,
@@ -122,7 +122,7 @@ def test_svg_colours_become_plate_colours(tmp_path):
     assert at(48, 31) == pytest.approx(-3, abs=0.05)      # red ring
     assert at(48, 40) == 0                                 # its white middle: white covers, the board stays
     assert at(70, 40) <= -8.8 + 0.05                       # blue (x 68..82): a hole, its kerf goes through
-    v = plate.view(p)
+    v = plate_service.view(p)
     [ov] = [q for q in v["objects"] if q["id"] == o.id]
     assert {c["rgb"]: c["colour"] for c in ov["svg_colours"]} == {"#000000": "C02", "#ff0000": red.id, "#0000ff": "C01"}
     assert {q["colour"] for q in ov["pieces"]} == {"C02", red.id, "C01"}
@@ -133,9 +133,9 @@ def test_svg_colours_become_plate_colours(tmp_path):
 def test_stroke_letters_are_traced_with_the_cutter_centre(tmp_path):
     """Single-stroke letters: the cutter follows the strokes, 1 mm deep (a new op, Trace, proved in the sim)."""
     p = plate.create(tmp_path / "name", width=160, length=60, thickness=8)
-    plate.set_plate(p, measured=8)
+    plate_service.set_plate(p, measured=8)
     plate.add_object(p, "text:LIA", x=80, y=30, size=25, font="stroke", colour="C04")
-    rep = plate.build(p)
+    rep = plate_service.build(p)
     assert rep["errors"] == 0, rep["findings"]
     assert any(op.label == "line: strokes" for op in plate.job(p).operations)
     [nc] = sorted(p.out.glob("*.nc"))
@@ -147,12 +147,12 @@ def test_stroke_letters_are_traced_with_the_cutter_centre(tmp_path):
     assert all(v == pytest.approx(-1, abs=0.05) for v in on), on
     x0, y0, x1, y1 = lines.bounds
     assert at((x0 + x1) / 2, y1 + 4) == 0 and at(x1 + 4, (y0 + y1) / 2) == 0   # nothing beyond the 2 mm half width
-    assert "font stroke" in plate.summary(p)
+    assert "font stroke" in plate_service.summary(p)
     milled = [f["text"] for row in rep["layers"] for f in row["findings"]]
     assert not any("cut away that the design keeps" in t for t in milled), milled  # the milled result knows Trace
     # the stroke font makes no area: it cannot be a hole or the outline
     plate.set_object(p, "lia", colour="C05")
-    assert any(f.level == "ERROR" and "single-stroke" in f.text for f in plate.check(p)[0])
+    assert any(f.level == "ERROR" and "single-stroke" in f.text for f in plate_service.check(p)[0])
 
 
 def test_stencil_letters_keep_their_counters():
@@ -173,24 +173,24 @@ def test_icon_sets_are_read_only_libraries_with_credits(tmp_path):
     plate.add_object(p, "phosphor/star", x=85, y=40, colour="C02")
     assert plate.credits(p) == ["Icons from game-icons.net by Lorc, CC BY 3.0 "
                                 "(https://creativecommons.org/licenses/by/3.0/)"]
-    plate.build(p)
+    plate_service.build(p)
     assert "game-icons.net by Lorc" in (p.out / "SETUP.md").read_text()
 
 
 def test_through_depth_follows_the_measured_board(tmp_path):
     p = plate.create(tmp_path / "t", width=100, length=60, thickness=8)
     assert p.through == pytest.approx(8.8)
-    assert any("not measured" in f.text for f in plate.check(p)[0])
-    plate.set_plate(p, measured=7.9)
+    assert any("not measured" in f.text for f in plate_service.check(p)[0])
+    plate_service.set_plate(p, measured=7.9)
     assert p.through == pytest.approx(8.7)
-    plate.set_plate(p, overcut=3)
-    assert any(f.level == "ERROR" and "spoilboard" in f.text for f in plate.check(p)[0])
+    plate_service.set_plate(p, overcut=3)
+    assert any(f.level == "ERROR" and "spoilboard" in f.text for f in plate_service.check(p)[0])
 
 
 def test_refusals(tmp_path):
     p = plate.create(tmp_path / "r", width=100, length=60)
     with pytest.raises(wf.WorkflowError, match="laser"):
-        plate.set_plate(p, machine="omtech-max1060")
+        plate_service.set_plate(p, machine="omtech-max1060")
     with pytest.raises(wf.WorkflowError, match="used by"):
         plate.remove_colour(p, "C01")
     with pytest.raises(wf.WorkflowError, match="no operation"):
@@ -204,7 +204,7 @@ def test_refusals(tmp_path):
 def laser_sample(tmp_path, **plate_args):
     """200 x 120 with the default outline, letters pocketed 2 deep, a disc burnt as a fill, a ring burnt as a line."""
     p = plate.create(tmp_path / "both", width=200, length=120, thickness=8)
-    plate.set_plate(p, measured=8.0, **plate_args)
+    plate_service.set_plate(p, measured=8.0, **plate_args)
     fill = plate.add_colour(p, rgb="#5d4037", op="laser-fill", name="burn")["id"]
     line = plate.add_colour(p, rgb="#3e2723", op="laser-line", name="burnline")["id"]
     plate.add_object(p, "text:HI", x=140, y=70, size=25, colour="C03")
@@ -222,7 +222,7 @@ def svg_marks(path, colour):
 
 def test_laser_handoff_mill_first_marks_line_up(tmp_path):
     p, fill, _line = laser_sample(tmp_path)
-    rep = plate.build(p)
+    rep = plate_service.build(p)
     assert rep["errors"] == 0 and rep["warnings"] == 0, rep["findings"]
     res = plate.resolve(p)
     assert len(res.marks) == 2
@@ -246,20 +246,20 @@ def test_laser_handoff_mill_first_marks_line_up(tmp_path):
     sheet = (p.out / "SETUP.md").read_text()
     assert "| 00 | #000000 | Fill | " + fill in sheet and "Print and Cut" in sheet
     assert sheet.index("Shapeoko") < sheet.index("## Laser")
-    [mill, las] = plate.steps(p)
+    [mill, las] = plate_service.steps(p)
     assert mill["kind"] == "mill" and las["kind"] == "laser"
     assert any("alignment marks" in s for s in mill["steps"])
-    v = plate.view(p)                                  # what the workbench draws
+    v = plate_service.view(p)                                  # what the workbench draws
     assert v["laser"]["both"] and [(m["x"], m["y"]) for m in v["result"]["marks"]] == res.marks
     assert {c["layer_used"] for c in v["colours"] if c["mode"]} == {"00", "01"}
 
 
 def test_laser_first_needs_a_squared_board_and_zeroes_the_mill_on_mark_a(tmp_path):
     p, *_ = laser_sample(tmp_path, order="laser-first")
-    found, _ = plate.check(p)
+    found, _ = plate_service.check(p)
     assert any(f.level == "ERROR" and "squared edge" in f.text for f in found)
-    plate.set_plate(p, squared=True)
-    rep = plate.build(p)
+    plate_service.set_plate(p, squared=True)
+    rep = plate_service.build(p)
     assert rep["errors"] == 0, rep["findings"]
     res = plate.resolve(p)
     (ax, ay), _ = res.marks
@@ -269,27 +269,27 @@ def test_laser_first_needs_a_squared_board_and_zeroes_the_mill_on_mark_a(tmp_pat
     sheet = (p.out / "SETUP.md").read_text()
     assert f"G10 L20 P1 X{ax:g} Y{ay:g}" in sheet and "X0 Y0 = front-left corner" not in sheet
     assert sheet.index("## Laser") < sheet.index("**Shapeoko")
-    assert [s["kind"] for s in plate.steps(p)] == ["laser", "mill"]
+    assert [s["kind"] for s in plate_service.steps(p)] == ["laser", "mill"]
 
 
 def test_laser_layer_checks_and_refusals(tmp_path):
     p, fill, line = laser_sample(tmp_path)
     plate.set_colour(p, line, layer="00")              # a Line colour on the Fill layer
-    assert any(f.level == "ERROR" and "one layer does one thing" in f.text for f in plate.check(p)[0])
+    assert any(f.level == "ERROR" and "one layer does one thing" in f.text for f in plate_service.check(p)[0])
     plate.set_colour(p, line, layer="")
-    assert not [f for f in plate.check(p)[0] if f.level == "ERROR"]
+    assert not [f for f in plate_service.check(p)[0] if f.level == "ERROR"]
     for bad in ("T1", "09", "42"):
         with pytest.raises(wf.WorkflowError, match="layer"):
             plate.set_colour(p, fill, layer=bad)
     with pytest.raises(wf.WorkflowError):
-        plate.set_plate(p, order="sideways")
+        plate_service.set_plate(p, order="sideways")
     # no room for the marks in a thin waste: an ERROR, and a fix that turns them off
     plate.set_object(p, "outline", width=196, height=116)
-    found, fixes = plate.check(p)
+    found, fixes = plate_service.check(p)
     assert any(f.level == "ERROR" and "alignment marks" in f.text for f in found)
     [fx] = [fx for fx in fixes if fx["op"] == "plate"]
-    plate.set_plate(p, **fx["args"])
-    found, _ = plate.check(p)
+    plate_service.set_plate(p, **fx["args"])
+    found, _ = plate_service.check(p)
     assert not [f for f in found if f.level == "ERROR"]
     assert any("no alignment marks and no squared edge" in f.text for f in found)
 
@@ -300,14 +300,14 @@ def test_laser_only_plate_hands_off_without_g_code(tmp_path):
     fill = plate.add_colour(p, rgb="#5d4037", op="laser-fill", name="burn")["id"]
     plate.add_object(p, "shape:rect", x=60, y=30, width=100, height=40, radius=5, colour=cut)
     plate.add_object(p, "text:TAG", x=60, y=30, size=15, colour=fill)
-    rep = plate.build(p)
+    rep = plate_service.build(p)
     assert rep["errors"] == 0, rep["findings"]
     assert not list(p.out.glob("*.nc"))
     assert [r["kind"] for r in rep["layers"]] == ["laser"]
     text = (p.out / "tag_laser.svg").read_text()
     assert 'id="layer-02" data-mode="cut"' in text
     assert "## Laser: " in (p.out / "SETUP.md").read_text()
-    assert [s["kind"] for s in plate.steps(p)] == ["laser"]
+    assert [s["kind"] for s in plate_service.steps(p)] == ["laser"]
 
 
 def test_local_settings_are_laid_over_and_a_raise_warns(tmp_path, monkeypatch):
@@ -319,11 +319,11 @@ def test_local_settings_are_laid_over_and_a_raise_warns(tmp_path, monkeypatch):
     [f] = [f for f in settings.findings("shapeoko-3-xxl", [TOOL]) if "presets.wood.feed" in f.text]
     assert f.level == "WARNING" and "above the shipped library" in f.text
     p = sample(tmp_path)
-    assert any("presets.wood.feed" in f.text and f.level == "WARNING" for f in plate.check(p)[0])
+    assert any("presets.wood.feed" in f.text and f.level == "WARNING" for f in plate_service.check(p)[0])
 
     settings.change("machine", "shapeoko-3-xxl", "mill.max_spoilboard_cut", 0.5)
     assert load_machine("shapeoko-3-xxl").mill.max_spoilboard_cut == 0.5
-    assert any("spoilboard" in f.text and f.level == "ERROR" for f in plate.check(p)[0])
+    assert any("spoilboard" in f.text and f.level == "ERROR" for f in plate_service.check(p)[0])
 
     # back to the shipped values: the files go away
     settings.change("tool", f"{TOOL}@mill", "presets.wood.feed", reset=True)
@@ -394,7 +394,7 @@ def test_cli_plate(tmp_path, capsys):
 def wheel_toy(tmp_path):
     """A frame 200 x 150: back 8, front 8 (the back's outline), a 70 mm wheel 4 thick beside the front, on an axle."""
     p = plate.create(tmp_path / "toy", width=200, length=150, thickness=8)
-    plate.set_plate(p, mode="layers")
+    plate_service.set_plate(p, mode="layers")
     assert plate_layers.add_layer(p, name="front")["id"] == "L2"
     plate_layers.add_layer(p, name="wheel", thickness=4, beside=True)
     plate.add_object(p, "shape:circle", x=100, y=75, width=70, colour="C01", layer="L3")
@@ -408,7 +408,7 @@ def test_layered_plate_turns_a_wheel(tmp_path):
     p = wheel_toy(tmp_path)
     assert p.layers[2].motion == {"kind": "rotary", "x": 100.0, "y": 75.0, "axle": 8.0, "seat": "L1"}
     assert [[ly.id for ly in pl] for pl in plate_layers.planes(p)] == [["L1"], ["L2", "L3"]]
-    rep = plate.build(p)
+    rep = plate_service.build(p)
     assert rep["mode"] == "layers" and rep["errors"] == 0 and rep["warnings"] == 0, rep["findings"]
     assert any("axle for wheel" in f["text"] for f in rep["findings"])
     m = plate_layers.make(p)
@@ -423,18 +423,18 @@ def test_layered_plate_turns_a_wheel(tmp_path):
         at = lambda xy, h=h, x0=x0, y0=y0, ly=ly: h[(lambda q: (round((q.y - y0) / 0.25), round((q.x - x0) / 0.25)))(
             m.stack.to_stock(ly, Point(*xy)))]
         assert at(solid) == 0 and at(cut) <= -ly.thickness, (ly.name, at(solid), at(cut))
-    steps = plate.steps(p, load_machine(p.machine))
+    steps = plate_service.steps(p)
     assert [s["title"] for s in steps][-1].startswith("Assembly")
     assert any("dowel 8 mm" in line for s in steps for line in s["steps"])
     assert "Assemble back to front" in (p.out / "STACK.md").read_text()
-    v = plate.view(p)
+    v = plate_service.view(p)
     assert v["result"] is None and [ly["id"] for ly in v["layered"]["layers"]] == ["L1", "L2", "L3"]
     assert [ly["motion"] for ly in v["layered"]["stack"]] == ["", "", "Rotary"] or v["layered"]["stack"][-1]["frames"]
 
 
 def test_layered_plate_slides_on_a_pin_track(tmp_path):
     p = plate.create(tmp_path / "boat", width=200, length=140, thickness=8)
-    plate.set_plate(p, mode="layers")
+    plate_service.set_plate(p, mode="layers")
     plate_layers.add_layer(p, name="boat")
     plate.add_object(p, "shape:rect", x=60, y=70, width=50, height=30, colour="C01", layer="L2")
     plate_layers.set_layer(p, "L2", motion="pintrack")
@@ -454,7 +454,7 @@ def test_layered_refusals(tmp_path):
     with pytest.raises(wf.WorkflowError, match="objects"):
         plate_layers.remove_layer(p, "L3")
     with pytest.raises(wf.WorkflowError, match="layer"):
-        plate.set_plate(p, mode="plate")  # objects on two layers
+        plate_service.set_plate(p, mode="plate")  # objects on two layers
     with pytest.raises(wf.WorkflowError, match="no layer"):
         plate.add_object(p, "shape:circle", x=10, y=10, width=5, layer="L9")
     with pytest.raises(wf.WorkflowError, match="seat"):
@@ -467,6 +467,29 @@ def test_layered_refusals(tmp_path):
     texts = [str(f) for f in plate_layers.check(plate.load(p.folder))[0] if f.level == "ERROR"]
     assert any("front" in t and "grooves" in t for t in texts) and any("back" in t and "laser colours" in t
                                                                        for t in texts), texts
+
+
+def test_plate_refuses_a_layered_plate_and_names_the_service(tmp_path):
+    """S10: `plate` works on one plate; a layered piece goes through `plate_service`."""
+    p = wheel_toy(tmp_path)
+    for fn in (plate.check, plate.build, plate.steps, plate.view, plate.summary, plate.simulate, plate.export):
+        with pytest.raises(wf.WorkflowError, match="plate_service"):
+            fn(p)
+
+
+def test_the_mode_is_set_through_the_service(tmp_path):
+    p = sample(tmp_path)
+    with pytest.raises(wf.WorkflowError, match="plate_service"):
+        plate.set_plate(p, mode="layers")
+    assert p.mode == "plate"
+
+
+@pytest.mark.parametrize("set_plate", [plate.set_plate, plate_service.set_plate], ids=["plate", "plate_service"])
+def test_layers_is_no_plate_setting(tmp_path, set_plate):
+    """No setting name collides with the mode dispatch: `layers=` is an unknown setting, not a TypeError."""
+    p = sample(tmp_path)
+    with pytest.raises(wf.WorkflowError, match="no plate setting 'layers'"):
+        set_plate(p, layers="yes")
 
 
 def test_cli_plate_layers(tmp_path, capsys):
@@ -492,20 +515,20 @@ def test_plate_rpm_and_speeds_persist_and_reach_every_operation(tmp_path):
     path.write_text(json.dumps(legacy))
     p = plate.load(p.folder)
     assert p.mill.rpm is None
-    plate.set_plate(p, cut_tool="flat-6mm-2f", rpm=18000, feed=950, plunge=240, stepdown=2)
+    plate_service.set_plate(p, cut_tool="flat-6mm-2f", rpm=18000, feed=950, plunge=240, stepdown=2)
     plate.add_object(p, "shape:circle", x=25, y=25, width=18, colour="C02")
     plate.add_object(p, "shape:hexagon", x=45, y=30, width=12, colour="C04")
     p = plate.load(p.folder)
     assert p.mill.rpm == 18000
     j = plate.job(p)
     assert all(op.rpm == 18000 and op.tool == "flat-6mm-2f" for op in j.operations)
-    plate.build(p)
+    plate_service.build(p)
     for nc in p.out.glob("*.nc"):
         text = nc.read_text()
         assert "18000 rpm" in text and "F950" in text and "F240" in text and "D=6 mm" in text
         assert "Z-1.7" in text                     # 6.8 / 4 passes
     assert "18000" in (p.out / "SETUP.md").read_text()
-    plate.set_plate(p, rpm="")
+    plate_service.set_plate(p, rpm="")
     assert plate.load(p.folder).mill.rpm is None
     assert all(op.generate(plate.job(p)).rpm == load_tools("mill")["flat-6mm-2f"].preset("wood").rpm
                for op in plate.job(p).operations)
@@ -514,10 +537,10 @@ def test_plate_rpm_and_speeds_persist_and_reach_every_operation(tmp_path):
 def test_air_frame_setting_reaches_the_plate_file(tmp_path):
     p = sample(tmp_path)
     assert plate.job(p).air_frame is False
-    plate.set_plate(p, air_frame=True)
+    plate_service.set_plate(p, air_frame=True)
     p = plate.load(p.folder)
     assert p.mill.air_frame and plate.job(p).air_frame
-    rep = plate.build(p)
+    rep = plate_service.build(p)
     assert rep["errors"] == 0, rep["findings"]
     [nc] = sorted(p.out.glob("*.nc"))
     assert "AIR FRAME" in nc.read_text() and "G4 P3" in nc.read_text()

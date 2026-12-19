@@ -33,7 +33,7 @@ readability: the entry points also import from the build, generators, io and mod
 flowchart TB
   entry["entry: __main__, app, laser/cli, __init__"]
   eng["engine adapters: package, inlay_package"]
-  apps["application services: workflow/*, code, plate, plate_layers, project, parallel, settings"]
+  apps["application services: workflow/*, code, plate_service, plate, plate_layers, project, parallel, settings"]
   build["build: job, stack"]
   rev["review and output: milled, report, viewer, mpl"]
   gen["generators: ops, passes, shapes, nest, plan, pieces, stack_model, medial, vcarve, inlay, inlay_model, inlay_outline"]
@@ -79,7 +79,7 @@ The red edges, each with its import:
 |---|---|---|
 | Entry | `__main__`, `app`, `laser/cli`, `__init__`; `inkscape/*` in another process | `__init__` is the package facade for `job.py` projects and loads every export lazily via `__getattr__` (D19 resolved). `__main__` holds every subcommand and adds the `laser` ones from `laser/cli`. `app` dispatches through its `OPS`, `CODE_OPS` and `PLATE_OPS` tables. |
 | Engine adapters | `package` (job.json), `inlay_package` (pair.json) | The process protocol for the Inkscape extension ([contracts.md](contracts.md)). |
-| Application services | `workflow/*`, `code`, `plate`, `plate_layers`, `project`, `parallel`, `settings` | One function per step, shared by the CLI, the app and Python callers. `plate` and `plate_layers` import each other (D4). |
+| Application services | `workflow/*`, `code`, `plate_service`, `plate`, `plate_layers`, `project`, `parallel`, `settings` | One function per step, shared by the CLI, the app and Python callers. `plate_service` sits above `plate` and `plate_layers`, which no longer import each other (S10). |
 | Build | `job`, `stack` | `job` holds both the `Job` type and `build_job` (generate, write, parse, simulate, check, review, setup sheet). `stack` holds `Stack` and `build_stack`; the layer-stack model types (`Layer`, `Piece`, `Rotary`, `Linear`, `PinTrack`, `Alignment`, `pose_matrix`) live in `stack_model` (generators layer, D16 resolved by S2); `stack` re-exports them for the public API. |
 | Generators | `ops`, `passes`, `shapes`, `nest`, `plan`, `pieces`, `stack_model`, `medial`, `vcarve`, `inlay`, `inlay_model`, `inlay_outline` | Operations implement `generate(job) -> Toolpath` (`Profile` in `ops.py` is the pattern). `vcarve` takes the canonical `VProfile` from `model.vprofile` (`vcarve.py:28`); `inlay_model.VProfile` subclasses it for inlay error translation and numpy `.kernel()`. |
 | Dialect and verifier | `post`, `gcode`; `check`, `sweep`, `heightmap`, `sim`, `inlay_fit` | `post` writes and `gcode` parses the machine's dialect (`mill.dialect`, default `grbl`), read through `dialect`; `check` takes its line limit from it. `gcode.parse` runs the native `parse` kernel when the wheel is loaded, and pure Python otherwise. `heightmap` is the pure-numpy simulation kernel (zero matplotlib); `sim` holds the matplotlib preview renderer and re-exports the kernel functions. The verifier works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)), except `inlay_fit` (D13). |
@@ -90,22 +90,24 @@ The red edges, each with its import:
 
 ### The knots that keep the core from being a separate package
 
-- **Two import cycles**, counting the runtime imports and the 11 `TYPE_CHECKING` imports (8 of which import
-  from `job`). Only the second is a runtime cycle; Python and import-linter ignore the first. (Two more ended:
-  `laser.build` → `plan` → `stack` → `laser.build` with S12: `parts_of_stack` and `laser_parts` moved from
-  `plan` into `stack`, so `plan` no longer imports `Stack`, and `stack` imports `laser.build` at the top; and
-  `project` ↔ `viewer`, number 3, with S11.)
+- **One import cycle**, the `job` knot, through the 11 `TYPE_CHECKING` imports (8 of which import from `job`); it is
+  no runtime cycle, so Python and import-linter ignore it. (Three more ended: `plate` ↔ `plate_layers`, number 2, with
+  S10; `project` ↔ `viewer`, number 3, with S11; and `laser.build` → `plan` → `stack` → `laser.build` with S12:
+  `parts_of_stack` and `laser_parts` moved from `plan` into `stack`, so `plan` no longer imports `Stack`, and `stack`
+  imports `laser.build` at the top.)
   1. the `job` knot (D18): `job`, `milled`, `ops`, `passes`, `post`, `report`, `vcarve`. `job` imports `ops`,
      `post`, `milled` and `report` at run time (`job.py:13-21`), and `ops`, `post`, `vcarve`, `milled` and
      `report` import `Job` back under `TYPE_CHECKING`. `nest`, `parallel` and `viewer` import `Job` or `Built`
      the same way, and `inlay` and `plan` import `job` at run time;
-  2. `plate` ↔ `plate_layers`, at run time (below, D4);
+  2. (the former `plate` ↔ `plate_layers` cycle is gone, S10);
   3. (the former `project` ↔ `viewer` cycle is gone, S11: `ProjectBuild` lives in `project_build`, which `project` and
      `viewer` both import).
 - **Model types no longer live in higher modules**: `Layer`, `Piece` and the other layer-stack types moved into `stack_model` (S2, D16), the general SVG reader into `formats` (S4, D20), and `VProfile` from `inlay_model` into `gcodile/model/vprofile.py`.
 - **One verifier imports generators**: `milled` (D3). (`inlay_fit` no longer does, S8.)
-- **The runtime import cycle** `plate` ↔ `plate_layers` (D4). `plate` imports `plate_layers` inside functions
-  (`plate.py:358, 830, 1089, 1353, 1411, 1530-1531`); `plate_layers` imports `plate` at the top (`plate_layers.py:41, 58-59`).
+- **The mode dispatch lives above both** (S10, D4): `plate` works on one plate and does not import `plate_layers`, which
+  builds on it. `plate_service` imports both and picks by `Plate.mode` (`set_plate`, `check`, `build`, `steps`, `view`,
+  `summary`, `simulate`, `export`); `app` and `__main__` call it. `plate` takes the layered mode as a `layers=` argument
+  (`plate.Layers`) where it needs it, and refuses a layered plate otherwise.
 
 ## Layer rules
 
@@ -119,7 +121,7 @@ These rules are `import-linter` contracts in `[tool.importlinter]` of `pyproject
    depends on no generator crate (`rust-layers`, [Rust crate graph rules](#rust-crate-graph-rules),
    [ADR 0015](adr/0015-verifier-independence-across-two-languages.md)).
 2. **Layers** (`layers`), four layers:
-   `__main__`, `app` > `workflow`, `code`, `plate`, `plate_layers`, `stack`, `inlay_package`, `package` >
+   `__main__`, `app` > `workflow`, `code`, `plate_service`, `plate`, `plate_layers`, `stack`, `inlay_package`, `package` >
    `ops`, `passes`, `vcarve`, `medial`, `inlay`, `inlay_model`, `inlay_outline`, `stack_model`, `pieces`, `nest`, `plan`, `laser.build` >
    `model`, `problems`, `config`, `params`, `settings`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`, `raster`,
    `dialect`.
@@ -130,7 +132,6 @@ Each import that breaks a rule today is on the contract's explicit ignore list w
 The test fails when one of them goes away, so its entry goes with it:
 - `milled -> ops` and `milled -> vcarve` (rule 1): `milled.py` imports them inside functions to rebuild the
   design it compares against; debt D3. (`milled.py:84` now imports `VProfile` from `model.vprofile`, not `inlay_model`.)
-- `plate -> plate_layers` (rule 3): debt D4.
 
 What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken):
 - Rule 1 holds in both the import graph and at runtime for `gcode`, `check`, `sweep`, `heightmap` and `sim`:
@@ -139,7 +140,7 @@ What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken
   shapely, PIL, contourpy or matplotlib); `sweep` imports `config`, `gcode` and `problems`; `sim` imports
   `heightmap`, `gcode`, `model` and `mpl`.
 - `inlay_fit` is a source module of rule 1 since S8 (D13); its constants come from `model.inlay_budget`.
-- Rule 2 names 34 modules. These are in no layer, so no layer rule checks their imports: `job`, `post`, `gcode`,
+- Rule 2 names 35 modules. These are in no layer, so no layer rule checks their imports: `job`, `post`, `gcode`,
   `check`, `sweep`, `heightmap`, `sim`, `milled`, `report`, `viewer`, `project`, `parallel`, `mpl`, `_native`,
   `inlay_fit` and `laser.{burn, check, cli, labels, layers, stack}` (D17). That is why these imports pass
   unchecked: `inlay` → `post` and `job`, `plan` → `job` (generators into the build), `settings`, `drawing` and
