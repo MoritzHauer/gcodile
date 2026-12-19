@@ -63,7 +63,7 @@ type = "layers"
 containers = ["gcodile"]
 layers = [
     "__main__ : app",
-    "workflow : code : plate : plate_layers : stack : inlay_package : package",
+    "workflow : code : plate_service : plate : plate_layers : stack : inlay_package : package",
     "ops : passes : vcarve : medial : inlay : inlay_model : inlay_outline : pieces : nest : plan : laser.build",
     "model : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect",
 ]
@@ -76,9 +76,6 @@ id = "acyclic"
 name = "No import cycles between the modules of a package"
 type = "acyclic_siblings"
 ancestors = ["gcodile"]
-ignore_imports = [
-    "gcodile.plate -> gcodile.plate_layers",  # debt D4 (deferred imports): plate hands layered pieces to plate_layers, which imports plate
-]
 
 [[tool.importlinter.contracts]]
 id = "inkscape"

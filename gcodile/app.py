@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import code, plate, plate_layers, settings
+from . import code, plate, plate_layers, plate_service, settings
 from . import workflow as wf
 from .config import ROOT
 from .problems import InputError
@@ -60,14 +60,14 @@ CODE_OPS: dict[str, Callable[..., dict]] = {  # operation -> gcodile.code functi
     "simulate": code.simulate, "export": code.export,
 }
 PLATE_OPS: dict[str, Callable[..., dict]] = {  # operation -> gcodile.plate function, for plate projects
-    "plate": plate.set_plate, "colour": plate.set_colour, "add_colour": plate.add_colour,
+    "plate": plate_service.set_plate, "colour": plate.set_colour, "add_colour": plate.add_colour,
     "remove_colour": plate.remove_colour, "add_object": plate.add_object, "set_object": plate.set_object,
     "remove_object": plate.remove_object, "add_layer": plate_layers.add_layer, "set_layer": plate_layers.set_layer,
-    "remove_layer": plate_layers.remove_layer, "import_svg": plate.import_svg, "simulate": plate.simulate,
-    "export": plate.export,
+    "remove_layer": plate_layers.remove_layer, "import_svg": plate.import_svg, "simulate": plate_service.simulate,
+    "export": plate_service.export,
 }
 KINDS: dict[str, tuple[Any, dict[str, Callable[..., dict]]]] = {
-    "image": (wf, OPS), "code": (code, CODE_OPS), "plate": (plate, PLATE_OPS)}
+    "image": (wf, OPS), "code": (code, CODE_OPS), "plate": (plate_service, PLATE_OPS)}
 MAX_SVG = 20 * 1024 * 1024
 TEXT = {".md", ".nc", ".json", ".txt", ".svg", ".html"}
 
