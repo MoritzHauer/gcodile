@@ -64,11 +64,8 @@ containers = ["gcodile"]
 layers = [
     "__main__ : app",
     "workflow : code : plate : plate_layers : stack : inlay_package : package",
-    "ops : passes : vcarve : medial : inlay : inlay_model : inlay_outline : pieces : nest : plan : laser.build",
+    "ops : passes : vcarve : medial : inlay : inlay_model : inlay_outline : stack_model : pieces : nest : plan : laser.build",
     "model : formats : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect",
-]
-ignore_imports = [
-    "gcodile.pieces -> gcodile.stack",  # debt D16: Layer and Piece are model types but live in the workflow module stack
 ]
 
 [[tool.importlinter.contracts]]
