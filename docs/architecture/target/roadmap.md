@@ -353,8 +353,9 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
 - **Work**:
   - `gcodile-protocol` (protocol v3 messages, dispatch, cancel token — booked once here, not in phase 2);
   - `gcodile-formats` (SVG and DXF bytes to model data, zero I/O); the SVG reader is built ahead of phase 2 (it needs no
-    protocol v3), as the twin of `gcodile/formats/svg.py`; DXF waits for the owner to choose its subset, because Python has no
-    DXF reader to match;
+    protocol v3), as the twin of `gcodile/formats/svg.py`; the ASCII DXF reader is Rust-only by owner decision of 2026-12-19 ([OD9](README.md#open-decisions)): no
+    Python twin, no parity test, hand-derived tests; it reads LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC and ELLIPSE, warns
+    about every other entity type, and leaves joining entities into loops to the caller;
   - `gcodile-render` (PNG previews with tiny-skia, removal heightmap export);
   - `gcodile-engine` (native stdio CLI binary);
   - `gcodile-component` (SolidCraft in-app plugin targeting `craft:plugin`, planned ADR 0019);

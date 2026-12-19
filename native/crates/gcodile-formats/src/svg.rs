@@ -735,7 +735,7 @@ fn subpaths(el: Node, tag: &str, m: &Mat, f: &mut SvgFile, mm_per_unit: f64) -> 
 }
 
 /// `np.linspace(start, stop, num, endpoint)`: `i * step + start`, and `stop` itself as the last one if `endpoint`.
-fn linspace(start: f64, stop: f64, num: usize, endpoint: bool) -> Vec<f64> {
+pub(crate) fn linspace(start: f64, stop: f64, num: usize, endpoint: bool) -> Vec<f64> {
     let div = if endpoint { num.saturating_sub(1) } else { num };
     let step = if div > 0 {
         (stop - start) / div as f64
@@ -977,13 +977,19 @@ fn path_walk(toks: &[Tok], step: f64, st: &mut PathState) -> Result<(), String> 
     Ok(())
 }
 
+/// The flattening rule of a curve of length `len`: `max(4, ceil(len / step))` segments, at most 2000 (the DXF reader
+/// shares it).
+pub(crate) fn segments(len: f64, step: f64) -> usize {
+    4.max((len / step).ceil() as usize).min(2000)
+}
+
 /// A cubic Bezier as the points after its start (`_bezier`).
 fn bezier(p: [P; 4], step: f64) -> Vec<P> {
     let mut len = 0.0;
     for w in p.windows(2) {
         len += (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
     }
-    let n = 4.max((len / step).ceil() as usize).min(2000);
+    let n = segments(len, step);
     linspace(0.0, 1.0, n + 1, true)
         .into_iter()
         .skip(1)
