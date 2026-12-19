@@ -17,7 +17,7 @@ from ..nest import Part
 from ..ops import Pocket
 from ..plan import make_plan, minutes, plan_sheet
 from ..problems import Finding
-from ..project import ProjectBuild
+from ..project_build import ProjectBuild
 from ..raster import polygons
 from ..stack import Layer, Stack, StackBuild, render_stack, write_layer_svg, write_picture_svg
 from ..trace import Trace
