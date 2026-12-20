@@ -2,7 +2,7 @@
 
 Ids are stable: an item keeps its id when it is resolved, and a new item gets the next free number. R1-R6 and
 D1-D11 come from the architecture review of 2026-11-22; D12-D14 were added with these docs, D15 with #37, D16 with #40;
-R7-R10 and D17-D25 come from the current-structure analysis of 2026-12-06 (commit f7f32a3) and its review; D26-D30 from phase 2 (protocol v3). Work in flight is
+R7-R10 and D17-D25 come from the current-structure analysis of 2026-12-06 (commit f7f32a3) and its review; D26-D31 from phase 2 (protocol v3). Work in flight is
 listed here until it lands on main.
 
 ## Risks
@@ -54,3 +54,4 @@ listed here until it lands on main.
 | D28 | **Drill holes are not in the milled review.** `design` builds the `Design` the milled-result review compares against from profiles, pockets and V-carves; a job.json `drill` operation is cut and checked, but the review neither expects nor flags its holes | `gcodile/design.py` (`cuts_of` knows no `ops.Drill`); the `drill` kind in `opkinds.py` | Add drilled holes to `Design` as cuts with the cutter's diameter. |
 | D29 | **A V-bit as a cut-out cutter passes `job.validate`.** Job v3 lets each operation name its cutter; the validation checks that the id exists, not that its kind fits the operation, so a `cut_out` with a V-bit is refused only later, or cuts a V-groove | `gcodile/engine/jobdoc.py`, `opkinds.py` | Each `OpKind` names the cutter kinds it accepts; `job.validate` refuses others with a `job.cutter.*` finding. |
 | D30 | **B6 runs only the legacy path.** The bench case B6 runs the unchanged Inkscape Make extension headless, which calls `gcodile engine` and `gcodile package`, not `gcodile engine call`; so phase 2's exit gate "B6 against the new engine" is met by the engine process that serves both, not by a v3 round trip. B6 is skipped where no Python with inkex is found (`INKEX_PYTHON`) | `bench/` B6, `inkscape/gcodile_common.py` | The Inkscape adapter on v3 (phase 3) moves B6 onto `engine call`. |
+| D31 | **The host kit is tested on Linux only.** `tests/test_hostkit.py` runs in CI on Linux; the Windows Job Object and process-group code runs only against a fake `kernel32` and `Popen`, and no job checks the kit under Python 3.8 or puts `hostkit/` in the CI ruff paths (mypy and lint-imports cover it through `pyproject.toml`). Owner's decision, 2026-12-20: Linux only for now | `hostkit/gcodile_host.py`, `.github/workflows/` | A Windows and macOS job running `pytest tests/test_hostkit.py`, `hostkit` in the ruff paths, optionally a Python 3.8 import job, when the owner wants it (a CI change). |

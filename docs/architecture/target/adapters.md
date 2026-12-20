@@ -69,7 +69,8 @@ alone leaves its worker processes running. The kit therefore:
 - keeps one window per kind with a cross-platform single-instance lock (a lock file and a local socket), not a
   signal.
 
-Phase 2's exit gate runs the kit's tests on Linux, Windows and macOS.
+Phase 2's exit gate planned the kit's tests on Linux, Windows and macOS; for now they run on Linux only (owner's
+decision, 2026-12-20, D31 in [11-risks-and-debt.md](../11-risks-and-debt.md)).
 
 *Built in phase 2:* the kit is `hostkit/gcodile_host.py` at the repo root (not in the wheel; add-ons copy it), Python
 3.8 syntax and the standard library only, kept from importing gcodile by the import-linter contract `hostkit`.

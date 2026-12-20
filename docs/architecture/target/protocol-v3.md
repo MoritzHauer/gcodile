@@ -98,7 +98,7 @@ recorder's `--verify` replays them). What it settles here:
 - **Exit gate.** The unchanged Inkscape extension passes its tests and B6 against this engine (B6 still runs the
   legacy `gcodile engine` and `gcodile package`, D30); the v3 golden fixtures, the refusal, cancel and kill tests and
   the published schemas are listed above. The host kit (`hostkit/gcodile_host.py`, [docs/hostkit.md](../../hostkit.md))
-  calls `job.clear` / `pair.clear` after a forced end or a crash; its Windows and macOS CI run is still open.
+  calls `job.clear` / `pair.clear` after a forced end or a crash; its tests run on Linux only for now (D31).
 
 ## Message families
 
