@@ -42,6 +42,7 @@ from . import medial, opkinds, settings
 from .check import checker_names
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
 from .job import Built, Job, Progress, build_job, resolved
+from .model.cancel import NEVER, Cancelled, CancelToken
 from .model.vprofile import VProfile
 from .ops import Pocket, Profile, Tabs, Trace
 from .problems import InputError
@@ -423,13 +424,16 @@ def reporter(stream=None) -> Progress:
     return tell
 
 
-def package(path: Path, out: Path, progress: Progress | None = None) -> Result:
+def package(path: Path, out: Path, progress: Progress | None = None, cancel: CancelToken = NEVER) -> Result:
+    """Build the job.json at `path` into `out`. `cancel` (`gcodile.model.cancel`) is passed on to `build_job`;
+    once it is set, `Cancelled` is raised and nothing of this job is left in `out`."""
     tell: Progress = progress or (lambda _step, _cutter: None)
     tell("Reading the drawing", None)
-    return make(load(path), out, progress)
+    return make(load(path), out, progress, cancel=cancel)
 
 
-def make(data: dict, out: Path, progress: Progress | None = None, job: Job | None = None) -> Result:
+def make(data: dict, out: Path, progress: Progress | None = None, job: Job | None = None,
+         cancel: CancelToken = NEVER) -> Result:
     """Build a read job.json into `out`: what `package` does after reading the file, shared with the engine's
     `job.package` (which builds into a staging folder). `job`: the result of `to_job(data)` when the caller has it.
     `progress` is told each step; an exception it raises (the engine's cancel) ends the build there."""
@@ -443,11 +447,14 @@ def make(data: dict, out: Path, progress: Progress | None = None, job: Job | Non
     v2 = data.get("version") in (2, 3)   # version 3 answers with the router list and checks the holding, as 2
     carved = [op.label for op in job.operations if isinstance(op, VCarve)]
     try:
-        built = build_job(job, out, view3d=False, progress=progress)
+        built = build_job(job, out, view3d=False, progress=progress, cancel=cancel)
     except InputError as e:   # a toolpath that cannot be made (the operation's label is in the message)
         clear(out, name)
         code = e.code if e.code != InputError.code else "build.toolpath"
         return Result(False, errors=[_labelled(e.finding().text, carved, code)])
+    except Cancelled:   # protocol v3: a cancel leaves nothing of this job
+        clear(out, name)
+        raise
     res = Result(True, minutes=built.minutes, checker=checker_names(o.checker for o in built.outputs), built=built)
     if carved:   # ADR 0016: which engines drew the V-carving
         res.backends = medial.backends()

@@ -16,6 +16,8 @@ from . import milled as milled_mod
 from .config import Machine, Material, Stock, Tool, load_machine, load_materials, load_tools
 from .design import design_of
 from .milled import Milled
+from .model import cancel as cancels
+from .model.cancel import NEVER, Cancelled, CancelToken
 from .ops import prepare_pockets
 from .post import to_gcode
 from .problems import Finding, InputError, UnknownName, Unsupported
@@ -104,32 +106,69 @@ Progress = Callable[[str, str | None], None]
 """Told what a build does now: (the step in plain words, the cutter's id or None). Only for showing progress."""
 
 
-def toolpaths_of(job: Job, progress: Progress | None = None) -> tuple[list[Toolpath], list[str]]:
+def toolpaths_of(job: Job, progress: Progress | None = None,
+                 cancel: CancelToken = NEVER) -> tuple[list[Toolpath], list[str]]:
     """The toolpaths of a job's operations in order, and the notes they add. An operation with several cutters
-    (a V-carving with clearing end mills) has a `plan(job)` that gives its toolpaths in cutting order and notes."""
+    (a V-carving with clearing end mills) has a `plan(job)` that gives its toolpaths in cutting order and notes.
+    `cancel` (`gcodile.model.cancel`) is checked between the operations and inside their long loops; once it is
+    set, `Cancelled` is raised."""
     toolpaths: list[Toolpath] = []
     notes: list[str] = []
-    for op in job.operations:
-        if progress:
-            progress(f"Planning the cutter's path: {getattr(op, 'label', type(op).__name__)}", getattr(op, "tool", None))
-        plan = getattr(op, "plan", None)
-        if plan is None:
-            toolpaths.append(op.generate(job))
-            continue
-        p = plan(job)
-        toolpaths += p.toolpaths
-        notes += p.notes
+    with cancels.using(cancel):
+        for op in job.operations:
+            if progress:
+                progress(f"Planning the cutter's path: {getattr(op, 'label', type(op).__name__)}",
+                         getattr(op, "tool", None))
+            cancels.check()
+            plan = getattr(op, "plan", None)
+            if plan is None:
+                toolpaths.append(op.generate(job))
+                continue
+            p = plan(job)
+            toolpaths += p.toolpaths
+            notes += p.notes
     return toolpaths, notes
 
 
-def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress | None = None) -> Built:
-    """`progress`, when given, is told each step as it starts; it changes nothing the build makes."""
+def _clear_nc(out_dir: Path, name: str) -> None:
+    """Remove the job's G-code files and their previews from `out_dir`."""
+    ours = re.compile(rf"{re.escape(name)}(_\d+_.+)?")
+    for old in out_dir.glob(f"{name}*.nc"):
+        if ours.fullmatch(old.stem):
+            old.unlink()
+            old.with_suffix(".png").unlink(missing_ok=True)
+
+
+def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress | None = None,
+              cancel: CancelToken = NEVER) -> Built:
+    """`progress`, when given, is told each step as it starts; it changes nothing the build makes.
+
+    `cancel` (`gcodile.model.cancel.CancelToken`) is checked after every progress step and between the steps of
+    the long loops (offset levels, the medial walk, the simulation and the checker), and before and after each
+    native kernel call, which cannot be interrupted. Once it is set the build raises `Cancelled` and leaves no
+    G-code file of this job in `out_dir`. With `NEVER` (the default) nothing changes."""
+    with cancels.using(cancel):
+        try:
+            return _build_job(job, out_dir, view3d, progress)
+        except Cancelled:
+            if out_dir.is_dir():
+                _clear_nc(out_dir, job.name)
+            raise
+
+
+def _build_job(job: Job, out_dir: Path, view3d: bool, progress: Progress | None) -> Built:
     job = resolved(job)
     if job.machine.kind != "mill":
         raise Unsupported(f"machine kind '{job.machine.kind}' has no pipeline yet")
-    tell: Progress = progress or (lambda _step, _cutter: None)
+
+    def tell(step: str, cutter: str | None) -> None:
+        if progress:
+            progress(step, cutter)
+        cancels.check()
+
     out_dir.mkdir(parents=True, exist_ok=True)
     job = prepare_pockets(job)
+    cancels.check()
     toolpaths, notes = toolpaths_of(job, progress)
     if notes:
         job = replace(job, notes=[*job.notes, *notes])
@@ -140,17 +179,14 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress |
         by_tool.setdefault(tp.tool_id, []).append(tp)
     by_tool = {t: tps for t, tps in by_tool.items() if tps}   # a listed cutter with nothing to cut has no file
     # G-code of an earlier build with other tools must not stay next to the new files
-    ours = re.compile(rf"{re.escape(job.name)}(_\d+_.+)?")
-    for old in out_dir.glob(f"{job.name}*.nc"):
-        if ours.fullmatch(old.stem):
-            old.unlink()
-            old.with_suffix(".png").unlink(missing_ok=True)
+    _clear_nc(out_dir, job.name)
     files = []
     for n, (tool_id, tps) in enumerate(by_tool.items(), 1):
         tell(f"Writing file {n} of {len(by_tool)}", tool_id)
         suffix = f"_{n}_{tool_id}" if len(by_tool) > 1 else ""
         nc = out_dir / f"{job.name}{suffix}.nc"
         nc.write_text(to_gcode(job, tps), encoding="ascii")
+        cancels.check()
         prog = gcode.parse(nc.read_text(encoding="ascii"), dialect=job.machine.as_mill().dialect)
         files.append((nc, suffix, job.tool(tool_id), tps[0].rpm, prog))
     # the files run one after the other on the same stock: each preview shows the stock after its file
@@ -167,6 +203,7 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress |
         findings = [f for tp in by_tool[tool.id] for f in tp.findings]
         found, checker = checks.checked(prog, job.machine, job.stock, tool, preset, before=before, rpm=rpm)
         findings += found
+        cancels.check()
         preview = nc.with_suffix(".png")
         sim.render(prog, job.stock, heights, extent, preview, f"{job.name}{suffix} - {tool.id}",
                    result="Simulation: result" if len(files) == 1 else "Simulation: stock after this file")

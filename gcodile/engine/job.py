@@ -12,9 +12,8 @@ result and the failure previews; a cancel or a crash leaves nothing of that job.
 the next run.
 
 Cancel: the handlers call `ctx.cancel.check()` between their own steps and at every progress step of the build
-(`_teller`), so a build stops at its next step. Threading the token into `build_job` and the generators' loops
-(finer steps) is the cancel slice's work: when `package.make` takes a `cancel=` argument, pass `ctx.cancel` there
-(the one call in `_build`).
+(`_teller`), and `_build` passes `ctx.cancel` into `package.make`, so the generators' long loops stop between their
+steps too (`gcodile.model.cancel`).
 """
 from __future__ import annotations
 
@@ -148,8 +147,7 @@ def _teller(ctx: Context):
 
 
 def _build(doc: JobDoc, job: Any, folder: Path, ctx: Context) -> Result:
-    # hook for the cancel slice: pass `cancel=ctx.cancel` here once package.make / build_job take it
-    return package.make(doc.data, folder, progress=_teller(ctx), job=job)
+    return package.make(doc.data, folder, progress=_teller(ctx), job=job, cancel=ctx.cancel)
 
 
 # ---------------------------------------------------------------- the methods

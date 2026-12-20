@@ -11,6 +11,7 @@ import numpy as np
 
 from . import _native
 from .gcode import Program
+from .model import cancel as cancels
 from .model.errors import Unsupported
 from .model.types import StockData, Tool
 
@@ -56,6 +57,7 @@ def simulate_files(files: list[tuple[Program, Tool]], stock: StockData,
     h, extent = _blank(stock, res, max(t.diameter for _, t in files) + 2)
     steps = []
     for prog, tool in files:
+        cancels.check()
         _carve(h, extent, prog, tool, res)
         steps.append(h.copy())
     return steps, extent, res
@@ -105,12 +107,14 @@ def _carve(h: np.ndarray, extent: Extent, prog: Program, tool: Tool, res: float,
     Uses the native kernel `heightmap` (`gcodile-verify`, same result) when `_gcodile_native` provides it and `h`
     is a writeable C-contiguous float64 grid."""
     fn = _native.kernel("heightmap") if _native_ok(h, tool) else None
-    if fn is not None:
+    cancels.check()
+    if fn is not None:   # one native call: the token is checked before and after it
         segs = np.array([(*s.start, *s.end) for s in prog.segments], dtype=np.float64).reshape(-1, 6)
         lines = np.array([s.line for s in prog.segments], dtype=np.int64)
         depth, line = fn(h, tuple(float(v) for v in extent), segs, lines, tool.type, float(tool.diameter),
                          float(tool.angle) if tool.angle is not None else None, float(tool.tip_flat),
                          float(res), track)
+        cancels.check()
         return (float(depth), int(line))
     x0, y0 = extent[0], extent[2]
     ny, nx = h.shape
@@ -130,6 +134,8 @@ def _carve(h: np.ndarray, extent: Extent, prog: Program, tool: Tool, res: float,
     kp = np.pad(k, 2 * n, constant_values=np.inf)
     w = np.arange(2 * n + 1)
     for c0 in range(0, len(z), CHUNK):
+        if c0 % (4 * CHUNK) == 0:
+            cancels.check()
         cc, zz, xx, yy = cell[c0:c0 + CHUNK], z[c0:c0 + CHUNK], ix[c0:c0 + CHUNK], iy[c0:c0 + CHUNK]
         bound = np.full(len(zz), -np.inf)
         for o, v in zip(in_offs, in_kv):
@@ -204,6 +210,8 @@ def _stamp(flat: np.ndarray, cell: np.ndarray, z: np.ndarray, offs: np.ndarray, 
     cell, z = cell[order], z[order]
     first = np.concatenate([[True], cell[1:] != cell[:-1]])
     cell, z = cell[first], z[first]
-    for o, v in zip(offs, kv):
+    for n, (o, v) in enumerate(zip(offs, kv)):
+        if n % 64 == 0:
+            cancels.check()
         idx = cell + o
         flat[idx] = np.minimum(flat[idx], z + v)

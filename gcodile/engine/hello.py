@@ -39,7 +39,7 @@ def hello_object() -> dict:
     plugin did not load."""
     from ..dialect import list_dialects
     from ..package import handshake
-    from .jobdoc import JOB_VERSIONS   # engine call/serve read job v3; `reads` stays what `gcodile package` reads
+    from .jobdoc import JOB_VERSIONS  # engine call/serve read job v3; `reads` stays what `gcodile package` reads
     ops = ops_capabilities()   # first: loads the plugins, whose problems come next
     out = {"protocol": "gcodile", "protocols": list(PROTOCOLS), "engine": engine_version(), **handshake(),
            "documents": {"job": list(JOB_VERSIONS), "pair": list(PAIR_VERSIONS), "settings": list(SETTINGS_VERSIONS)},

@@ -26,6 +26,7 @@ from shapely.ops import unary_union
 
 from . import _native
 from .medial import clip, medial_paths, polygons
+from .model import cancel as cancels
 from .model.inlay_budget import ARC, MEDIAL_ERROR, QUAD, SIMPLIFY
 from .model.vprofile import DEPTH_RESERVE, MIN_BASE_FLOOR, VProfile
 from .ops import TIE, Pocket, _cmp_left_top, _left_top
@@ -62,11 +63,13 @@ def simplify(moves: list[Move], tan: float, tol: float = SIMPLIFY) -> list[Move]
     is not finite and positive always takes the Python path, so its edge-case behaviour and errors stay Python's
     (a tan of 0 with feed moves raises ZeroDivisionError, a negative or infinite one runs as Python computes it)."""
     fn = _native.kernel("simplify") if moves and 0 < tan < math.inf else None
+    cancels.check()
     if fn is not None:
         kept = fn([(m.x, m.y, m.z, m.feed) for m in moves], float(tan), float(tol))
+        cancels.check()
         return [moves[k] for k in kept]
     out: list[Move] = []
-    i = 0
+    i = runs = 0
     while i < len(moves):
         m = moves[i]
         if m.feed is None or not out:
@@ -77,6 +80,9 @@ def simplify(moves: list[Move], tan: float, tol: float = SIMPLIFY) -> list[Move]
         while j < len(moves) and moves[j].feed == m.feed:
             j += 1
         run = [out[-1], *moves[i:j]]
+        runs += 1
+        if runs % 64 == 0:
+            cancels.check()
         a = np.array([(q.x / tan, q.y / tan, q.z) for q in run])
         keep = {0, len(a) - 1}
         stack = [(0, len(a) - 1)]
@@ -202,6 +208,7 @@ def cut_in_levels(c: Cutting, lines: list[np.ndarray], stepdown: float, tan: flo
         g = todo[int(np.argmin(gaps))]
         todo.remove(g)
         for level in range(1, levels + 1):
+            cancels.check()
             above, floor = -(level - 1) * stepdown, -level * stepdown
             # the stretches that are deeper than the level before, as edges between their end points
             sub: list[np.ndarray] = []
@@ -358,11 +365,15 @@ def carve_lines(region: BaseGeometry, profile: VProfile, max_depth: float, refer
     xy_error = MEDIAL_ERROR * t if xy_error is None else xy_error
     cap = r0 + (max_depth + reference_z) * t
     lo = max(0.0, r0 + reference_z * t)               # the bit is at the stock top here: nothing to cut above
+    cancels.check()
     simple = simplify_outline(region)
+    cancels.check()
     reach = JOIN if simple is region else JOIN + OUTLINE
     lines: list[np.ndarray] = []
     loose: list[tuple[int, int]] = []                 # (line, 0 or -1): ends on the cap contour
-    for path in medial_paths(canonical(simple), xy_error, max_rho=cap):
+    for n, path in enumerate(medial_paths(canonical(simple), xy_error, max_rho=cap)):
+        if n % 256 == 0:
+            cancels.check()
         for xy, rho, _, _ in clip(path, lo, cap):
             z = np.minimum(0.0, reference_z - (rho - r0) / t)
             if z.min() > -1e-9:
@@ -443,7 +454,9 @@ def reached(moves: list[Move], z: float, r0: float, tan: float = 0.0) -> BaseGeo
     The pieces are grouped by radius; each group is merged into as few lines as it holds (a row of moves is
     one line) and buffered once, so the round joins are built per line, not per piece."""
     groups: dict[float, set[tuple[tuple[float, float], tuple[float, float]]]] = {}
-    for a, b in zip(moves[:-1], moves[1:]):
+    for i, (a, b) in enumerate(zip(moves[:-1], moves[1:])):
+        if i % 8192 == 0:
+            cancels.check()
         if b.feed is None or min(a.z, b.z) > z + 1e-9:
             continue
         p, q = np.array([a.x, a.y, a.z]), np.array([b.x, b.y, b.z])
@@ -458,6 +471,7 @@ def reached(moves: list[Move], z: float, r0: float, tan: float = 0.0) -> BaseGeo
             groups.setdefault(r, set()).add((s, e) if s <= e else (e, s))   # a piece cut twice counts once
     parts = []
     for r, group in groups.items():
+        cancels.check()
         segs = sorted(group)                # not the set's order: it follows the hash of floats
         lines = [sg for sg in segs if math.dist(*sg) > 1e-9]
         dots = [sg[0] for sg in segs if math.dist(*sg) <= 1e-9]
@@ -563,6 +577,7 @@ class VCarve:
         toolpaths: list[Toolpath] = []
         swept: BaseGeometry = Polygon()          # floor the end mills have cleared
         for m in mills if clear else []:
+            cancels.check()
             tp = self._mill(job, m, swept)
             if tp is None:
                 notes.append(f"{self.label}: {m.id} has no floor left it fits into, so it does not clear this one.")
@@ -572,11 +587,13 @@ class VCarve:
 
         c = Cutting(job.machine.as_mill().safe_z, self.feed or preset.feed, self.plunge or preset.plunge)
         cut_in_levels(c, carve_lines(self.region, profile, depth, ref), stepdown, t)
+        cancels.check()
         if clear:
             self._floor_rows(c, profile, cap, swept, stepdown)
             if r0 > 0:
                 self._corners(c, profile, cap, floor)
         found = [f for f in (_open_paths(self.region, self.label), self._thin(profile)) if f is not None]
+        cancels.check()
         toolpaths.append(Toolpath(tool.id, self.rpm or preset.rpm, simplify(c.moves, t), self.label, found))
         if not any(m.feed is not None and m.z < -1e-9 for tp in toolpaths for m in tp.moves):
             why = (" ".join(f.text.removeprefix(f"{self.label}: ") for f in found)
@@ -588,11 +605,14 @@ class VCarve:
 
         # what the floor still holds after all cutters, measured on their moves
         z = -depth + UNCUT
+        cancels.check()
         done = [reached(tp.moves, z, job.tool(tp.tool_id).radius) for tp in toolpaths[:-1]]
         done.append(reached(toolpaths[-1].moves, z, r0, t))
         lowest = self.region.buffer(-((depth - UNCUT + ref) * t + r0), quad_segs=QUAD).buffer(r0, quad_segs=QUAD)
         unreachable = _opened(floor.difference(lowest)) if r0 > 0 else Polygon()
+        cancels.check()
         uncut = _opened(floor.difference(unary_union(done)).difference(unreachable))
+        cancels.check()
         notes.append(self._uncut_note(uncut, unreachable, profile))
         return CarvePlan(toolpaths, notes, uncut, unreachable)
 
@@ -631,11 +651,14 @@ class VCarve:
         cut_rows(c, coarse, self.max_depth, stepdown, swept)
         if stepdown <= self.ridge:
             return
+        cancels.check()
         # The fine rows go straight to depth only where a coarse row, the cap contour or an end mill has left no
         # more than a stepdown. Near the spots they missed (along the edges, between row ends) they go in levels.
         lines = [cap.boundary, *(LineString(p[:, :2]) for p in coarse if len(p) > 1)]
         done = unary_union(lines).buffer(within, quad_segs=QUAD).union(swept)
+        cancels.check()
         missed = _opened(rest.difference(done))
+        cancels.check()
         near = missed.buffer(within, quad_segs=QUAD).intersection(rest) if not missed.is_empty else Polygon()
         stepped: list[np.ndarray] = []
         straight: list[np.ndarray] = []

@@ -136,7 +136,7 @@ def validate(params: dict, ctx: Context) -> dict:
     try:
         spec = read_inlay(data, strict=False)
         step("Checking the pair", None)
-        depths = pkg.depths_of(check_pair(spec))
+        depths = pkg.depths_of(check_pair(spec, cancel=ctx.cancel))
     except InputError as e:
         problems.append(InlayProblem.of(e).as_dict())
     return result(not problems, [_finding(p, ids) for p in problems], input_digest=digest(params), depths=depths)
@@ -155,7 +155,7 @@ def package(params: dict, ctx: Context) -> dict:
         except InputError as e:
             res = pkg.refuse(out, e, machine=str(data.get("machine") or ""))
         else:
-            res = pkg.make_inlay_package(spec, out, data.get("allow_long_job", False), step)
+            res = pkg.make_inlay_package(spec, out, data.get("allow_long_job", False), step, cancel=ctx.cancel)
     except BaseException:
         if out.is_dir():
             pkg.clear(out)      # cancelled or crashed before the build began: no earlier pair may look current

@@ -18,6 +18,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
+from .model import cancel as cancels
 from .problems import InputError
 from .toolpath import Move, Toolpath
 
@@ -90,6 +91,7 @@ class Profile:
         moves = [Move.at(pts[0], job.machine.as_mill().safe_z), Move.at(pts[0], RETRACT), Move.at(pts[0], 0.0, plunge)]
         z_prev = 0.0
         for level in levels:
+            cancels.check()
             z_pass = -float(level)
             order = (idx + np.arange(n)) % n
             s_loc = (s[order] - s[idx]) % length
@@ -195,6 +197,7 @@ class Pocket:
         rings: list[list[tuple[int, np.ndarray]]] = [[] for _ in regions]  # per region: (offset no, points)
         k = 0
         while True:
+            cancels.check()   # an offset level
             g = shape.buffer(-(tool.radius + k * self.stepover * tool.diameter), quad_segs=16)
             if g.is_empty:
                 break
@@ -220,8 +223,10 @@ class Pocket:
             reach = regions[ri].buffer(1e-3)
             inside = False  # tool in the material (False = above the stock)
             for z_top, z in zip([0.0, *levels[:-1]], levels):
+                cancels.check()
                 entered = False  # this depth level has been ramped into
                 for kk in sorted({k for k, _ in rings[ri]}, reverse=True):  # innermost first
+                    cancels.check()
                     group = [p for k, p in rings[ri] if k == kk]
                     while group:
                         entry = [_first_nearest(np.linalg.norm(p - here, axis=1)) for p in group]
@@ -363,6 +368,7 @@ class Trace:
         here = ends[_left_top(ends)]
         moves = [Move.at(here, safe)]
         while todo:
+            cancels.check()
             # each line entered at its nearer end, the left-top one of equally near ends (a closed line at its start)
             d = np.linalg.norm(np.array([(p[0], p[-1]) for p in todo]) - here, axis=2)
             todo = [p[::-1] if dd[1] < dd[0] - TIE or (dd[1] <= dd[0] + TIE and _cmp_left_top(tuple(p[-1]),

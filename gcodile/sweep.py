@@ -23,6 +23,7 @@ import numpy as np
 from . import _native
 from .config import Tool
 from .gcode import Program
+from .model import cancel as cancels
 from .problems import Unsupported
 
 LEAF = 4             # cells along a leaf node (small: a leaf keeps only the moves that matter in it)
@@ -187,6 +188,7 @@ class Scan:
         load = np.sum([np.diff(p) for p in self.ptr], axis=0) * LEAF * LEAF  # pair-points per leaf
         start = 0
         while start < n:
+            cancels.check()
             stop, total = start + 1, int(load[start])
             while stop < n and total + load[stop] <= chunk:
                 total += int(load[stop])
@@ -249,6 +251,7 @@ def scan(fields: list[Cuts], x0: float, y0: float, cell: float, nx: int, ny: int
     leaf_ij = np.zeros((0, 2), dtype=np.int64)
     leaf_pairs: list[tuple[np.ndarray, np.ndarray]] = [(np.zeros(0, np.int64), np.zeros(0, np.int64)) for _ in fields]
     while len(nodes):
+        cancels.check()   # a level of the quadtree
         cx = x0 + (nodes[:, 0] + size / 2) * cell
         cy = y0 + (nodes[:, 1] + size / 2) * cell
         rho = size * cell / math.sqrt(2)
@@ -345,8 +348,11 @@ def surface(c: Cuts, x0: float, y0: float, cell: float, nx: int, ny: int) -> np.
 
     Uses the native kernel `sweep_surface` (`gcodile-verify`, same quadtree) when `_gcodile_native` provides it."""
     fn = _native.kernel("sweep_surface")
-    if fn is not None:
-        return fn(*_arrays(c), float(x0), float(y0), float(cell), int(nx), int(ny))
+    cancels.check()
+    if fn is not None:   # one native call: the token is checked before and after it
+        out = fn(*_arrays(c), float(x0), float(y0), float(cell), int(nx), int(ny))
+        cancels.check()
+        return out
     return scan([c], x0, y0, cell, nx, ny).heights()
 
 
@@ -365,9 +371,11 @@ def engagement(c: Cuts, before: np.ndarray, x0: float, y0: float, cell: float, l
     provides it.
     """
     fn = _native.kernel("sweep_engagement") if before.ndim == 2 and batch >= 1 else None
-    if fn is not None:
+    cancels.check()
+    if fn is not None:   # one native call: the token is checked before and after it
         bite, line, after = fn(*_arrays(c), np.ascontiguousarray(before, dtype=np.float64), float(x0), float(y0),
                                float(cell), float(limit), int(batch))
+        cancels.check()
         return float(bite), int(line), after
     h = before.copy()
     ny, nx = h.shape
@@ -409,5 +417,6 @@ def engagement(c: Cuts, before: np.ndarray, x0: float, y0: float, cell: float, l
         np.minimum.at(h.ravel(), flat_index, z)
 
     for k0 in range(0, len(c), batch):
+        cancels.check()
         run(k0, min(len(c), k0 + batch))
     return worst_bite, worst_line, h
