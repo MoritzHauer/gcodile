@@ -30,6 +30,9 @@ Three kinds of case:
 `--verify` compares bytes, so it assumes the GEOS, numpy and Python versions the fixture names under `environment`.
 Regenerate after a change to `job.build_job`'s file grouping, `report.setup_sheet`, the checker's findings or run
 time, or the machine and tool data the cases use, in a PR that says why. The goldens are never touched here.
+A PR that re-records goldens whose jobs are cases here (V-carve, checker) re-records this fixture too: CI runs
+`gcodile-plan`'s parity test on the recorded data but not `--verify`, so a stale fixture passes there unnoticed.
+The native wheel does not matter here (`GCODILE_NATIVE=0`).
 """
 from __future__ import annotations
 
