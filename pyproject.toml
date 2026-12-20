@@ -77,6 +77,7 @@ containers = ["gcodile"]
 exhaustive = true   # every module of the package is in a layer (D17); tests/test_import_rules.py checks it too
 layers = [
     "__main__ : app",
+    "engine",   # protocol v3 (phase 2): the transports and method families over the services below
     "workflow : code : plate_service : plate : plate_layers : project : inlay_package : package",
     "stack : job : design : report : viewer : project_build : parallel",
     "ops : passes : vcarve : medial : inlay : inlay_outline : stack_model : pieces : nest : plan : laser",
