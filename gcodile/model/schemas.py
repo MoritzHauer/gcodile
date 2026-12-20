@@ -1048,7 +1048,8 @@ def load_findings_schema() -> dict[str, Any]:
     return json.loads(text)
 
 
-CONTRACT_SCHEMAS = ("result", "inlay-result", "progress", "pair", "settings", "project", "hello", "library")
+CONTRACT_SCHEMAS = ("result", "inlay-result", "progress", "pair", "settings", "project", "hello", "library", "job-v3",
+                    "result-v3", "pair-result-v3")
 
 
 def load_schema(name: str) -> dict[str, Any]:

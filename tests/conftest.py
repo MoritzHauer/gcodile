@@ -61,6 +61,13 @@ SLOW = {
         "test_clearing_the_whole_board_outside_the_drawing", "test_clearing_the_whole_board_needs_only_1_mm_beside_the_plug",
         "test_v_only_and_a_smaller_flat_cutter", "test_floor_too_narrow_for_the_flat_cutter_is_left_to_the_v_bit",
     ],
+    # the job family of protocol v3: each builds a job two or three times (legacy, v2 and v3, or plan and package)
+    "test_engine_job.py": [
+        "test_v2_job_and_its_v3_translation_make_the_files_package_makes",
+        "test_plan_writes_no_file_and_names_what_package_would_write",
+        "test_refusal_after_the_build_leaves_the_result_and_the_failure_previews",
+        "test_arcs_go_in_and_a_cutter_per_operation_gives_one_file_each_cut_free_last",
+    ],
     "test_layers.py": [
         "test_stack_builds_every_layer", "test_previews_take_a_position_per_moving_layer",
         "test_laser_layer_is_cut_and_engraved_on_the_laser", "test_stack_air_frame_reaches_every_mill_file",

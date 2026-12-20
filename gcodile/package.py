@@ -34,11 +34,11 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from . import medial, settings
+from . import medial, opkinds, settings
 from .check import checker_names
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
 from .job import Built, Job, Progress, build_job, resolved
@@ -54,6 +54,9 @@ OVERCUT = 0.8          # mm into the spoilboard on through cuts (CLAUDE.md: slig
 TAB = Tabs(count=4, width=6.0, height=1.5)
 KINDS = {"cut_out": "Cut out", "cut_hole": "Cut hole", "pocket": "Pocket", "engrave": "Engrave along the line"}
 KINDS_2 = {**KINDS, "vcarve": "V-carve"}
+KINDS_3 = {**KINDS_2, "drill": "Drill"}   # job v3 (protocol-v3.md): drill (`opkinds`, `ops.Drill`) too
+# kinds the protocol names that this engine does not run in a job; refused with a finding
+NOT_HERE = ("laser_cut", "laser_engrave")
 ZERO = ("X0 Y0 on the front-left corner of the board (the bottom-left corner of the Inkscape page), "
         "Z0 on the top of the board")
 
@@ -66,6 +69,8 @@ class JobFileError(InputError):
 class Problem:
     text: str
     label: str = ""
+    code: str = ""          # its canonical finding code (`gcodile.model.findings`); v1/v2 answers do not print it
+    op: int | None = None   # the index of the operation it is about, in the job's `operations`
 
     def as_dict(self) -> dict:
         return {"text": self.text, "label": self.label}
@@ -82,6 +87,7 @@ class Result:
     router: list[dict] | None = None   # version 2: every router file in the order to run it, with its cutter and time
     checker: str = ""   # the checker that judged the files (ADR 0015), e.g. "gcodile-verify 0.1.0"; "" when none ran
     backends: dict[str, str] | None = None   # ADR 0016: the geometry and Voronoi engines the job used
+    built: Built | None = field(default=None, repr=False, compare=False)   # for the v3 answer; never printed
 
     def as_dict(self) -> dict:
         d = {"ok": self.ok, "errors": [p.as_dict() for p in self.errors],
@@ -134,45 +140,77 @@ def load(path: Path) -> dict:
 
 
 def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
-    """The Job for a job.json, or None and the reasons it cannot be made."""
+    """The Job for a job.json, or None and the reasons it cannot be made. Version 3 (the engine's job methods,
+    `gcodile.engine.job`) adds a `cutter` per operation and refuses the kinds this engine does not run."""
     st = data["stock"]
     w, h, t = float(st["width"]), float(st["height"]), float(st["thickness"])
     problems: list[Problem] = []
     if w <= 0 or h <= 0:
-        return None, [Problem("The page has no size. Set the page size in mm (File > Document Properties).")]
+        return None, [Problem("The page has no size. Set the page size in mm (File > Document Properties).",
+                              code="job.stock.size")]
     if t <= 0:
-        return None, [Problem("Enter the material thickness in mm (measure the board).")]
+        return None, [Problem("Enter the material thickness in mm (measure the board).", code="job.stock.thickness")]
     opts = data.get("options", {})
+    v3 = data.get("version") == 3
     job = resolved(Job(name=_name(data.get("name", "router")), machine=data["machine"],
                        stock=Stock(w, h, t), air_frame=bool(opts.get("air_frame"))))
-    cutter = data["cutter"]
-    try:
-        tool = job.tool(cutter)
-        tool.preset(job.preset)
-    except KeyError as e:
-        return None, [Problem(str(e).strip("'\""))]
-    r = tool.radius
+    cutter = data.get("cutter") or ""
+    tools: dict[str, Tool] = {}
+
+    def tool_of(cid: str, label: str = "", i: int | None = None) -> Tool | None:
+        """The flat cutter `cid` with its preset for the board, or None with the reason added to `problems`."""
+        if cid not in tools:
+            try:
+                tool = job.tool(cid)
+                tool.preset(job.preset)
+            except KeyError as e:
+                problems.append(Problem(str(e).strip("'\""), label, "job.cutter.unknown", i))
+                return None
+            tools[cid] = tool
+        return tools[cid]
+
+    if not v3 or cutter:   # v3: the job's cutter may be left out when every operation names its own
+        try:
+            tools[cutter] = job.tool(cutter)
+            tools[cutter].preset(job.preset)
+        except KeyError as e:
+            return None, [Problem(str(e).strip("'\""), code="job.cutter.unknown")]
     page = box(0, 0, w, h)
     through = t + OVERCUT
     ops = data.get("operations", [])
     if not ops:
         return None, [Problem("Nothing is set to be machined. Select shapes and use "
-                              "Extensions > G-Codile > 1 Set machining for selection.")]
+                              "Extensions > G-Codile > 1 Set machining for selection.", code="job.empty")]
 
     engrave: list[Trace] = []
     pockets: list[Pocket] = []
     holes: list[Profile] = []
     outs: list[Profile] = []
     carves: list[VCarve] = []
-    kinds = KINDS_2 if data.get("version") == 2 else KINDS
-    for op in ops:
+    drills: list = []
+    at: dict[int, int] = {}   # id of a cut-out's Profile -> its operation's index
+    kinds = KINDS_3 if v3 else KINDS_2 if data.get("version") == 2 else KINDS
+    for i, op in enumerate(ops):
         kind, label = op["kind"], op.get("label") or op.get("id", "")
         what = kinds.get(kind)
         if what is None:
-            problems.append(Problem(f"Unknown machining '{kind}'.", label))
+            if v3 and (kind in NOT_HERE or kind in opkinds.kinds()):   # a registered kind (a plugin's) not run here
+                problems.append(Problem(f"This engine cannot run '{kind}' in a job.", label, "job.op.unsupported", i))
+            else:
+                problems.append(Problem(f"Unknown machining '{kind}'.", label, "job.op.unknown", i))
+            continue
+        own = (op.get("cutter") or cutter) if v3 else cutter
+        tool = tool_of(own, label, i)
+        if tool is None:
+            continue
+        r = tool.radius
+        if kind == "drill":
+            drill = _drill(op, label, own, r, t, page, problems, i)
+            if drill is not None:
+                drills.append(drill)
             continue
         if kind == "vcarve":
-            carve = _vcarve(op, label, job, cutter, page, problems)
+            carve = _vcarve(op, label, job, own, page, problems, i)
             if carve is not None:
                 carves.append(carve)
             continue
@@ -180,83 +218,91 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
             lines = [LineString(ln) for ln in op.get("lines", []) if len(ln) >= 2]
             depth = float(op.get("depth") or 0)
             if not lines:
-                problems.append(Problem("This line has no length.", label))
+                problems.append(Problem("This line has no length.", label, "job.line.empty", i))
             elif depth <= 0:
-                problems.append(Problem("Engrave needs a depth above 0 mm.", label))
+                problems.append(Problem("Engrave needs a depth above 0 mm.", label, "job.depth.missing", i))
             elif depth >= t:
                 problems.append(Problem(f"Engrave depth {depth:g} mm is as deep as the material ({t:g} mm) or "
-                                        f"deeper. Use Cut out or Cut hole to cut through.", label))
+                                        f"deeper. Use Cut out or Cut hole to cut through.", label,
+                                        "job.depth.too_deep", i))
             elif not page.covers(unary_union(lines).buffer(r)):
                 problems.append(Problem("The line runs off the page, or the cutter would. Keep it at least "
-                                        f"{r:g} mm inside the page.", label))
+                                        f"{r:g} mm inside the page.", label, "job.region.off_stock", i))
             else:
-                engrave.append(Trace(lines, cutter, depth, label=label))
+                engrave.append(Trace(lines, own, depth, label=label))
             continue
         if op.get("open"):
             problems.append(Problem(f"{what} needs a closed shape, but this one is open. Close it "
-                                    "(Path > Join or draw it closed), or use Engrave along the line.", label))
+                                    "(Path > Join or draw it closed), or use Engrave along the line.", label,
+                                    "job.region.open", i))
             continue
         shape = Polygon(op["outer"], op.get("holes", []))
         if not shape.is_valid or shape.area <= 0:
             problems.append(Problem("The shape crosses itself or its parts overlap. Redraw it so the outline "
-                                    "never crosses itself (Path > Union can help).", label))
+                                    "never crosses itself (Path > Union can help).", label, "job.region.invalid", i))
             continue
         if kind == "pocket":
             depth = float(op.get("depth") or 0)
             if depth <= 0:
-                problems.append(Problem("Pocket needs a depth above 0 mm.", label))
+                problems.append(Problem("Pocket needs a depth above 0 mm.", label, "job.depth.missing", i))
             elif depth >= t:
                 problems.append(Problem(f"Pocket depth {depth:g} mm is as deep as the material ({t:g} mm) or "
-                                        f"deeper. Use Cut hole to go through, or make the pocket shallower.", label))
+                                        f"deeper. Use Cut hole to go through, or make the pocket shallower.", label,
+                                        "job.depth.too_deep", i))
             elif not page.covers(shape):
-                problems.append(Problem("The pocket lies partly outside the page. Move it onto the page.", label))
+                problems.append(Problem("The pocket lies partly outside the page. Move it onto the page.", label,
+                                        "job.region.off_stock", i))
             elif (p := _narrow(shape, r)):
-                problems.append(Problem(p, label))
+                problems.append(Problem(p, label, "job.region.narrow", i))
             else:
-                pockets.append(Pocket(shape, cutter, depth, label=label))
+                pockets.append(Pocket(shape, own, depth, label=label))
             continue
         side = "outside" if kind == "cut_out" else "inside"
         if kind == "cut_out" and not page.covers(shape.buffer(r)):
             problems.append(Problem(f"The cutter would leave the page. Leave at least {r:g} mm between the shape "
-                                    "and the page edge (more for clamps), or make the page bigger.", label))
+                                    "and the page edge (more for clamps), or make the page bigger.", label,
+                                    "job.region.off_stock", i))
             continue
         if kind == "cut_hole" and not page.covers(shape):
-            problems.append(Problem("The hole lies partly outside the page. Move it onto the page.", label))
+            problems.append(Problem("The hole lies partly outside the page. Move it onto the page.", label,
+                                    "job.region.off_stock", i))
             continue
         lane = shape.buffer(r) if side == "outside" else shape.buffer(-r)
         if lane.is_empty or lane.geom_type != "Polygon":
             problems.append(Problem(f"The hole is narrower than the cutter ({tool.diameter:g} mm). Make it "
-                                    "bigger or pick a smaller cutter.", label))
+                                    "bigger or pick a smaller cutter.", label, "job.region.narrow", i))
             continue
         if side == "outside" and (p := _closed_gap(shape, r)):
-            problems.append(Problem(p, label))
+            problems.append(Problem(p, label, "job.region.gap", i))
             continue
         if side == "inside" and (p := _narrow(shape, r, hole=True)):
-            problems.append(Problem(p, label))
+            problems.append(Problem(p, label, "job.region.narrow", i))
             continue
-        profile = Profile(Polygon(shape.exterior), cutter, through, side=side,
+        profile = Profile(Polygon(shape.exterior), own, through, side=side,
                           tabs=_tabs(shape) if opts.get("tabs", True) else None, label=label)
         (outs if kind == "cut_out" else holes).append(profile)
+        at[id(profile)] = i
         # holes drawn inside a cut-out's own outline are cut as holes too: the cutter cannot reach them otherwise
-        for i, ring in enumerate(shape.interiors):
+        for k, ring in enumerate(shape.interiors):
             inner = Polygon(ring)
             if inner.buffer(-r).is_empty:
                 problems.append(Problem(f"A hole in this shape is narrower than the cutter ({tool.diameter:g} mm).",
-                                        label))
+                                        label, "job.region.narrow", i))
             elif kind == "cut_out":
-                holes.append(Profile(inner, cutter, through, side="inside",
+                holes.append(Profile(inner, own, through, side="inside",
                                      tabs=_tabs(inner) if opts.get("tabs", True) else None,
-                                     label=f"{label} hole {i + 1}"))
-    problems += _too_close(outs, tool.diameter)
+                                     label=f"{label} hole {k + 1}"))
+    problems += _too_close(outs, {cid: tl.diameter for cid, tl in tools.items()}, at)
     if problems:
         return None, problems
     # cut free last: the part stays held while it is worked. A V-carving's floor clearing goes into the cutter's
     # file before the cut-outs; each V-bit gets a file of its own after it, the V-bits in library order.
     order = list(job.tools or {})
     carves.sort(key=lambda c: order.index(c.tool))
-    job.operations = [*engrave, *pockets, *carves, *holes, *outs]
-    if carves:
-        job.tool_order = (cutter, *dict.fromkeys(c.tool for c in carves))
+    job.operations = [*engrave, *drills, *pockets, *carves, *holes, *outs]
+    flats = _flat_order(job.operations)
+    if carves or len(flats) > 1:
+        job.tool_order = (*flats, *dict.fromkeys(c.tool for c in carves))
     job.parts = [op.shape for op in outs]
     job.notes = [f"Through cuts go {OVERCUT:g} mm into the spoilboard."]
     if opts.get("tabs", True) and (outs or holes):
@@ -264,18 +310,55 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
     return job, []
 
 
-def _vcarve(op: dict, label: str, job: Job, cutter: str, page: BaseGeometry, problems: list[Problem]) -> VCarve | None:
+def _flat_order(ops: list) -> tuple[str, ...]:
+    """The flat cutters' files in the order to run them: the cutter whose last operation comes latest runs last, so
+    the cut-outs (last of all operations) free the part in the last flat file. One cutter: just that one."""
+    last: dict[str, int] = {}
+    for n, op in enumerate(ops):
+        for cid in op.clearing if isinstance(op, VCarve) else (op.tool,):
+            last[cid] = n
+    return tuple(sorted(last, key=last.__getitem__))
+
+
+def _drill(op: dict, label: str, cutter: str, r: float, t: float, page: BaseGeometry, problems: list[Problem],
+           i: int) -> object | None:
+    """The drilling of a version 3 operation (built by `opkinds`), or None with the reason added to `problems`."""
+    points = op.get("points") or []
+    through = bool(op.get("through"))
+    depth = float(op.get("depth") or 0)
+    if not points:
+        problems.append(Problem("Drill needs at least one point.", label, "job.region.empty", i))
+    elif not through and depth <= 0:
+        problems.append(Problem("Drill needs a depth above 0 mm.", label, "job.depth.missing", i))
+    elif not through and depth >= t:
+        problems.append(Problem(f"Drill depth {depth:g} mm is as deep as the material ({t:g} mm) or deeper. Use "
+                                "through to drill through.", label, "job.depth.too_deep", i))
+    elif not all(page.covers(Point(p).buffer(r)) for p in points):
+        problems.append(Problem(f"A hole runs off the page. Keep every point at least {r:g} mm inside the page.",
+                                label, "job.region.off_stock", i))
+    else:
+        try:
+            [drill] = opkinds.build({**op, "label": label}, opkinds.OpInput(cutter, t, overcut=OVERCUT))
+        except InputError as e:   # a parameter out of its range (the peck)
+            problems.append(Problem(e.finding().text, label, "job.input", i))
+            return None
+        return drill
+    return None
+
+
+def _vcarve(op: dict, label: str, job: Job, cutter: str, page: BaseGeometry, problems: list[Problem],
+            i: int | None = None) -> VCarve | None:
     """The V-carving of a version 2 operation, or None with the reason added to `problems`."""
     t = job.stock.thickness
     if op.get("open"):
         problems.append(Problem("V-carve needs a closed shape, but this one is open. Close it (Path > Join or draw it "
-                                "closed), or use Engrave along the line.", label))
+                                "closed), or use Engrave along the line.", label, "job.region.open", i))
         return None
     bit = op.get("bit") or ""
     tool = (job.tools or {}).get(bit)
     if tool is None or tool.type != "vbit":
         problems.append(Problem(f"V-carve needs a V-bit of the cutter library; '{bit}' is none. Set the machining "
-                                "again and pick a V-bit.", label))
+                                "again and pick a V-bit.", label, "job.vcarve.bit", i))
         return None
     depth = float(op.get("depth") or 0)
     usable = VProfile.from_tool(tool).usable_depth
@@ -289,18 +372,19 @@ def _vcarve(op: dict, label: str, job: Job, cutter: str, page: BaseGeometry, pro
             break
         region = region.symmetric_difference(p)
     if depth <= 0:
-        problems.append(Problem("V-carve needs a depth above 0 mm.", label))
+        problems.append(Problem("V-carve needs a depth above 0 mm.", label, "job.depth.missing", i))
     elif depth >= t:
         problems.append(Problem(f"V-carve depth {depth:g} mm is as deep as the material ({t:g} mm) or deeper. "
-                                "Make it shallower.", label))
+                                "Make it shallower.", label, "job.depth.too_deep", i))
     elif depth > usable + 1e-9:
         problems.append(Problem(f"V-carve depth {depth:g} mm is deeper than {bit} cuts ({usable:.2f} mm at most). "
-                                "Make it shallower or pick a V-bit that cuts deeper.", label))
+                                "Make it shallower or pick a V-bit that cuts deeper.", label, "job.depth.vbit", i))
     elif not region.is_valid or region.area <= 0:
         problems.append(Problem("The shape crosses itself or has no area. Redraw it so no outline crosses "
-                                "itself (Path > Union can help).", label))
+                                "itself (Path > Union can help).", label, "job.region.invalid", i))
     elif not page.covers(region):
-        problems.append(Problem("The V-carving lies partly outside the page. Move it onto the page.", label))
+        problems.append(Problem("The V-carving lies partly outside the page. Move it onto the page.", label,
+                                "job.region.off_stock", i))
     else:
         clear = bool(op.get("clear", True))
         return VCarve(region, bit, depth, label=label, clearing=(cutter,) if clear else (), clear_floor=clear)
@@ -342,36 +426,45 @@ def reporter(stream=None) -> Progress:
 def package(path: Path, out: Path, progress: Progress | None = None) -> Result:
     tell: Progress = progress or (lambda _step, _cutter: None)
     tell("Reading the drawing", None)
-    data = load(path)
+    return make(load(path), out, progress)
+
+
+def make(data: dict, out: Path, progress: Progress | None = None, job: Job | None = None) -> Result:
+    """Build a read job.json into `out`: what `package` does after reading the file, shared with the engine's
+    `job.package` (which builds into a staging folder). `job`: the result of `to_job(data)` when the caller has it.
+    `progress` is told each step; an exception it raises (the engine's cancel) ends the build there."""
+    tell: Progress = progress or (lambda _step, _cutter: None)
     name = _name(data.get("name", "router"))
     clear(out, name)   # nothing of an earlier run may look current next to this one's answer
-    job, problems = to_job(data)
     if job is None:
-        return Result(False, errors=problems)
-    v2 = data.get("version") == 2
+        job, problems = to_job(data)
+        if job is None:
+            return Result(False, errors=problems)
+    v2 = data.get("version") in (2, 3)   # version 3 answers with the router list and checks the holding, as 2
     carved = [op.label for op in job.operations if isinstance(op, VCarve)]
     try:
         built = build_job(job, out, view3d=False, progress=progress)
     except InputError as e:   # a toolpath that cannot be made (the operation's label is in the message)
         clear(out, name)
-        return Result(False, errors=[_labelled(e.finding().text, carved)])
-    res = Result(True, minutes=built.minutes, checker=checker_names(o.checker for o in built.outputs))
+        code = e.code if e.code != InputError.code else "build.toolpath"
+        return Result(False, errors=[_labelled(e.finding().text, carved, code)])
+    res = Result(True, minutes=built.minutes, checker=checker_names(o.checker for o in built.outputs), built=built)
     if carved:   # ADR 0016: which engines drew the V-carving
         res.backends = medial.backends()
     for o in built.outputs:
         for f in o.findings:
             if f.level == "ERROR":
-                res.errors.append(_labelled(f.text, carved))
+                res.errors.append(_labelled(f.text, carved, f.code or "build.toolpath"))
             elif f.level == "WARNING":
-                res.warnings.append(_labelled(f.text, carved))
+                res.warnings.append(_labelled(f.text, carved, f.code or "build.toolpath"))
     for f in built.milled.findings if built.milled else []:
         (res.errors if f.level == "ERROR" else res.warnings if f.level == "WARNING" else []).append(
-            _labelled(f.text, carved))
+            _labelled(f.text, carved, f.code or "build.milled"))
     if v2 and (held := held_by_tabs(data, built)):
-        res.warnings.append(Problem(held))
+        res.warnings.append(Problem(held, code="build.hold.tabs"))
     for f in settings.findings(job.machine.id, [o.tool.id for o in built.outputs]):
         if f.level == "WARNING":   # a preset raised above the shipped library, in the local settings
-            res.warnings.append(Problem(f.text))
+            res.warnings.append(Problem(f.text, code=f.code or "job.settings.raised"))
     res.ok = not res.errors
     pictures = [f"{name}_milled.png", f"{name}.png"]
     if v2:
@@ -386,7 +479,8 @@ def package(path: Path, out: Path, progress: Progress | None = None) -> Result:
     else:
         tell("Writing the setup sheet", None)
         res.files["nc"] = str(built.outputs[0].nc)
-        sheet = setup_sheet(data, built, res) if len(built.outputs) == 1 and not v2 else setup_sheets(data, built, res)
+        one = len(built.outputs) == 1 and (data.get("version") == 1 or (data.get("version") == 3 and not carved))
+        sheet = setup_sheet(data, built, res) if one else setup_sheets(data, built, res)
         (out / "SETUP.md").write_text(sheet, encoding="utf-8")
         res.files["setup"] = str(out / "SETUP.md")
     if (out / pictures[0]).exists():
@@ -401,8 +495,8 @@ def setup_sheet(data: dict, built: Built, res: Result) -> str:
     job, [o] = built.job, built.outputs
     st, mill = job.stock, job.machine.as_mill()
     by_hand = mill.spindle_control != "gcode"
-    rows = [f"| {op.get('label') or op.get('id')} | {KINDS.get(op['kind'], op['kind'])} | "
-            + (f"{op['depth']:g} mm" if op['kind'] in ('pocket', 'engrave') else f"through ({st.thickness + OVERCUT:g} mm)")
+    rows = [f"| {op.get('label') or op.get('id')} | {KINDS_3.get(op['kind'], op['kind'])} | "
+            + (f"{op['depth']:g} mm" if _to_depth(op) else f"through ({st.thickness + OVERCUT:g} mm)")
             + " |" for op in data["operations"]]
     lines = [
         f"# Setup sheet: {job.name}",
@@ -506,14 +600,14 @@ def setup_sheets(data: dict, built: Built, res: Result) -> str:
     by_hand = mill.spindle_control != "gcode"
 
     def depth(op: dict) -> str:
-        if op["kind"] in ("pocket", "engrave"):
+        if _to_depth(op):
             return f"{op['depth']:g} mm"
         if op["kind"] == "vcarve":
             return (f"up to {op['depth']:g} mm with {op['bit']}, deeper where wider; "
                     + ("floor cleared with the flat cutter" if op.get("clear", True) else "no floor clearing"))
         return f"through ({st.thickness + OVERCUT:g} mm)"
 
-    rows = [f"| {op.get('label') or op.get('id')} | {KINDS_2.get(op['kind'], op['kind'])} | {depth(op)} |"
+    rows = [f"| {op.get('label') or op.get('id')} | {KINDS_3.get(op['kind'], op['kind'])} | {depth(op)} |"
             for op in data["operations"]]
     lines = [
         f"# Setup sheet: {job.name}",
@@ -589,12 +683,17 @@ def setup_sheets(data: dict, built: Built, res: Result) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _labelled(text: str, labels: list[str]) -> Problem:
+def _to_depth(op: dict) -> bool:
+    """Whether the operation goes to its own depth (else: through the board)."""
+    return op["kind"] in ("pocket", "engrave") or (op["kind"] == "drill" and not op.get("through"))
+
+
+def _labelled(text: str, labels: list[str], code: str = "") -> Problem:
     """A finding as a Problem, with the V-carving it names (its text starts with '<label>: ') as its label."""
     for label in sorted(labels, key=len, reverse=True):
         if text.startswith(f"{label}: "):
-            return Problem(text.removeprefix(f"{label}: "), label)
-    return Problem(text)
+            return Problem(text.removeprefix(f"{label}: "), label, code)
+    return Problem(text, code=code)
 
 
 def _name(text: str) -> str:
@@ -633,14 +732,16 @@ def _uncut(left: BaseGeometry, r: float) -> bool:
     return any(not g.buffer(-0.5 * r).is_empty or g.area > 3 * r * r for g in parts)
 
 
-def _too_close(outs: list[Profile], d: float) -> list[Problem]:
+def _too_close(outs: list[Profile], diameter: dict[str, float], at: dict[int, int]) -> list[Problem]:
     found = []
     for i, a in enumerate(outs):
         for b in outs[i + 1:]:
             gap = a.shape.distance(b.shape)
+            d = max(diameter[a.tool], diameter[b.tool])
             if gap < d:
                 found.append(Problem(f"Only {gap:.1f} mm between '{a.label}' and '{b.label}': the cutter "
-                                     f"({d:g} mm) needs more. Move them further apart.", a.label))
+                                     f"({d:g} mm) needs more. Move them further apart.", a.label,
+                                     "job.region.too_close", at.get(id(a))))
     return found
 
 

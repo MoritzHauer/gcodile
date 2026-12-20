@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/result-v3.schema.json",
+  "title": "gcodile v3 result of the job family",
+  "description": "The answer of job.validate, job.plan, job.package and job.clear (protocol-v3.md 'Results and findings'; `gcodile/engine/job.py`). `ok` false is a refusal: the findings say why. `errors`, `warnings`, `files`, `router` and `checker` are the v2 fields of `gcodile package` (result.schema.json), derived from the same run while hosts read v2. job.package also writes this object to <name>.result.json in out_dir. Strict (no unknown keys) so the engine's tests notice any change; a reader ignores keys it does not know.",
+  "type": "object",
+  "required": ["ok", "findings", "artefacts", "previews", "minutes", "zero_point", "input_digest", "engine"],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {"type": "boolean"},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+    "artefacts": {"type": "array", "items": {"$ref": "#/$defs/artefact"}},
+    "previews": {"type": "object", "description": "Opt-in preview data; empty until a request asks for previews."},
+    "minutes": {"type": ["number", "null"], "description": "Estimated time of all router files, rounded to 0.1; null when nothing was built."},
+    "zero_point": {"type": ["string", "null"]},
+    "input_digest": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"},
+    "engine": {"type": "string", "description": "The engine's version."},
+    "errors": {"type": "array", "items": {"$ref": "#/$defs/problem"}},
+    "warnings": {"type": "array", "items": {"$ref": "#/$defs/problem"}},
+    "files": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"nc": {"type": "string"}, "setup": {"type": "string"}, "milled": {"type": "string"}, "preview": {"type": "string"}}
+    },
+    "router": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["nc", "cutter", "minutes", "preview"], "additionalProperties": false,
+        "properties": {"nc": {"type": "string"}, "cutter": {"type": "string"}, "minutes": {"type": "number"}, "preview": {"type": "string"}}
+      }
+    },
+    "checker": {"type": "string"},
+    "backends": {
+      "type": "object", "required": ["geometry", "voronoi"], "additionalProperties": false,
+      "properties": {"geometry": {"type": "string"}, "voronoi": {"type": "string"}}
+    },
+    "removed": {"type": "array", "items": {"type": "string"}, "description": "job.clear: the names of the files it removed."}
+  },
+  "$defs": {
+    "finding": {
+      "type": "object", "required": ["severity", "code", "text"], "additionalProperties": false,
+      "properties": {
+        "severity": {"enum": ["error", "warning", "info"]},
+        "code": {"type": "string", "pattern": "^(job|check|build|pair)\\.[a-z0-9_.]+$", "description": "A registered code of `gcodile.model.findings`."},
+        "text": {"type": "string"},
+        "shape_id": {"type": "string", "description": "The operation's id: the host's object."},
+        "op": {"type": "integer", "minimum": 0, "description": "The operation's index in the request."},
+        "label": {"type": "string"}
+      }
+    },
+    "artefact": {
+      "type": "object", "required": ["role", "name"], "additionalProperties": false,
+      "properties": {
+        "role": {"enum": ["router", "preview", "milled", "parts", "setup", "result"]},
+        "name": {"type": "string", "pattern": "^[^/\\\\]+$", "description": "The file's name in out_dir."},
+        "cutter": {"type": "string"},
+        "order": {"type": "integer", "minimum": 1, "description": "router and preview: the router file's place in the order to run them."},
+        "minutes": {"type": "number"}
+      }
+    },
+    "problem": {
+      "type": "object", "required": ["text", "label"], "additionalProperties": false,
+      "properties": {"text": {"type": "string"}, "label": {"type": "string"}}
+    }
+  }
+}
