@@ -71,6 +71,20 @@ alone leaves its worker processes running. The kit therefore:
 
 Phase 2's exit gate runs the kit's tests on Linux, Windows and macOS.
 
+*Built in phase 2:* the kit is `hostkit/gcodile_host.py` at the repo root (not in the wheel; add-ons copy it), Python
+3.8 syntax and the standard library only, kept from importing gcodile by the import-linter contract `hostkit`.
+Its API: `find_engine(path, python, conf)` (the path the add-on passes, `$GCODILE`, `gcodile.conf` next to the kit,
+`PATH`, then `python -m gcodile`); `Engine.hello(client)` with version negotiation (`Incompatible` names what to
+update); `Engine.call(method, params, out_dir, on_progress, cancel, timeout)` over one-shot `engine call` (params in
+a temporary file, so closing stdin cancels), which returns the result or raises `Refused` (carrying the result),
+`BadRequest`, `EngineFault` (`trace_id`, `log`), `Cancelled` or `Ended`; `Session` over `engine serve` (request ids,
+a reader thread, `$/progress` per request, `cancel(id)`, EOF on `close()`, `shutdown()`); a `Cancel` flag whose
+`cancel()` is cooperative and is followed by a forced end after the grace period (5 s), and whose `kill()` ends at
+once. Forced end: the process group (POSIX, a new session) or a kill-on-close Job Object (Windows, through `ctypes`).
+After `Ended`, or an `EngineFault`, in `job.package`/`pair.package` the kit calls `job.clear`/`pair.clear` on the
+same `out_dir`. The single-instance lock is not in it yet. Guide for add-on authors: [docs/hostkit.md](../../hostkit.md).
+Its tests (`tests/test_hostkit.py`) run on Linux; Windows and macOS need a CI matrix.
+
 ### Review checklist for an adapter
 
 An adapter PR passes review only when every answer is "yes":
