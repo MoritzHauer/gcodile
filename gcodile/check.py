@@ -22,6 +22,8 @@ import numpy as np
 from . import _native, heightmap, sweep
 from .dialect import Dialect, load_dialect, parse_dialect_toml
 from .gcode import Program, Segment
+from .model import cancel as cancels
+from .model.cancel import NEVER, CancelToken
 from .model.schemas import from_dict, to_dict
 from .model.types import Machine, Preset, StockData, Tool
 from .model.vprofile import vbit_usable_depth
@@ -135,7 +137,7 @@ def checker_names(names: Iterable[str]) -> str:
 def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None = None,
           preset: Preset | None = None, strict_inlay: bool = False,
           before: list[tuple[Program, Tool]] | None = None, faced: float = 0.0,
-          rpm: int | None = None) -> list[Finding]:
+          rpm: int | None = None, cancel: CancelToken = NEVER) -> list[Finding]:
     """`strict_inlay` is for the files of a V-inlay pair, which only fit when cut exactly as planned: feed,
     plunge and depth per pass above the cutter's values and cuts at the stock edge are errors, not warnings.
     `before` = the files run earlier on the same stock (their cuts count for the V-bit's depth per pass).
@@ -144,23 +146,27 @@ def check(prog: Program, machine: Machine, stock: StockData, tool: Tool | None =
 
     Runs the native checker (`gcodile-verify`, kernel `check`) when the extension provides it and the input fits
     it, else the Python rules: both give the same findings (ADR 0015). The checker only sees the parsed file.
-    `checked` also says which of the two ran."""
-    return checked(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm)[0]
+    `checked` also says which of the two ran. `cancel` (`gcodile.model.cancel`) is checked between the checker's
+    long steps and before and after the native call; once set, `Cancelled` is raised."""
+    return checked(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm, cancel)[0]
 
 
 def checked(prog: Program, machine: Machine, stock: StockData, tool: Tool | None = None,
             preset: Preset | None = None, strict_inlay: bool = False,
             before: list[tuple[Program, Tool]] | None = None, faced: float = 0.0,
-            rpm: int | None = None) -> tuple[list[Finding], str]:
+            rpm: int | None = None, cancel: CancelToken = NEVER) -> tuple[list[Finding], str]:
     """`check`, and the name of the checker that ran (`gcodile-verify <version>` or `gcodile.check <version>`)."""
     if machine.mill is None:
         raise InputError(f"{machine.id} is not a mill; laser checks are not implemented yet")
-    fn = _native.kernel("check")
-    if fn is not None:
-        args = _native_args(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm)
-        if args is not None:
-            return [Finding(level, text, code, value) for level, text, code, value in fn(**args)], _native_name()
-    return _check_py(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm), _python_name()
+    with cancels.using(cancel):
+        fn = _native.kernel("check")
+        if fn is not None:
+            args = _native_args(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm)
+            if args is not None:
+                found = fn(**args)   # one native call: the token is checked before (`using`) and after it
+                cancels.check()
+                return [Finding(level, text, code, value) for level, text, code, value in found], _native_name()
+        return _check_py(prog, machine, stock, tool, preset, strict_inlay, before, faced, rpm), _python_name()
 
 
 _U32 = 2 ** 32   # the Rust model's u32 fields (rpm, flutes): 0 <= v < _U32
@@ -440,6 +446,7 @@ def _check_py(prog: Program, machine: Machine, stock: StockData, tool: Tool | No
                  "check.plunge.above_preset")
 
     # Depth per pass, measured by carving the stock: what each move really meets
+    cancels.check()
     if preset and tool and tool.type == "vbit" and tool.angle and cut:
         doc, line = vbit_engagement(prog, stock, tool, preset.stepdown + ENGAGE_TOL, before)
         if doc > preset.stepdown + ENGAGE_TOL:

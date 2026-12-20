@@ -26,6 +26,8 @@ from .inlay import InlayPlan, plan_pair
 from .inlay_fit import FitReport, Preview, verify_pair
 from .inlay_model import InlayProblem, InlaySpec, duration, mm, read_inlay
 from .medial import backends, polygons
+from .model import cancel as cancels
+from .model.cancel import NEVER, CancelToken
 from .model.findings import canonical_code
 from .mpl import agg
 from .problems import InputError
@@ -155,16 +157,20 @@ def changed_files(out: Path) -> list[str]:
     return [n for n, sha in manifest.items() if not (out / n).is_file() or _sha(out / n) != sha]
 
 
-def make_inlay_package(spec: InlaySpec, out: Path, allow_long_job: bool = False) -> InlayResult:
+def make_inlay_package(spec: InlaySpec, out: Path, allow_long_job: bool = False,
+                       cancel: CancelToken = NEVER) -> InlayResult:
     """Make the pair `spec` describes in `out`. The result says what was made or why nothing was;
-    `allow_long_job` accepts a pair that takes more than two hours and nothing else."""
+    `allow_long_job` accepts a pair that takes more than two hours and nothing else.
+    `cancel` (`gcodile.model.cancel`) is checked through planning, checking and the fit check; once it is set,
+    `Cancelled` is raised and nothing of the pair is left in `out` (no result.json either)."""
     out.mkdir(parents=True, exist_ok=True)
     clear(out)      # nothing of an earlier pair may look current next to this run's answer
     res = InlayResult(False, out, machine=spec.machine)
     stage = Path(tempfile.mkdtemp(prefix=STAGING, dir=out))
     try:
         try:
-            _make(spec, stage, res, allow_long_job)
+            with cancels.using(cancel):
+                _make(spec, stage, res, allow_long_job)
         except InputError as e:
             res.problems.append(InlayProblem.of(e))
         res.ok = not res.problems

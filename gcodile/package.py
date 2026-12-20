@@ -42,6 +42,7 @@ from . import medial, settings
 from .check import checker_names
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
 from .job import Built, Job, Progress, build_job, resolved
+from .model.cancel import NEVER, Cancelled, CancelToken
 from .model.vprofile import VProfile
 from .ops import Pocket, Profile, Tabs, Trace
 from .problems import InputError
@@ -339,7 +340,9 @@ def reporter(stream=None) -> Progress:
     return tell
 
 
-def package(path: Path, out: Path, progress: Progress | None = None) -> Result:
+def package(path: Path, out: Path, progress: Progress | None = None, cancel: CancelToken = NEVER) -> Result:
+    """Build the job.json at `path` into `out`. `cancel` (`gcodile.model.cancel`) is passed on to `build_job`;
+    once it is set, `Cancelled` is raised and nothing of this job is left in `out`."""
     tell: Progress = progress or (lambda _step, _cutter: None)
     tell("Reading the drawing", None)
     data = load(path)
@@ -351,10 +354,13 @@ def package(path: Path, out: Path, progress: Progress | None = None) -> Result:
     v2 = data.get("version") == 2
     carved = [op.label for op in job.operations if isinstance(op, VCarve)]
     try:
-        built = build_job(job, out, view3d=False, progress=progress)
+        built = build_job(job, out, view3d=False, progress=progress, cancel=cancel)
     except InputError as e:   # a toolpath that cannot be made (the operation's label is in the message)
         clear(out, name)
         return Result(False, errors=[_labelled(e.finding().text, carved)])
+    except Cancelled:   # protocol v3: a cancel leaves nothing of this job
+        clear(out, name)
+        raise
     res = Result(True, minutes=built.minutes, checker=checker_names(o.checker for o in built.outputs))
     if carved:   # ADR 0016: which engines drew the V-carving
         res.backends = medial.backends()

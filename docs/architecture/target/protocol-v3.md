@@ -113,6 +113,17 @@ in-process transports are for hosts that cannot start one (SolidCraft plugins, b
 - **The cancel token is core data.** Every long loop (offset levels, the medial walk, the sweep) checks it between
   steps. WebAssembly has no signals, so cooperative cancel is the only kind that works everywhere.
 - **EOF on stdin is the watchdog.** An engine whose host died stops by itself, on every system, without signals.
+- **Built in phase 2 (cancel token).** The entry points take `cancel: CancelToken = NEVER` (`job.build_job`,
+  `toolpaths_of`, `package.package`, `inlay_package.make_inlay_package`, `inlay.plan_pair`, `nest.nest`,
+  `check.check`/`checked`, `parallel.start`/`call`) and run under `gcodile.model.cancel.using(token)`, a
+  `ContextVar` of the thread; the loops below call `cancel.check()`. So no `generate(job)`, geometry helper or verifier
+  function got a new parameter, and a `Job` carries no thread-bound object into worker processes. Checks sit after
+  each progress step, per offset/depth level, per row path and ladder level, every 1024 Voronoi edges, per quadtree
+  level and engagement batch, and before and after every native kernel call: about 1300 for the bench's
+  b2-vcarve-clear. A cancel then takes effect within the longest step that cannot be interrupted: one GEOS call
+  or one preview, about 1.5 s on that case in pure Python. A cancelled `build_job` removes the job's `.nc` files and previews, `package` clears the
+  job's files, a pair leaves nothing. `parallel` workers cannot see the token: once it is set, nothing more is
+  submitted and the futures not yet started are cancelled; a build already running in a worker finishes there.
 
 ### Output on refusal, cancel and crash
 

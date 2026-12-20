@@ -12,6 +12,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .medial import polygons
+from .model import cancel as cancels
 from .ops import RETRACT
 from .toolpath import Move
 
@@ -99,6 +100,8 @@ def join_lines(parts: list[np.ndarray], clear: Callable[[BaseGeometry], bool], c
     todo = list(range(len(parts)))
     out: list[np.ndarray] = []
     while todo:
+        if len(todo) % 64 == 0:
+            cancels.check()
         if out:
             here = out[-1][-1]
             best = (NEAR, -1, 0)
@@ -129,6 +132,7 @@ def ladder(depths: list[float], levels: list[list[np.ndarray]],
     chains: list[Chain] = []
     above: list[int] = []
     for k, parts in enumerate(levels):
+        cancels.check()
         here: list[int] = []
         for pts in parts:
             best: tuple[float, int, bool] | None = None
@@ -160,6 +164,7 @@ def hatch(region: BaseGeometry, spacing: float) -> list[np.ndarray]:
         return []
     x0, y0, x1, y1 = region.bounds
     rows: list[np.ndarray] = []
+    cancels.check()
     for y in np.arange(y0, y1 + spacing, spacing):
         rows += polylines(LineString([(x0 - 1, y), (x1 + 1, y)]).intersection(region))
     return rows
@@ -178,6 +183,8 @@ def serpentine(rows: list[np.ndarray], region: BaseGeometry, start: tuple[float,
     paths: list[list[np.ndarray]] = []
     while left.any():
         idx = np.flatnonzero(left)
+        if len(idx) % 64 == 0:
+            cancels.check()
         d = np.hypot(*(ends[idx] - here).transpose(2, 0, 1))
         j = int(np.argmin(d))
         i, k = int(idx[j // 2]), j % 2
@@ -196,6 +203,7 @@ def cut_rows(c: Cutting, paths: list[np.ndarray], depth: float, stepdown: float 
     """Cut paths at `depth`. With a stepdown each path is cut back and forth, one stepdown deeper each way,
     without lifting: the same line at every level, so no pass meets more than one stepdown of material."""
     for pts in paths:
+        cancels.check()
         levels = max(1, math.ceil(depth / stepdown - 1e-9)) if stepdown else 1
         for level in range(1, levels + 1):
             z = -min(level * stepdown, depth) if stepdown else -depth
@@ -214,6 +222,7 @@ def cut_chains(c: Cutting, chains: list[Chain], start: tuple[float, float]) -> N
     todo = list(chains)
     here = start
     while todo:
+        cancels.check()
         chain = todo.pop(int(np.argmin([math.dist(here, ch[0][1][0]) for ch in todo])))
         for n, (depth, pts) in enumerate(chain):
             x, y = float(pts[0][0]), float(pts[0][1])

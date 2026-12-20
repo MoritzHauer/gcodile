@@ -10,6 +10,11 @@ import pytest
 # exists is an error.
 SLOW = {
     "test_app.py": ["test_api_runs_the_workflow_and_shares_the_project_with_an_agent", "test_cli_drives_the_same_workflow"],
+    "test_cancel.py": [  # a build per progress step / per sampled check; the bench V-carve cancelled three times
+        "test_cancel_from_progress_stops_before_the_next_step[vcarve]",
+        "test_long_loops_check_the_token_and_not_too_often[vcarve]",
+        "test_cancelled_bench_vcarve_stops_within_a_bounded_time",
+    ],
     "test_code.py": ["test_api_opens_code_projects"],
     # plans the V-inlay pair of the L, as test_inlay_paths.py::test_files_pass_the_strict_check (slow there too)
     "test_dialect.py": ["test_the_inlay_pair_is_written_without_arcs"],
