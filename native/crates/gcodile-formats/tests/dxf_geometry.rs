@@ -434,3 +434,84 @@ fn coordinates_that_overflow_after_scaling_are_a_problem() {
     assert!(f.paths.is_empty());
     assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
 }
+
+#[test]
+fn mirrored_ellipse_runs_clockwise() {
+    // ELLIPSE centre and major axis are in WCS, so extrusion 0,0,-1 leaves them; only the parameter now runs
+    // counter-clockwise about -Z, so the minor axis is normal x major = (0,0,-1) x (3,4) = (4,-3), times 0.5.
+    // Parameter 0 to pi / 2: from centre + major (13,24) to centre + minor = (10,20) + (2,-1.5) = (12,18.5).
+    let e = format!("0\nELLIPSE\n{MAJOR}41\n0\n42\n{}\n230\n-1\n", PI / 2.0);
+    let f = read_dxf(&dxf("", &e));
+    assert!(f.problems.is_empty() && f.warnings.is_empty());
+    let n = f.paths[0].path.points.len();
+    assert!((61..=63).contains(&n), "{n}");
+    assert!(near(pt(&f, 0, 0), [13.0, 24.0]));
+    assert!(near(pt(&f, 0, n - 1), [12.0, 18.5]));
+    // the path turns clockwise: from the start the points move towards (4,-3), not (-4,3)
+    let q = pt(&f, 0, 1);
+    assert!(4.0 * (q[0] - 13.0) - 3.0 * (q[1] - 24.0) > 0.0);
+    // the full mirrored ellipse lies on the same curve: (u / 5)^2 + (v / 2.5)^2 = 1
+    let e = format!("0\nELLIPSE\n{MAJOR}41\n0\n42\n{}\n230\n-1\n", 2.0 * PI);
+    let f = read_dxf(&dxf("", &e));
+    let p = &f.paths[0].path;
+    assert!(p.closed);
+    assert!(near(pt(&f, 0, 0), [13.0, 24.0]));
+    let quarter = pt(&f, 0, p.points.len() / 4);
+    assert!(quarter[1] < 20.0, "{quarter:?}"); // a quarter turn ends below the centre, at (12,18.5)
+    for q in &p.points {
+        let (dx, dy) = (q.x - 10.0, q.y - 20.0);
+        let (u, v) = ((3.0 * dx + 4.0 * dy) / 5.0, (-4.0 * dx + 3.0 * dy) / 5.0);
+        assert!(((u / 5.0).powi(2) + (v / 2.5).powi(2) - 1.0).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn polyline_3d_and_meshes_are_skipped_with_a_warning() {
+    // flags 8 (3D polyline), 16 (3D polygon mesh) and 64 (polyface mesh): not read flat, each counted; their VERTEX
+    // records and SEQEND are consumed, so they show up neither as paths nor as unsupported VERTEX entities
+    let v = |x: f64, y: f64, z: f64| format!("0\nVERTEX\n10\n{x}\n20\n{y}\n30\n{z}\n");
+    let poly = |flags: i32| {
+        format!(
+            "0\nPOLYLINE\n66\n1\n70\n{flags}\n{}{}{}0\nSEQEND\n",
+            v(0.0, 0.0, 0.0),
+            v(2.0, 0.0, 5.0),
+            v(2.0, 2.0, 1.0)
+        )
+    };
+    let e = format!(
+        "{}{}{}{}{}",
+        poly(8),
+        poly(9),
+        poly(16),
+        poly(64),
+        line("0", [0.0, 0.0], [1.0, 0.0])
+    );
+    let f = read_dxf(&dxf("", &e));
+    assert!(f.problems.is_empty(), "{:?}", f.problems);
+    assert_eq!(f.paths.len(), 1);
+    assert_eq!(f.paths[0].path.element, "LINE");
+    assert_eq!(
+        f.warnings,
+        vec!["4 POLYLINE skipped (3D polyline or mesh)".to_owned()]
+    );
+}
+
+#[test]
+fn paper_space_entities_are_not_read() {
+    // group 67 = 1 puts an entity in Paper Space (a title block, a border); 67 = 0 is Model Space, like no 67 at all
+    let paper = "0\nLINE\n67\n1\n10\n0\n20\n0\n11\n100\n21\n0\n\
+                 0\nTEXT\n67\n1\n1\nTitle\n\
+                 0\nPOLYLINE\n67\n1\n70\n1\n0\nVERTEX\n67\n1\n10\n0\n20\n0\n0\nVERTEX\n67\n1\n10\n5\n20\n0\n0\nSEQEND\n67\n1\n";
+    let model = "0\nCIRCLE\n67\n0\n10\n0\n20\n0\n40\n1\n";
+    let e = format!("{paper}{model}{}", line("CUT", [0.0, 0.0], [1.0, 0.0]));
+    let f = read_dxf(&dxf("", &e));
+    assert!(f.problems.is_empty(), "{:?}", f.problems);
+    assert_eq!(f.paths.len(), 2);
+    assert_eq!(f.paths[0].path.element, "CIRCLE");
+    assert_eq!(f.paths[1].layer, "CUT");
+    // one line for all of them, the unsupported TEXT in Paper Space included
+    assert_eq!(
+        f.warnings,
+        vec!["3 entities in paper space not read".to_owned()]
+    );
+}

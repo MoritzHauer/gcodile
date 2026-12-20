@@ -9,7 +9,15 @@ dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8", "pillow>=10.0",
                 "contourpy>=1.2"]   # milled.py, trace.py: height grids to contour lines
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.6", "mypy==2.5.0", "types-shapely", "import-linter>=2.2", "jsonschema>=4.18"]
+# Dev tools are exact-pinned (the versions in use) to keep CI deterministic; bump them on purpose, in their own commit.
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+    "types-shapely==2.2.0.20261204",
+    "import-linter==2.18",
+    "jsonschema==4.26.0",
+]
 
 [project.scripts]
 gcodile = "gcodile.__main__:main"
