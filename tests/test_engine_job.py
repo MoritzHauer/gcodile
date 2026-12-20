@@ -419,3 +419,16 @@ def test_v3_drills_points_to_depth_or_through_and_refuses_what_it_cannot(tmp_pat
         res = call("job.validate", job([{**drill, **change}], version=3, w=60, h=40, t=6))
         assert [f["code"] for f in res["findings"]] == [code]
     assert call("job.validate", job([{**drill, "depth": 6, "through": True}], version=3, w=60, h=40, t=6))["ok"]
+
+
+def test_design_problems_are_refusals_never_exceptions():
+    # the transport turns an escaping InputError into a bad request; only a malformed document may be one
+    r = rect(10, 10, 30, 30)
+    drill = {"kind": "drill", "id": "h", "depth": 3, "points": [[20, 20]]}
+    for data, code in (({**job([cut("cut_out", r)], version=3), "machine": "nope"}, "job.input"),
+                       ({**job([cut("cut_out", r)], version=2), "machine": "nope"}, "job.input"),
+                       (job([{**vcarve([r]), "bit": "nope"}], version=3), "job.vcarve.bit"),
+                       (job([{**drill, "peck": -1}], version=3), "job.input"),
+                       (job([{**cut("cut_out", r), "cutter": "nope"}], version=3), "job.cutter.unknown")):
+        res = call("job.validate", data)
+        assert not res["ok"] and [f["code"] for f in res["findings"] if f["severity"] == "error"] == [code]
