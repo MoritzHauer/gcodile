@@ -132,10 +132,11 @@ def drawing_check(spec: InlaySpec, profile: VProfile) -> list[dict]:
     return []
 
 
-def make_outline(data: dict) -> dict:
-    """The command's answer for a pair.json: never raises for a drawing problem."""
+def make_outline(data: dict, strict: bool = True) -> dict:
+    """The command's answer for a pair.json: never raises for a drawing problem. `strict=False` is the protocol
+    v3 reader, which leaves unknown keys out (`read_inlay`)."""
     try:
-        spec = read_inlay(data, boards=False)
+        spec = read_inlay(data, boards=False, strict=strict)
         vbit, _ = _tool(load_config(spec), spec.vbit, "vbit")
         profile = VProfile.from_tool(vbit)
         answer = outline(spec, profile)

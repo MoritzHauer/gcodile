@@ -133,6 +133,16 @@ In v3, for the file transports:
 
 Keeping the old output on a cancel would be a change to this safety rule. It needs its own ADR and is not planned.
 
+**Built in phase 2 (pair family, `gcodile/engine/pair.py`).** The params of `pair.*` are the pair document
+(`pair.json` version 1) itself, read leniently (unknown keys dropped, so the `pair.json` written beside the boards
+stays one the strict `gcodile inlay` reads); `pair.package` also takes `allow_long_job`. A document of another format
+or version is a bad request; every other problem of the drawing or the boards is a refusal. The pair stages in
+`out_dir/.gcodile-stage-pair-*` (and `pair.clear` and the next run remove the stale ones, also `.inlay-*` of earlier
+versions). A refusal leaves only `result.json`, which keeps today's inlay result shape (`inlay-result.schema.json`);
+the v3 answer is the method's result (`pair-result-v3.schema.json`), with artefact roles `router`, `setup`,
+`preview`, `trim`, `input`, `report` and `result`. `pair.validate` runs the pair's quick checks (cutters, depths,
+room, the outline the tip can cut) without planning a path, so its `ok` does not promise the pair.
+
 ## Results and findings
 
 ```json

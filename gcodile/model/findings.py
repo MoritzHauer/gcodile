@@ -74,6 +74,10 @@ FINDING_CODES: dict[str, str] = {
     "pair.long_job": "INLAY_LONG_JOB",
     "pair.inlay_check_failed": "INLAY_CHECK_FAILED",
     "pair.outline.loss": "OUTLINE_LOSS",
+    "pair.outline.filled": "OUTLINE_FILLED",
+    "pair.outline.small": "OUTLINE_SMALL",
+    "pair.outline.gone": "OUTLINE_GONE",
+    "pair.outline.passes": "OUTLINE_PASSES",
 }
 
 LEGACY_ALIASES: dict[str, str] = {

@@ -124,6 +124,10 @@ pub const ALL_FINDING_CODES: &[(&str, &str)] = &[
     ("pair.long_job", "INLAY_LONG_JOB"),
     ("pair.inlay_check_failed", "INLAY_CHECK_FAILED"),
     ("pair.outline.loss", "OUTLINE_LOSS"),
+    ("pair.outline.filled", "OUTLINE_FILLED"),
+    ("pair.outline.small", "OUTLINE_SMALL"),
+    ("pair.outline.gone", "OUTLINE_GONE"),
+    ("pair.outline.passes", "OUTLINE_PASSES"),
 ];
 
 /// Map a legacy finding code to its canonical namespaced code; pass canonical or unknown codes through.

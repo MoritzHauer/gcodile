@@ -465,6 +465,21 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
 
     `omit` leaves work out and is for tests of the fit check only: "rest" (the V-bit's floor clearing),
     "pocket_corners", "plug_corners", "thin" (the ladders) and "mirror" (the plug cut unmirrored)."""
+    plan = _plan(spec, config, omit, checks_only=False)
+    assert isinstance(plan, InlayPlan)
+    return plan
+
+
+def check_pair(spec: InlaySpec, config: PairConfig | None = None) -> Depths:
+    """The checks `plan_pair` makes before it plans any cutter path (cutters, depths, room on the board, the
+    outline the tip can cut), without the paths: quick. Raises InlayProblem as `plan_pair` would; returns the
+    depths. A pair that passes can still be refused by the paths' checks and the fit."""
+    depths = _plan(spec, config, (), checks_only=True)
+    assert isinstance(depths, Depths)
+    return depths
+
+
+def _plan(spec: InlaySpec, config: PairConfig | None, omit: tuple[str, ...], checks_only: bool) -> InlayPlan | Depths:
     config = config or load_config(spec)
     mill = config.machine.as_mill()
     vbit, v_preset = _tool(config, spec.vbit, "vbit")
@@ -508,6 +523,8 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
 
     sections = Sections(shape, profile)
     outline_change = check_outline(spec, profile, sections)
+    if checks_only:
+        return depths
     mirror = lambda g: scale(g, xfact=-1, yfact=1, origin=(spec.stock_x / 2, 0))
     base = Stock(spec.stock_x, spec.stock_y, spec.base_thickness)
     board = Stock(spec.stock_x, spec.stock_y, spec.plug_board)
