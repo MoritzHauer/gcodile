@@ -22,71 +22,58 @@ dialect (writer and parser) and a verifier that works on parsed G-code. Around i
 the application services, the formats and the entry points. The core is not cut out as a separate package: the
 knots are listed below the diagram.
 
-The diagram groups the modules by the role they play today and draws the runtime imports between the groups
-(top-level and function-local imports; `TYPE_CHECKING` imports are left out). The intended order is entry >
-engine adapters and services > build > review > generators and verifier > model, where the generators and the
-dialect-and-verifier group are siblings that only the build joins. Red edges go against that order. Left out for
-readability: the entry points also import from the build, generators, io and model groups, and the imports of
-`mpl` (Agg backend selection, used by every renderer, including `sim` and `trace`) from other groups.
+The diagram groups the modules by their layer in the `layers` contract (rule 2 below) and draws the runtime
+imports between the groups (top-level and function-local imports; `TYPE_CHECKING` imports are left out). The
+order is entry > engine adapters and services > build > generators and laser > dialect and verifier > model and io.
+Generators may use the dialect (the inlay planner writes and parses G-code), the dialect and the verifier never
+import a generator (rules 1 and 2). Red edges go against that order. Left out for readability: the entry points also
+import from the build, generators, verifier, io and model groups.
 
 ```mermaid
 flowchart TB
-  entry["entry: __main__, app, laser/cli, __init__"]
+  entry["entry: __main__, app, __init__"]
   eng["engine adapters: package, inlay_package"]
-  apps["application services: workflow/*, code, plate_service, plate, plate_layers, project, parallel, settings"]
-  build["build: job, stack"]
-  rev["review and output: milled, report, viewer, mpl"]
-  gen["generators: ops, passes, shapes, nest, plan, pieces, stack_model, medial, vcarve, inlay, inlay_model, inlay_outline"]
-  ver["dialect and verifier: gcode, post, check, sweep, heightmap, sim, inlay_fit"]
-  las["laser: laser/{build, burn, check, labels, layers, stack}"]
+  apps["application services: workflow/*, code, plate_service, plate, plate_layers, project"]
+  build["build: job, design, report, stack, project_build, viewer, parallel"]
+  gen["generators: ops, passes, nest, plan, pieces, stack_model, medial, vcarve, inlay, inlay_outline"]
+  las["laser: laser/{build, burn, check, cli, labels, layers, stack}"]
+  ver["dialect and verifier: gcode, post, check, sweep, heightmap, sim, inlay_fit, milled"]
   io["io: formats/svg, drawing, motifs, raster, trace"]
-  model["model: model/*, problems, config, toolpath, params, dialect"]
+  model["model: model/*, problems, config, toolpath, params, dialect, settings, shapes, inlay_model, mpl, _native"]
   entry --> apps & eng & las & ver
-  eng --> apps & build & gen & ver & model
-  apps --> build & gen & ver & las & io & model & rev
-  build --> gen & ver & rev & las & model
-  las --> gen & io & ver & model
-  gen --> io & model
-  ver --> model
-  rev --> ver & model
+  eng --> build & gen & ver & model
+  apps --> build & gen & las & io & model
+  build --> gen & las & ver & model
+  las --> gen & io & model
+  gen --> ver & io & model
+  ver --> io & model
   io --> model
-  io --> gen
+  model --> io
   gen --> build
-  gen --> ver
-  ver --> gen
-  rev --> gen
-  rev --> build
-  build --> apps
-  linkStyle 32,33,34,35,36,37 stroke:#c00,stroke-width:2px
+  linkStyle 27 stroke:#c00,stroke-width:2px
 ```
 
-`io` → generators is `motifs` using the text outlines of `shapes` (`motifs.py:32-33`; `laser/labels.py:17` does
-the same from the laser group); `shapes` is a geometry helper that the generators share. Generators → `io` is
-`pieces.py:28` (`raster.polygons`).
+Generators → `io` is `pieces.py:28` (`raster.polygons`); model → `io` is `settings` taking the laser
+colours `CUT` and `ENGRAVE` from `formats.svg`. Generators and laser share a layer (`laser/build` nests with `nest` and plans sheets with `plan`), and so
+do `io` and the model.
 
-The red edges, each with its import:
+The red edge, with its imports (the two entries of the contract's ignore list):
 
 | From → to | Import | Debt |
 |---|---|---|
-| generators → build | `inlay.py:44` `Job`; `plan.py:23` `Built, Job`| D18 |
-| generators → dialect and verifier | `inlay.py:31` `gcode`, `inlay.py:57` `post.to_gcode`: the inlay planner writes and parses G-code itself | D18 |
-| verifier → generators | `inlay_fit.py`: `inlay_model` (`InlaySpec`, `InlayProblem`, `resolve_depths`), not a forbidden module (S8 moved the rest, D13) | D13 |
-| review → generators | `viewer.py:27` `plan.minutes` (`milled` no longer: D3 resolved, `design.py` reads the operations) | |
-| review → build | `viewer.py:28` `stack.pose_matrix`, `position_label`, `surface`; `viewer.py:266` (function-local) `stack.laser_files` | D16 |
-| build → services | `stack.py:658` (function-local) `parallel.start`: `parallel` is runtime infrastructure, not a service | - |
+| generators → build | `inlay.py:44` `Job`, `resolved`; `plan.py:21` `Built`, `Job`, `resolved` | D18 |
 
 | Role | Modules | Notes |
 |---|---|---|
-| Entry | `__main__`, `app`, `laser/cli`, `__init__`; `inkscape/*` in another process | `__init__` is the package facade for `job.py` projects and loads every export lazily via `__getattr__` (D19 resolved). `__main__` holds every subcommand and adds the `laser` ones from `laser/cli`. `app` dispatches through its `OPS`, `CODE_OPS` and `PLATE_OPS` tables. |
+| Entry | `__main__`, `app`, `__init__`; `inkscape/*` in another process | `__init__` is the package facade for `job.py` projects and loads every export lazily via `__getattr__` (D19 resolved); it is the container of the `layers` contract, not a layer. `__main__` holds every subcommand and adds the `laser` ones from `laser/cli`, which sits in the laser package's layer (it imports only laser and bottom-layer modules). `app` dispatches through its `OPS`, `CODE_OPS` and `PLATE_OPS` tables. |
 | Engine adapters | `package` (job.json), `inlay_package` (pair.json) | The process protocol for the Inkscape extension ([contracts.md](contracts.md)). |
-| Application services | `workflow/*`, `code`, `plate_service`, `plate`, `plate_layers`, `project`, `parallel`, `settings` | One function per step, shared by the CLI, the app and Python callers. `plate_service` sits above `plate` and `plate_layers`, which no longer import each other (S10). |
-| Build | `job`, `stack` | `job` holds both the `Job` type and `build_job` (generate, write, parse, simulate, check, review, setup sheet). `stack` holds `Stack` and `build_stack`; the layer-stack model types (`Layer`, `Piece`, `Rotary`, `Linear`, `PinTrack`, `Alignment`, `pose_matrix`) live in `stack_model` (generators layer, D16 resolved by S2); `stack` re-exports them for the public API. |
-| Generators | `ops`, `passes`, `shapes`, `nest`, `plan`, `pieces`, `stack_model`, `medial`, `vcarve`, `inlay`, `inlay_model`, `inlay_outline` | Operations implement `generate(job) -> Toolpath` (`Profile` in `ops.py` is the pattern). `vcarve` takes the canonical `VProfile` from `model.vprofile` (`vcarve.py:28`); `inlay_model.VProfile` subclasses it for inlay error translation and numpy `.kernel()`. |
-| Dialect and verifier | `post`, `gcode`; `check`, `sweep`, `heightmap`, `sim`, `inlay_fit` | `post` writes and `gcode` parses the machine's dialect (`mill.dialect`, default `grbl`), read through `dialect`; `check` takes its line limit from it. `gcode.parse` runs the native `parse` kernel when the wheel is loaded, and pure Python otherwise. `heightmap` is the pure-numpy simulation kernel (zero matplotlib); `sim` holds the matplotlib preview renderer and re-exports the kernel functions. The verifier works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)), except `inlay_fit` (D13). |
-| Review and output | `milled`, `report`, `viewer`, `mpl` (and `design`, which turns a job's operations into the `Design` data `milled` compares against) | The milled result, setup sheets and SVG, `viewer.html`; `mpl` selects matplotlib's Agg backend once for every renderer. |
-| Laser | `laser/{build, burn, check, labels, layers, stack}` | Laser files for LightBurn. `laser/build` uses the sheet planning of `plan` (`laser/build.py:26`). |
+| Application services | `workflow/*`, `code`, `plate_service`, `plate`, `plate_layers`, `project` | One function per step, shared by the CLI, the app and Python callers. `plate_service` sits above `plate` and `plate_layers`, which no longer import each other (S10). `settings` serves the Settings window but sits in the bottom layer: it imports only `config`, `dialect`, `formats` and the model. |
+| Build | `job`, `design`, `report`, `stack`, `project_build`, `viewer`, `parallel` | `job` holds both the `Job` type and `build_job` (generate, write, parse, simulate, check, review, setup sheet); `design` turns a job's operations into the `Design` data `milled` compares against, and `report` writes the setup sheet and SVG (it reads the operations to name the V-carve engines), both only for `build_job`. `stack` holds `Stack` and `build_stack`; the layer-stack model types (`Layer`, `Piece`, `Rotary`, `Linear`, `PinTrack`, `Alignment`, `pose_matrix`) live in `stack_model` (generators layer, D16 resolved by S2); `stack` re-exports them for the public API. `project_build` holds a built project (`ProjectBuild`), `viewer` writes its `viewer.html`, and `parallel` runs builds in worker processes. |
+| Generators | `ops`, `passes`, `nest`, `plan`, `pieces`, `stack_model`, `medial`, `vcarve`, `inlay`, `inlay_outline` | Operations implement `generate(job) -> Toolpath` (`Profile` in `ops.py` is the pattern). `vcarve` takes the canonical `VProfile` from `model.vprofile` (`vcarve.py:30`); `inlay_model.VProfile` subclasses it for inlay error translation and numpy `.kernel()`. |
+| Dialect and verifier | `post`, `gcode`; `check`, `sweep`, `heightmap`, `sim`, `inlay_fit`, `milled` | `post` writes and `gcode` parses the machine's dialect (`mill.dialect`, default `grbl`), read through `dialect`; `check` takes its line limit from it. `gcode.parse` runs the native `parse` kernel when the wheel is loaded, and pure Python otherwise. `heightmap` is the pure-numpy simulation kernel (zero matplotlib); `sim` holds the matplotlib preview renderer and re-exports the kernel functions; `milled` compares the simulated result with a `Design` and draws it. The verifier works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)); `inlay_fit` also reads the inlay spec from `inlay_model` (bottom layer, D13). |
+| Laser | `laser/{build, burn, check, cli, labels, layers, stack}` | Laser files for LightBurn. `laser/build` uses the sheet planning of `plan` (`laser/build.py:26`). One package in the generators layer. |
 | IO | `formats/svg`, `drawing`, `motifs`, `raster`, `trace` | `formats/svg` is the general SVG reader (and the laser hand-off writer), used by `laser`, `drawing`, `motifs`, `plate` and `settings`; in the bottom layer of the `layers` contract (D20, resolved by S4). |
-| Model | `model/*`, `problems`, `config`, `toolpath`, `params`, `dialect`, `_native` | Stdlib-only `gcodile/model/` holds the plain-data types (`Machine`, `Tool`, `StockData`, `VProfile`, `Region`, `PathSet`, `OperationSpec`, `JobSpec`, `PostContext`, `LibraryData`, `Move`, `Toolpath`, `Finding`, `InputError`, `FINDING_CODES`, draft previews, JSON Schemas; [ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)). `problems`, `config` and `toolpath` re-export their existing types (`config.Stock` is `StockData`; the material's preset comes from `Job.preset`, which reads the materials `resolved(job)` loaded); `_native` holds the optional `_gcodile_native` dispatch/fallback hook (`GCODILE_NATIVE`, `GCODILE_NATIVE_DISABLE`). `dialect` loads and validates the controller dialects, `gcodile/data/dialects/<id>.toml` ([ADR 0013](adr/0013-posts-as-data.md)), and imports only `model`. Internal modules import `Finding` from `problems` and `vbit_usable_depth` from `model.vprofile` (no longer re-exported from `check`). |
+| Model | `model/*`, `problems`, `config`, `toolpath`, `params`, `dialect`, `settings`, `shapes`, `inlay_model`, `mpl`, `_native` | Stdlib-only `gcodile/model/` holds the plain-data types (`Machine`, `Tool`, `StockData`, `VProfile`, `Region`, `PathSet`, `OperationSpec`, `JobSpec`, `PostContext`, `LibraryData`, `Move`, `Toolpath`, `Finding`, `InputError`, `FINDING_CODES`, draft previews, JSON Schemas; [ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)). `problems`, `config` and `toolpath` re-export their existing types (`config.Stock` is `StockData`; the material's preset comes from `Job.preset`, which reads the materials `resolved(job)` loaded); `_native` holds the optional `_gcodile_native` dispatch/fallback hook (`GCODILE_NATIVE`, `GCODILE_NATIVE_DISABLE`). `dialect` loads and validates the controller dialects, `gcodile/data/dialects/<id>.toml` ([ADR 0013](adr/0013-posts-as-data.md)), and imports only `model`. `shapes` holds the text outlines and other geometry helpers that the generators, `motifs` and `laser/labels` share; `inlay_model` the inlay spec, the `pair.json` reader and the depth rules (it imports only `config`, `problems` and the model); `mpl` selects matplotlib's Agg backend once for every renderer. Internal modules import `Finding` from `problems` and `vbit_usable_depth` from `model.vprofile` (no longer re-exported from `check`). |
 
 ### The knots that keep the core from being a separate package
 
@@ -120,16 +107,21 @@ These rules are `import-linter` contracts in `[tool.importlinter]` of `pyproject
    true and is the single most valuable rule. It holds in both languages: the checker's Rust twin `gcodile-verify`
    depends on no generator crate (`rust-layers`, [Rust crate graph rules](#rust-crate-graph-rules),
    [ADR 0015](adr/0015-verifier-independence-across-two-languages.md)).
-2. **Layers** (`layers`), four layers:
-   `__main__`, `app` > `workflow`, `code`, `plate_service`, `plate`, `plate_layers`, `stack`, `inlay_package`, `package` >
-   `ops`, `passes`, `vcarve`, `medial`, `inlay`, `inlay_model`, `inlay_outline`, `stack_model`, `pieces`, `nest`, `plan`, `laser.build` >
-   `model`, `problems`, `config`, `params`, `settings`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`, `raster`,
-   `dialect`.
+2. **Layers** (`layers`), six layers, exhaustive (every module of `gcodile` is in one):
+   `__main__`, `app` >
+   `workflow`, `code`, `plate_service`, `plate`, `plate_layers`, `project`, `inlay_package`, `package` >
+   `stack`, `job`, `design`, `report`, `viewer`, `project_build`, `parallel` >
+   `ops`, `passes`, `vcarve`, `medial`, `inlay`, `inlay_outline`, `stack_model`, `pieces`, `nest`, `plan`, `laser` >
+   `gcode`, `post`, `check`, `sweep`, `heightmap`, `sim`, `inlay_fit`, `milled` >
+   `model`, `formats`, `problems`, `config`, `params`, `settings`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`,
+   `raster`, `dialect`, `inlay_model`, `mpl`, `_native`.
 3. **No cycles** (`acyclic`) between the modules of a package.
 4. **Inkscape boundary** (`inkscape`): `inkscape/*` must not import `gcodile` (it runs in another Python).
 
-No import breaks a rule today, so no contract has an ignore list left (D3, D4 and D16 took theirs with them).
-A new one goes on the contract's explicit ignore list with a comment naming its debt.
+Two imports break a rule today, both of rule 2 and both D18: `inlay` → `job` and `plan` → `job` (generators into
+the build). They are on the `layers` contract's ignore list with a comment naming the debt; the other contracts have
+no ignore list (D3, D4 and D16 took theirs with them). A new break goes on the contract's explicit ignore list with a
+comment naming its debt.
 
 What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken):
 - Rule 1 holds in both the import graph and at runtime for `gcode`, `check`, `sweep`, `heightmap` and `sim`:
@@ -137,12 +129,13 @@ What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken
   `sweep`, `gcode`, `dialect`, `model` and `problems` (`tests/test_imports.py` asserts `import gcodile.check` loads none of
   shapely, PIL, contourpy or matplotlib); `sweep` imports `config`, `gcode` and `problems`; `sim` imports
   `heightmap`, `gcode`, `model` and `mpl`.
-- `inlay_fit` is a source module of rule 1 since S8 (D13); its constants come from `model.inlay_budget`.
-- Rule 2 names 35 modules. These are in no layer, so no layer rule checks their imports: `job`, `post`, `gcode`,
-  `check`, `sweep`, `heightmap`, `sim`, `milled`, `design`, `report`, `viewer`, `project`, `parallel`, `mpl`, `_native`,
-  `inlay_fit` and `laser.{burn, check, cli, labels, layers, stack}` (D17). That is why these imports pass
-  unchecked: `inlay` → `post` and `job`, `plan` → `job` (generators into the build), `settings`, `drawing` and
-  and `viewer` → `stack`.
+- `inlay_fit` is a source module of rule 1 since S8 (D13); its constants come from `model.inlay_budget`. Rule 2
+  holds it to the model too: `inlay_model`, which it reads, is in the bottom layer.
+- Rule 2 names 52 entries: 48 modules and the packages `workflow`, `laser`, `model` and `formats`, which cover
+  every module of `gcodile/` but the package's own `__init__` (the contract's container) (D17 resolved). Rule 2 is
+  stricter than rule 1 where they overlap: nothing in the dialect-and-verifier layer may import a generator, laser,
+  the build or a service. `exhaustive = true` makes `lint-imports` fail on a module in no layer, and
+  `tests/test_import_rules.py::test_every_module_is_in_a_layer` names it.
 - Rule 4 is enforced by the `inkscape` contract. Besides, the extension's tests run it in a separate Python that
   has inkex but not gcodile's dependencies (`INKEX_PYTHON` in `.github/workflows/ci.yml`, `tests/test_package.py`),
   so such an import would fail there too.
