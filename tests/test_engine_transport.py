@@ -54,7 +54,7 @@ def test_call_hello_matches_the_schema_and_keeps_the_handshake(env):
     handshake = json.loads(plain.stdout)
     assert set(handshake) == {"format", "reads", "progress", "settings", "vbits"}   # `gcodile engine` is unchanged
     assert {k: out[k] for k in handshake} == handshake
-    assert out["protocols"] == [3] and out["documents"]["job"] == handshake["reads"]
+    assert out["protocols"] == [3] and out["documents"]["job"] == [1, 2, 3] and handshake["reads"] == [1, 2]
 
 
 def test_call_errors_have_their_exit_codes_and_shapes(env, tmp_path):

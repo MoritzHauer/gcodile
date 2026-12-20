@@ -38,10 +38,11 @@ def hello_object() -> dict:
     """The handshake object with the v3 keys (no negotiation: what this engine has), and `findings` when an operation
     plugin did not load."""
     from ..dialect import list_dialects
-    from ..package import READS, handshake
+    from ..package import handshake
+    from .jobdoc import JOB_VERSIONS   # engine call/serve read job v3; `reads` stays what `gcodile package` reads
     ops = ops_capabilities()   # first: loads the plugins, whose problems come next
     out = {"protocol": "gcodile", "protocols": list(PROTOCOLS), "engine": engine_version(), **handshake(),
-           "documents": {"job": list(READS), "pair": list(PAIR_VERSIONS), "settings": list(SETTINGS_VERSIONS)},
+           "documents": {"job": list(JOB_VERSIONS), "pair": list(PAIR_VERSIONS), "settings": list(SETTINGS_VERSIONS)},
            "capabilities": {"ops": ops, "dialects": list_dialects(), "previews": [], "geometry": geometry_backend(),
                             "session": True, "cancel": True, "transports": ["stdio"]}}
     if findings := plugin_findings():
