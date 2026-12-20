@@ -51,10 +51,6 @@ source_modules = ["gcodile.gcode", "gcodile.check", "gcodile.sweep", "gcodile.he
                   "gcodile.inlay_fit"]
 forbidden_modules = ["gcodile.ops", "gcodile.passes", "gcodile.vcarve", "gcodile.medial", "gcodile.inlay", "gcodile.stack",
                      "gcodile.plate"]
-ignore_imports = [
-    "gcodile.milled -> gcodile.ops",     # debt D3: the milled-result review re-derives the design from the job's operations
-    "gcodile.milled -> gcodile.vcarve",  # debt D3: the same for V-carve and V-engrave operations
-]
 
 [[tool.importlinter.contracts]]
 id = "layers"

@@ -14,6 +14,7 @@ from . import check as checks
 from . import gcode, sim
 from . import milled as milled_mod
 from .config import Machine, Material, Stock, Tool, load_machine, load_materials, load_tools
+from .design import design_of
 from .milled import Milled
 from .ops import prepare_pockets
 from .post import to_gcode
@@ -174,7 +175,7 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress |
 
     if steps:
         tell("Checking the milled board", None)
-    milled = (milled_mod.analyse(job, steps[-1], extent, res, out_dir, view3d)
+    milled = (milled_mod.analyse(design_of(job), steps[-1], extent, res, out_dir, view3d)
               if steps and extent is not None and res is not None else None)
     if job.parts:
         write_svg(job.parts, job.stock, out_dir / f"{job.name}.svg")
