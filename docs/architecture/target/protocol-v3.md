@@ -21,6 +21,18 @@ and Rust transports are built once, in phase 5b, after phase 2 freezes v3. Nothi
 - **In-process transports** (WebAssembly component, WebAssembly with JS, PyO3) carry the same JSON. Their framing is
   the function call `call(method, json) -> json`.
 
+### Built in phase 2: the transports (ADR 0011)
+
+[ADR 0011](../adr/0011-protocol-v3-on-the-python-engine.md) records what `gcodile/engine/` settles here:
+`engine call` reads blank params as `{}` and watches stdin for EOF only when it is a pipe or a socket; an
+unknown method is `-32601` and unreadable params `-32700`, both exit 2; an `InputError` escaping a handler is a bad
+request; a fault's traceback goes to `<temp>/gcodile/engine-<trace_id>.log` (`data.log` names it). In a session a
+request may carry `out_dir` beside `method` and `params`, notifications other than `$/cancel` are ignored, batches
+are refused, and `engine.shutdown` lets running requests finish. `library.*` answers are defined by
+`library.schema.json`; `gcode.check` and `gcode.simulate` take `{text, machine, tool, stock: {width, height,
+thickness}, material?, origin?}`, and `gcode.simulate` gives the `removal` heightmap inline on request
+(`cell`, `nx`, `ny`, `origin`, `z` as little-endian float32 in base64).
+
 ## Message families
 
 | Family | Methods and notifications | Purpose | Today |
