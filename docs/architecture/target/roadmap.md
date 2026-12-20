@@ -137,7 +137,9 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
     recorded by `scripts/record_v3_goldens.py`, replayed through `engine call` and one `engine serve` session by
     `tests/test_golden_v3.py`; a v1 document makes the same file bytes as the legacy `gcodile package`;
   - refusal, cancel and kill: `tests/test_engine_gate.py`, through the real `engine call` process;
-  - the host kit's tests on Linux, Windows and macOS: phase 2's host-kit slice ([adapters.md](adapters.md));
+  - the host kit (`hostkit/gcodile_host.py`, [docs/hostkit.md](../../hostkit.md)): `tests/test_hostkit.py` passes on
+    Linux, with the Windows Job Object code tested against a fake `kernel32`. **Open:** a Windows and macOS CI job
+    runs these tests for real; that is a CI change, which waits for the owner's decision;
   - the schemas are in `gcodile/data/schemas/` (`hello`, `opkind`, `job-v3`, `result-v3`, `pair-result-v3`,
     `library`) and the Inkscape hints in `gcodile/data/hints/inkscape.json` ([contracts.md](../contracts.md#protocol-v3)).
 
