@@ -97,7 +97,7 @@ difference across `TIE` itself still does, and that is what the `CURVE_TOL` rule
 
 | Gate | Kind | Applies to | Limit | Measured by |
 |---|---|---|---|---|
-| removed material | hard | A, B | the accuracy against the engine-free ideal surface no worse than the Python engine's: `wall_rms`, `max_gouge`, `max_left`, `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2`, `parts_lost` (`bench/metrics.py:148-160`) and `worst_bite`, within the bench's existing tolerance per guard. V-carve only today; flat and ball operations need their own ideal surface before phase 5a | `pytest -m bench` |
+| removed material | hard | A, B | the accuracy against the engine-free ideal surface no worse than the Python engine's: `wall_rms`, `max_gouge`, `max_left`, `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2`, `parts_lost` (`bench/metrics.py:148-160`) and `worst_bite`, within the bench's existing tolerance per guard. the bench's ideal surface covers V-carve only; phase 5a holds the Rust milling core to Python with interim Rust-only gates for flat cutters and V-bits (below); a ball end mill has no ideal surface yet | `pytest -m bench` |
 | checker verdict | hard | A, B | the same findings (codes, severities, values) from the Python checker on the Rust output | golden fixtures, bench cases |
 | G-code text | hard | A, B | the dialect writer byte-identical for the same toolpath with arcs off; with arcs on, each writer's parsed path within `ARC_TOL` + 10^-precision of the arcs-off golden, and the same verdict ([ADR 0013](../adr/0013-posts-as-data.md)) | golden `.nc` |
 | time | hard | A | each B1-B7 case no more than 5 % slower with the native kernel than with the Python one, in the same bench run | bench |
