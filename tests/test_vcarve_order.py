@@ -8,6 +8,7 @@ from shapely.geometry import MultiPolygon, Polygon
 
 from gcodile import Job, Stock
 from gcodile.config import load_machine
+from gcodile.job import resolved
 from gcodile.toolpath import Move
 from gcodile.vcarve import VCarve, _deepest_left_top, canonical, simplify
 
@@ -16,7 +17,8 @@ TAN = 0.5773502691896257
 
 
 def toolpath(shape) -> np.ndarray:
-    job = Job("order", load_machine("shapeoko-3-xxl"), Stock(100, 90, 6), [VCarve(shape, BIT, 1.0, clear_floor=False)])
+    job = resolved(Job("order", load_machine("shapeoko-3-xxl"), Stock(100, 90, 6),
+                        [VCarve(shape, BIT, 1.0, clear_floor=False)]))
     tp = job.operations[0].plan(job).toolpaths[-1]
     return np.array([(m.x, m.y, m.z, -1.0 if m.feed is None else m.feed) for m in tp.moves])
 

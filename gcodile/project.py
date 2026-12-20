@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .config import load_tools
 from .job import Job, build_job
+from .job import resolved as resolved_job
 from .parallel import start
 from .plan import make_plan, parts_of_job, plan_sheet
 from .project_build import ProjectBuild
@@ -31,6 +32,8 @@ def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | 
     sheets = out / "sheets"
     if sheets.exists():
         shutil.rmtree(sheets)  # an older plan may have had more sheets
+    if isinstance(project, Job):
+        project = resolved_job(project)   # reads the machine's tool library and the materials
     # the plan needs only the geometry: its sheet loads are milled in workers while the layers are built
     if isinstance(project, Stack):
         resolved = project.resolve()

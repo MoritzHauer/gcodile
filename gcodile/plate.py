@@ -48,7 +48,7 @@ from shapely.ops import nearest_points, unary_union
 from . import motifs, settings
 from .config import ROOT, Stock, load_machine, load_materials, load_tools, machine_ids
 from .formats.svg import read_svg
-from .job import Job, build_job
+from .job import Job, build_job, resolved
 from .laser.build import render_burn
 from .laser.burn import BurnSettings
 from .laser.check import Limits, check_svg
@@ -1098,9 +1098,10 @@ def job(p: Plate, res: Resolved | None = None) -> Job:
              f"Through cuts go {p.through:g} mm deep: {'measured' if p.stock.measured else 'NOMINAL (not measured)'} "
              f"{p.thickness:g} mm + {p.mill.overcut:g} mm into the spoilboard.",
              "The outline with its tabs comes last: the plate stays whole until then. Break the tabs at the end."]
-    return Job(name=p.slug, machine=machine, stock=Stock(p.stock.width, p.stock.length, p.thickness, p.stock.material),
-               operations=[op for *_, op in ops], parts=[res.part] if res.cut else [], notes=notes, tools=tools,
-               air_frame=p.mill.air_frame)
+    stock = Stock(p.stock.width, p.stock.length, p.thickness, p.stock.material)
+    return resolved(Job(name=p.slug, machine=machine, stock=stock,
+                        operations=[op for *_, op in ops], parts=[res.part] if res.cut else [], notes=notes, tools=tools,
+                        air_frame=p.mill.air_frame))
 
 
 # ---------------------------------------------------------------- build, report, export

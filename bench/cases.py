@@ -251,13 +251,13 @@ def b2_region() -> BaseGeometry:
 
 def b2_job(clearing: bool):
     from gcodile.config import Stock
-    from gcodile.job import Job
+    from gcodile.job import Job, resolved
     from gcodile.vcarve import VCarve
     op = (VCarve(b2_region(), B2_TOOL, B2_DEPTH, clearing=(CLEAR_TOOL,)) if clearing else
           VCarve(b2_region(), B2_TOOL, B2_DEPTH, clear_floor=False))
     from gcodile.config import load_machine
-    return Job(f"bench-b2-{'clear' if clearing else 'plain'}", load_machine(MACHINE),
-               Stock(*B2_STOCK, material="multiplex"), [op])
+    return resolved(Job(f"bench-b2-{'clear' if clearing else 'plain'}", load_machine(MACHINE),
+                        Stock(*B2_STOCK, material="multiplex"), [op]))
 
 
 def _b2(out: Path, clearing: bool) -> Run:

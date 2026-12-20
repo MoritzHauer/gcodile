@@ -4,7 +4,7 @@ operations -> toolpaths -> G-code -> (re-parse) -> checks -> simulation -> mille
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -13,11 +13,11 @@ from shapely.geometry.base import BaseGeometry
 from . import check as checks
 from . import gcode, sim
 from . import milled as milled_mod
-from .config import Machine, Stock, Tool, load_machine, load_tools
+from .config import Machine, Material, Stock, Tool, load_machine, load_materials, load_tools
 from .milled import Milled
 from .ops import prepare_pockets
 from .post import to_gcode
-from .problems import Finding, UnknownName, Unsupported
+from .problems import Finding, InputError, UnknownName, Unsupported
 from .report import setup_sheet, write_svg
 from .toolpath import Toolpath
 
@@ -25,27 +25,51 @@ from .toolpath import Toolpath
 @dataclass
 class Job:
     name: str
-    machine: Machine                                          # a Machine, or its id in machines/ (loaded on creation)
+    machine: Machine                                          # a Machine, or its id in machines/ (`resolved` loads it)
     stock: Stock
     operations: list = field(default_factory=list)
     parts: list[BaseGeometry] = field(default_factory=list)  # exported as SVG
     notes: list[str] = field(default_factory=list)            # shown on the setup sheet
-    tools: dict[str, Tool] | None = None                      # default: the machine's library
+    tools: dict[str, Tool] | None = None                      # default: the machine's library (`resolved` loads it)
     air_frame: bool = False                                   # every file traces its outer bound at Z3 first, then waits 3 s
     arcs: bool = False                                        # runs of short cuts on an arc as G2/G3 (post.fit_arcs)
     tool_order: tuple[str, ...] = ()                          # files of these cutters first, in this order; the
                                                               # others follow in the order the operations first use them
+    materials: Mapping[str, Material] | None = None          # default: the materials library (`resolved` loads it)
 
-    def __post_init__(self):
-        if isinstance(self.machine, str):
-            self.machine = load_machine(self.machine)
-        if self.tools is None and self.machine.mill:
-            self.tools = load_tools(self.machine.as_mill().tools)
+    # A Job is plain data: it reads no file. `resolved(job)` fills in what it leaves to the libraries, and
+    # `build_job` calls it first.
 
     def tool(self, tool_id: str) -> Tool:
-        if self.tools is None or tool_id not in self.tools:
-            raise UnknownName(f"unknown tool '{tool_id}' (see gcodile/data/tools/{self.machine.as_mill().tools}.toml)")
+        machine = None if isinstance(self.machine, str) else self.machine   # an id until `resolved` loads it
+        if self.tools is None:
+            if machine is not None:
+                machine.as_mill()   # a laser has no cutters: say so
+            raise InputError("the job's cutters are not loaded: call resolved(job), or pass `tools=`")
+        if tool_id not in self.tools:
+            where = f" (see gcodile/data/tools/{machine.as_mill().tools}.toml)" if machine is not None else ""
+            raise UnknownName(f"unknown tool '{tool_id}'{where}")
         return self.tools[tool_id]
+
+    @property
+    def preset(self) -> str:
+        """Key into the tool presets: a library material names its preset, anything else is one."""
+        if self.materials is None:
+            raise InputError("the job's materials are not loaded: call resolved(job), or pass `materials=`")
+        return self.stock.resolve_preset(self.materials)
+
+
+def resolved(job: Job) -> Job:
+    """The job with what it leaves to the libraries filled in: the machine from its id, the machine's tool
+    library, the materials. A job that has all of it is returned as it is. This is the file reading."""
+    machine = load_machine(job.machine) if isinstance(job.machine, str) else job.machine
+    tools = job.tools
+    if tools is None and machine.mill:
+        tools = load_tools(machine.as_mill().tools)
+    materials = job.materials if job.materials is not None else load_materials()
+    if machine is job.machine and tools is job.tools and materials is job.materials:
+        return job
+    return replace(job, machine=machine, tools=tools, materials=materials)
 
 
 @dataclass
@@ -99,6 +123,7 @@ def toolpaths_of(job: Job, progress: Progress | None = None) -> tuple[list[Toolp
 
 def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress | None = None) -> Built:
     """`progress`, when given, is told each step as it starts; it changes nothing the build makes."""
+    job = resolved(job)
     if job.machine.kind != "mill":
         raise Unsupported(f"machine kind '{job.machine.kind}' has no pipeline yet")
     tell: Progress = progress or (lambda _step, _cutter: None)
@@ -135,7 +160,7 @@ def build_job(job: Job, out_dir: Path, view3d: bool = True, progress: Progress |
     outputs = []
     for n, ((nc, suffix, tool, rpm, prog), heights) in enumerate(zip(files, steps)):
         tell(f"Checking file {n + 1} of {len(files)}", tool.id)
-        preset = tool.presets.get(job.stock.preset)
+        preset = tool.presets.get(job.preset)
         before = [(p, t) for *_, t, _, p in files[:n]]
         # what the operations tell about their own toolpaths (a V-carving's uncut strokes), then the checks
         findings = [f for tp in by_tool[tool.id] for f in tp.findings]

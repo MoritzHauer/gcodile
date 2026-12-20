@@ -7,13 +7,14 @@ from shapely.geometry import Polygon
 
 from gcodile import Job, Stock
 from gcodile.config import load_machine
+from gcodile.job import resolved
 from gcodile.ops import Pocket
 
 TOOL = "flat-4mm-2f"
 
 
 def toolpath(shape: Polygon) -> np.ndarray:
-    job = Job("order", load_machine("shapeoko-3-xxl"), Stock(100, 90, 6), [Pocket(shape, TOOL, 3)])
+    job = resolved(Job("order", load_machine("shapeoko-3-xxl"), Stock(100, 90, 6), [Pocket(shape, TOOL, 3)]))
     tp = job.operations[0].generate(job)
     return np.array([(m.x, m.y, m.z, -1.0 if m.feed is None else m.feed) for m in tp.moves])
 

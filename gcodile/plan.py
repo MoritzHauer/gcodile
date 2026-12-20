@@ -18,7 +18,7 @@ from shapely.geometry import box
 from shapely.ops import unary_union
 
 from .config import Machine, Material, Stock, Tool, load_materials
-from .job import Built, Job
+from .job import Built, Job, resolved
 from .nest import Part, Sheet, check_spacing, nest
 from .ops import Profile
 from .problems import Finding
@@ -176,7 +176,7 @@ def make_plan(name: str, machine: Machine, parts: list[Part], tools: dict[str, T
         for k, s in enumerate(g.sheets, 1):
             n += 1
             loads.append(Load(n, g, s, _sheet_job(name, n, k, g, s, machine, tools, margin, air_frame,
-                                                   arcs)))
+                                                   arcs, materials)))
     plan = Plan(name, machine, parts, groups, loads, tools, margin, web, found)
     plan.findings += inventory(plan, materials)
     return plan
@@ -205,7 +205,8 @@ def inventory(plan: Plan, materials: dict[str, Material]) -> list[Finding]:
 
 
 def _sheet_job(name: str, n: int, k: int, g: Group, sheet: Sheet, machine: Machine, tools, margin,
-               air_frame: bool = False, arcs: bool = False) -> Job:
+               air_frame: bool = False, arcs: bool = False,
+               materials: dict[str, Material] | None = None) -> Job:
     """The job for one sheet: all pockets first, then the cuts part by part, smallest first, so a part
     inside another one's window is out before that window is cut. Within a phase, cutters that the
     cuts do not need go first, so every file with through cuts comes last."""
@@ -222,9 +223,10 @@ def _sheet_job(name: str, n: int, k: int, g: Group, sheet: Sheet, machine: Machi
                                                  for p in sheet.placements) + ".",
              "Mill it FRONT FACE UP: the face that is seen in the finished piece.",
              f"Screw or clamp the sheet in its outer {margin:g} mm only: the parts start there."]
-    return Job(name=f"S{n}-{g.material}-{g.thickness:g}mm", machine=machine,
-               stock=Stock(bw, bh, g.thickness, g.material), operations=first + cuts, notes=notes, tools=tools,
-               parts=[p.shape for p in sheet.placements], air_frame=air_frame, arcs=arcs)
+    return resolved(Job(name=f"S{n}-{g.material}-{g.thickness:g}mm", machine=machine,
+                        stock=Stock(bw, bh, g.thickness, g.material), operations=first + cuts, notes=notes, tools=tools,
+                        parts=[p.shape for p in sheet.placements], air_frame=air_frame, arcs=arcs,
+                        materials=materials))
 
 
 def plan_sheet(plan: Plan) -> str:
