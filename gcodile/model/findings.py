@@ -48,6 +48,9 @@ FINDING_CODES: dict[str, str] = {
     "build.vcarve.thin_skipped": "VCARVE_THIN_SKIPPED",
     # Job input errors (`gcodile/model/errors.py`)
     "job.input": "INPUT",
+    # Operation registry plugins (`gcodile/opkinds.py`, the `gcodile.ops` entry points)
+    "job.ops.plugin_broken": "",
+    "job.ops.plugin_clash": "",
     # V-inlay pair problems and outline notes (`gcodile/inlay_model.py`, `gcodile/inlay_outline.py`)
     "pair.inlay_file": "INLAY_FILE",
     "pair.inlay_input": "INLAY_INPUT",

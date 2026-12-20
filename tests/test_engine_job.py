@@ -184,7 +184,7 @@ def test_v3_reader_ignores_unknown_keys_but_refuses_unknown_kinds_with_a_finding
     assert res["ok"] and res["findings"] == [] and res["artefacts"] == []
     with pytest.raises(ValidationError):   # the strict schema is for the producers' tests
         JOB3.validate(doc)
-    doc["operations"] += [{"kind": "spiral", "id": "s1", "label": "Swirl"}, {"kind": "drill", "id": "d1"}]
+    doc["operations"] += [{"kind": "spiral", "id": "s1", "label": "Swirl"}, {"kind": "laser_cut", "id": "d1"}]
     res = call("job.validate", doc)
     assert not res["ok"]
     assert [(f["code"], f["op"], f.get("shape_id"), f.get("label")) for f in res["findings"]] == [
@@ -402,3 +402,20 @@ def test_stale_staging_folders_are_removed_by_the_next_run(tmp_path):
     other.mkdir()
     res = call("job.package", SIGN, tmp_path)
     assert res["ok"] and not own.exists() and other.exists()
+
+
+def test_v3_drills_points_to_depth_or_through_and_refuses_what_it_cannot(tmp_path):
+    drill = {"kind": "drill", "id": "h", "label": "Holes", "depth": 3, "points": [[20, 20], [40, 20]]}
+    data = job([drill], version=3, w=60, h=40, t=6)
+    JOB3.validate(data)
+    res = call("job.package", data, tmp_path)
+    assert res["ok"], res["findings"]
+    from gcodile import gcode
+    prog = gcode.parse((tmp_path / "t.nc").read_text())
+    assert prog.points()[:, 2].min() == pytest.approx(-3, abs=0.01)
+    assert "| Holes | Drill | 3 mm |" in (tmp_path / "SETUP.md").read_text()
+    for change, code in (({"depth": 6}, "job.depth.too_deep"), ({"points": []}, "job.region.empty"),
+                         ({"points": [[1, 20]]}, "job.region.off_stock")):
+        res = call("job.validate", job([{**drill, **change}], version=3, w=60, h=40, t=6))
+        assert [f["code"] for f in res["findings"]] == [code]
+    assert call("job.validate", job([{**drill, "depth": 6, "through": True}], version=3, w=60, h=40, t=6))["ok"]

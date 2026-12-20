@@ -80,6 +80,13 @@ documents is a new key that old extensions ignore.
   default. Adapters build their forms from it instead of hard-coding them. An engine lists only what it runs: a
   WebAssembly build without the inlay does not list `pair` in `documents`, and one without the laser lists no laser
   kinds.
+  *Built in phase 2:* the registry is `gcodile/opkinds.py` (`capabilities(machine_kind=None)`); one kind's entry
+  holds to `gcodile/data/schemas/opkind.schema.json`: `title`, `machine`, `geometry` (which operation keys carry
+  the shape: `polygon`, `lines`, `rings`, `points`), `since` (the first job version with the kind), `source`
+  (`builtin` or `plugin:<distribution>`) and `params` (type, unit, `minimum`/`exclusiveMinimum`/`maximum`, `step`,
+  default, `enum`, `tool_type`, `required`, `nullable`). The Python engine lists `drill` (new, `ops.Drill`) but not
+  yet `laser_cut` and `laser_engrave`: the laser pipeline builds from SVG and `LaserJob`, not from a job
+  document's operations. Third-party kinds: [docs/plugins.md](../../plugins.md).
 - `capabilities.geometry` names the geometry backend ([geometry-and-tolerances.md](geometry-and-tolerances.md)). The
   setup sheet names it too. A host never picks it.
 
@@ -95,6 +102,20 @@ documents is a new key that old extensions ignore.
 | result `ok, errors[{text,label}], warnings[...], zero_point, minutes, files{}, router[]` (`gcodile/package.py`, `Result.as_dict`) | `ok, findings[], artefacts[], previews, minutes, zero_point, input_digest, engine`. `errors`, `warnings`, `files` and `router` stay as derived fields while any host reads v2 | adapters stop computing output names themselves |
 | progress line `gcodile-progress {"step","cutter","seconds"}` on stderr | the same line in one-shot mode; `$/progress {"token","step","cutter","seconds","fraction"?}` in session mode | one payload, two framings |
 | the handshake object | the `engine.hello` result, a superset | the old extension keeps working |
+
+*Built in phase 2 (job family, `gcodile/engine/job.py`, `jobdoc.py`):* the params of `job.*` are the job document
+itself; `job-v3.schema.json` is its strict schema. A subpath in `segments` is a list whose first item `{"to": p}` is
+its start, then lines `{"to"}`, arcs `{"to", "bulge"}` (bulge = tan(sweep/4), positive counter-clockwise) and cubics
+`{"to", "c1", "c2"}`; it is closed when its end lies within `close` of its start (`gcodile/model/segments.py`).
+`tolerance` and `close` may be set on the job and on an operation. A cut or pocket whose rings lie apart is refused
+(`job.region.separate`), as the extension refuses it. `dialect` must be the machine's dialect id (`grbl`); there is
+no override yet. Several flat cutters: the cutter whose last operation comes latest runs last, so the cut-outs free
+the part in the last flat file. `drill` runs in v3 jobs (through `opkinds`); `laser_cut`, `laser_engrave` and plugin
+kinds are refused with `job.op.unsupported`, other kinds with `job.op.unknown`. `job.package` writes its result to
+`<name>.result.json` (role `result` in `artefacts`; further roles `parts` for the SVG and `milled`); `job.clear`
+takes the job document or `{"name"}` and answers `removed`. `job.plan` builds in a private temporary folder for
+real minutes, so it costs as much as a build. The findings keep today's texts, with their Inkscape hints: moving
+those hints to the adapters by code is still to do. Result: `result-v3.schema.json`.
 
 ADR 0002's rule becomes the general one: **an adapter that can start a process uses the engine over stdio.** The
 in-process transports are for hosts that cannot start one (SolidCraft plugins, browsers) or that are Python already

@@ -68,7 +68,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": {"enum": ["cut_out", "cut_hole", "pocket", "engrave", "vcarve", "drill", "laser_cut", "laser_engrave"],
-                 "description": "drill, laser_cut and laser_engrave are kinds of protocol v3 that this engine refuses in a job with a finding (job.op.unsupported)."},
+                 "description": "laser_cut and laser_engrave are kinds of protocol v3 that this engine refuses in a job with a finding (job.op.unsupported), as any other kind of the operation registry (`gcodile/opkinds.py`) it does not run in a job."},
         "id": {"type": ["string", "null"], "description": "The host's object: the shape_id findings point at."},
         "label": {"type": "string"},
         "cutter": {"type": "string", "description": "This operation's flat cutter (a V-carving's floor clearing); default the job's."},
@@ -83,11 +83,17 @@
         "outer": {"$ref": "#/$defs/points"},
         "holes": {"$ref": "#/$defs/rings"},
         "lines": {"$ref": "#/$defs/rings"},
-        "rings": {"$ref": "#/$defs/rings"}
+        "rings": {"$ref": "#/$defs/rings"},
+        "points": {"$ref": "#/$defs/points", "description": "drill: the holes' centres."},
+        "through": {"type": "boolean", "description": "drill: through the board plus the overcut; default false."},
+        "peck": {"type": ["number", "null"], "minimum": 0, "description": "drill: mm per peck; null the cutter's stepdown, 0 one plunge."}
       },
       "allOf": [
         {"if": {"properties": {"kind": {"enum": ["pocket", "engrave", "vcarve"]}}},
          "then": {"required": ["depth"]}},
+        {"if": {"properties": {"kind": {"const": "drill"}}},
+         "then": {"required": ["points"], "anyOf": [{"required": ["depth"]}, {"required": ["through"], "properties": {"through": {"const": true}}}]},
+         "else": {"not": {"anyOf": [{"required": ["points"]}, {"required": ["through"]}, {"required": ["peck"]}]}}},
         {"if": {"properties": {"kind": {"const": "vcarve"}}},
          "then": {"required": ["bit"], "anyOf": [{"required": ["segments"]}, {"required": ["rings"]}]}},
         {"if": {"properties": {"kind": {"enum": ["cut_out", "cut_hole", "pocket"]}}},

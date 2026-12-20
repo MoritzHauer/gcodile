@@ -491,3 +491,60 @@ def _simplify(moves: list[Move], tol: float = 1e-3) -> list[Move]:
                 continue
         out.append(m)
     return out
+
+
+@dataclass
+class Drill:
+    """Plunge straight down at points: holes as wide as the cutter, for screws, dowels and pilot holes.
+
+    Each point is drilled in pecks of at most `peck` mm (spread evenly, as Profile's stepdown): after each peck
+    the cutter rises to RETRACT above the stock to clear the chips, drops back at plunge feed to where it was,
+    and goes on. `peck=None` pecks by the cutter's stepdown, `peck=0` drills in one plunge. Every vertical move
+    in the material runs at the preset's plunge feed; the cutter goes to safe Z between holes.
+
+    The order is canonical, a rule of the points alone: the left-top point first (as Trace), then the nearest
+    point not yet drilled, of equally near ones the left-top one. A point given twice is drilled once.
+    """
+    points: list                 # (x, y) pairs, mm
+    tool: str
+    depth: float                 # mm below stock top (positive)
+    peck: float | None = None    # mm per peck; None = the cutter's stepdown, 0 = one plunge
+    plunge: float | None = None
+    rpm: int | None = None
+    label: str = "drill"
+
+    def generate(self, job: Job) -> Toolpath:
+        tool = job.tool(self.tool)
+        preset = tool.preset(job.preset)
+        plunge = self.plunge or preset.plunge
+        safe = job.machine.as_mill().safe_z
+        if self.depth <= 0:
+            raise InputError(f"{self.label}: drill depth must be above 0 mm")
+        peck = preset.stepdown if self.peck is None else self.peck
+        if peck < 0:
+            raise InputError(f"{self.label}: peck depth must be 0 (one plunge) or more")
+        todo = list(dict.fromkeys((float(p[0]), float(p[1])) for p in self.points))
+        if not todo:
+            raise InputError(f"{self.label}: no point to drill")
+        n_pecks = int(np.ceil(self.depth / peck - 1e-9)) if peck > 0 else 1
+        levels = [-self.depth * (i + 1) / n_pecks for i in range(n_pecks)]
+        pts = np.array(todo)
+        here = pts[_left_top(pts)]
+        moves = [Move.at(here, safe)]
+        left = list(range(len(pts)))
+        while left:
+            d = np.linalg.norm(pts[left] - here, axis=1)
+            near = [left[i] for i in np.flatnonzero(d <= d.min() + TIE)]
+            j = near[_left_top(pts[near])]
+            left.remove(j)
+            p = pts[j]
+            moves += [Move.at(p, safe), Move.at(p, RETRACT), Move.at(p, 0.0, plunge)]
+            done = 0.0
+            for z in levels:
+                if done < 0:   # chips out: up above the stock, back down to the floor so far
+                    moves += [Move.at(p, RETRACT), Move.at(p, done, plunge)]
+                moves.append(Move.at(p, z, plunge))
+                done = z
+            moves.append(Move.at(p, safe))
+            here = p
+        return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)

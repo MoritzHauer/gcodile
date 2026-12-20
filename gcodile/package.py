@@ -34,11 +34,11 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from . import medial, settings
+from . import medial, opkinds, settings
 from .check import checker_names
 from .config import Stock, Tool, load_machine, load_tools, machine_ids
 from .job import Built, Job, Progress, build_job, resolved
@@ -54,8 +54,9 @@ OVERCUT = 0.8          # mm into the spoilboard on through cuts (CLAUDE.md: slig
 TAB = Tabs(count=4, width=6.0, height=1.5)
 KINDS = {"cut_out": "Cut out", "cut_hole": "Cut hole", "pocket": "Pocket", "engrave": "Engrave along the line"}
 KINDS_2 = {**KINDS, "vcarve": "V-carve"}
-# job v3 (protocol-v3.md): kinds the protocol names that this engine does not run in a job; refused with a finding
-NOT_HERE = ("drill", "laser_cut", "laser_engrave")
+KINDS_3 = {**KINDS_2, "drill": "Drill"}   # job v3 (protocol-v3.md): drill (`opkinds`, `ops.Drill`) too
+# kinds the protocol names that this engine does not run in a job; refused with a finding
+NOT_HERE = ("laser_cut", "laser_engrave")
 ZERO = ("X0 Y0 on the front-left corner of the board (the bottom-left corner of the Inkscape page), "
         "Z0 on the top of the board")
 
@@ -186,13 +187,14 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
     holes: list[Profile] = []
     outs: list[Profile] = []
     carves: list[VCarve] = []
+    drills: list = []
     at: dict[int, int] = {}   # id of a cut-out's Profile -> its operation's index
-    kinds = KINDS_2 if data.get("version") in (2, 3) else KINDS
+    kinds = KINDS_3 if v3 else KINDS_2 if data.get("version") == 2 else KINDS
     for i, op in enumerate(ops):
         kind, label = op["kind"], op.get("label") or op.get("id", "")
         what = kinds.get(kind)
         if what is None:
-            if v3 and kind in NOT_HERE:
+            if v3 and (kind in NOT_HERE or kind in opkinds.kinds()):   # a registered kind (a plugin's) not run here
                 problems.append(Problem(f"This engine cannot run '{kind}' in a job.", label, "job.op.unsupported", i))
             else:
                 problems.append(Problem(f"Unknown machining '{kind}'.", label, "job.op.unknown", i))
@@ -202,6 +204,11 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
         if tool is None:
             continue
         r = tool.radius
+        if kind == "drill":
+            drill = _drill(op, label, own, r, t, page, problems, i)
+            if drill is not None:
+                drills.append(drill)
+            continue
         if kind == "vcarve":
             carve = _vcarve(op, label, job, own, page, problems, i)
             if carve is not None:
@@ -292,7 +299,7 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
     # file before the cut-outs; each V-bit gets a file of its own after it, the V-bits in library order.
     order = list(job.tools or {})
     carves.sort(key=lambda c: order.index(c.tool))
-    job.operations = [*engrave, *pockets, *carves, *holes, *outs]
+    job.operations = [*engrave, *drills, *pockets, *carves, *holes, *outs]
     flats = _flat_order(job.operations)
     if carves or len(flats) > 1:
         job.tool_order = (*flats, *dict.fromkeys(c.tool for c in carves))
@@ -311,6 +318,32 @@ def _flat_order(ops: list) -> tuple[str, ...]:
         for cid in op.clearing if isinstance(op, VCarve) else (op.tool,):
             last[cid] = n
     return tuple(sorted(last, key=last.__getitem__))
+
+
+def _drill(op: dict, label: str, cutter: str, r: float, t: float, page: BaseGeometry, problems: list[Problem],
+           i: int) -> object | None:
+    """The drilling of a version 3 operation (built by `opkinds`), or None with the reason added to `problems`."""
+    points = op.get("points") or []
+    through = bool(op.get("through"))
+    depth = float(op.get("depth") or 0)
+    if not points:
+        problems.append(Problem("Drill needs at least one point.", label, "job.region.empty", i))
+    elif not through and depth <= 0:
+        problems.append(Problem("Drill needs a depth above 0 mm.", label, "job.depth.missing", i))
+    elif not through and depth >= t:
+        problems.append(Problem(f"Drill depth {depth:g} mm is as deep as the material ({t:g} mm) or deeper. Use "
+                                "through to drill through.", label, "job.depth.too_deep", i))
+    elif not all(page.covers(Point(p).buffer(r)) for p in points):
+        problems.append(Problem(f"A hole runs off the page. Keep every point at least {r:g} mm inside the page.",
+                                label, "job.region.off_stock", i))
+    else:
+        try:
+            [drill] = opkinds.build({**op, "label": label}, opkinds.OpInput(cutter, t, overcut=OVERCUT))
+        except InputError as e:   # a parameter out of its range (the peck)
+            problems.append(Problem(e.finding().text, label, "job.input", i))
+            return None
+        return drill
+    return None
 
 
 def _vcarve(op: dict, label: str, job: Job, cutter: str, page: BaseGeometry, problems: list[Problem],
@@ -462,8 +495,8 @@ def setup_sheet(data: dict, built: Built, res: Result) -> str:
     job, [o] = built.job, built.outputs
     st, mill = job.stock, job.machine.as_mill()
     by_hand = mill.spindle_control != "gcode"
-    rows = [f"| {op.get('label') or op.get('id')} | {KINDS.get(op['kind'], op['kind'])} | "
-            + (f"{op['depth']:g} mm" if op['kind'] in ('pocket', 'engrave') else f"through ({st.thickness + OVERCUT:g} mm)")
+    rows = [f"| {op.get('label') or op.get('id')} | {KINDS_3.get(op['kind'], op['kind'])} | "
+            + (f"{op['depth']:g} mm" if _to_depth(op) else f"through ({st.thickness + OVERCUT:g} mm)")
             + " |" for op in data["operations"]]
     lines = [
         f"# Setup sheet: {job.name}",
@@ -567,14 +600,14 @@ def setup_sheets(data: dict, built: Built, res: Result) -> str:
     by_hand = mill.spindle_control != "gcode"
 
     def depth(op: dict) -> str:
-        if op["kind"] in ("pocket", "engrave"):
+        if _to_depth(op):
             return f"{op['depth']:g} mm"
         if op["kind"] == "vcarve":
             return (f"up to {op['depth']:g} mm with {op['bit']}, deeper where wider; "
                     + ("floor cleared with the flat cutter" if op.get("clear", True) else "no floor clearing"))
         return f"through ({st.thickness + OVERCUT:g} mm)"
 
-    rows = [f"| {op.get('label') or op.get('id')} | {KINDS_2.get(op['kind'], op['kind'])} | {depth(op)} |"
+    rows = [f"| {op.get('label') or op.get('id')} | {KINDS_3.get(op['kind'], op['kind'])} | {depth(op)} |"
             for op in data["operations"]]
     lines = [
         f"# Setup sheet: {job.name}",
@@ -648,6 +681,11 @@ def setup_sheets(data: dict, built: Built, res: Result) -> str:
     if job.notes:
         lines += ["", "## Notes", *[f"- {t}" for t in job.notes]]
     return "\n".join(lines) + "\n"
+
+
+def _to_depth(op: dict) -> bool:
+    """Whether the operation goes to its own depth (else: through the board)."""
+    return op["kind"] in ("pocket", "engrave") or (op["kind"] == "drill" and not op.get("through"))
 
 
 def _labelled(text: str, labels: list[str], code: str = "") -> Problem:

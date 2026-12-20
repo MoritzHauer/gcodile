@@ -79,7 +79,7 @@ layers = [
     "__main__ : app",
     "engine",   # protocol v3 (phase 2): the transports and method families over the services below
     "workflow : code : plate_service : plate : plate_layers : project : inlay_package : package",
-    "stack : job : design : report : viewer : project_build : parallel",
+    "stack : job : design : report : viewer : project_build : parallel : opkinds",
     "ops : passes : vcarve : medial : inlay : inlay_outline : stack_model : pieces : nest : plan : laser",
     "gcode : post : check : sweep : heightmap : sim : inlay_fit : milled",
     "model : formats : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect : inlay_model : mpl : _native",

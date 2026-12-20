@@ -29,6 +29,7 @@ from . import BadRequest
 
 JOB_VERSIONS = (1, 2, 3)
 MILL_KINDS = ("cut_out", "cut_hole", "pocket", "engrave", "vcarve")
+V3_KINDS = (*MILL_KINDS, "drill")   # what version 3 runs; any other kind is refused with a finding (`package.to_job`)
 
 
 @dataclass
@@ -158,7 +159,7 @@ def _read_v3(params: dict, ops: list[dict]) -> JobDoc:
             raise _bad(f"{where} 'id' must be a string")
         label = _need(op, "label", str, where, optional=True) or sid or ""
         out: dict[str, Any] = {"kind": kind, "id": sid, "label": label}
-        if kind not in MILL_KINDS:   # refused by to_job with a finding, whatever else it holds
+        if kind not in V3_KINDS:   # refused by to_job with a finding, whatever else it holds
             doc.data["operations"].append(out)
             doc.index.append(i)
             continue
@@ -170,6 +171,18 @@ def _read_v3(params: dict, ops: list[dict]) -> JobDoc:
         for key in ("depth",):
             if _need(op, key, float, where, optional=True) is not None:
                 out[key] = op[key]
+        if kind == "drill":
+            _points(op.get("points", []), f"{where} 'points'")
+            out["points"] = op.get("points", [])
+            if _need(op, "through", bool, where, optional=True) is not None:
+                out["through"] = op["through"]
+            peck = op.get("peck")
+            if peck is not None and not _num(peck):
+                raise _bad(f"{where} 'peck' must be a number or null")
+            out["peck"] = peck
+            doc.data["operations"].append(out)
+            doc.index.append(i)
+            continue
         if kind == "vcarve":
             out["bit"] = _need(op, "bit", str, where, optional=True) or ""
             out["clear"] = op["clear"] if _need(op, "clear", bool, where, optional=True) is not None else True
