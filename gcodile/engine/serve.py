@@ -12,7 +12,6 @@
 """
 from __future__ import annotations
 
-import json
 import sys
 import threading
 import time
@@ -21,12 +20,17 @@ from typing import IO, Any
 
 from ..model.cancel import CancelToken
 from . import INVALID_REQUEST, PARSE_ERROR, Context
-from .transport import dispatch, dumps, error, load_methods
+from .transport import dispatch, dumps, error, load_methods, loads
 
 CANCEL = "$/cancel"
 PROGRESS = "$/progress"
 SHUTDOWN = "engine.shutdown"
 HELLO = "engine.hello"
+
+
+def _is_id(rid: Any) -> bool:
+    """A JSON-RPC id this engine takes: a string, an integer or null (never a list or object: unhashable)."""
+    return rid is None or isinstance(rid, str) or (isinstance(rid, int) and not isinstance(rid, bool))
 
 
 class Session:
@@ -115,7 +119,7 @@ class Session:
         if not raw.strip():
             return True
         try:
-            msg = json.loads(raw.decode("utf-8"))
+            msg = loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as e:
             self.answer_error(None, error(PARSE_ERROR, f"not JSON: {e}"))
             return True
@@ -124,7 +128,7 @@ class Session:
             return True
         has_id = "id" in msg
         rid = msg.get("id")
-        if has_id and not (rid is None or isinstance(rid, str) or (isinstance(rid, int) and not isinstance(rid, bool))):
+        if has_id and not _is_id(rid):
             self.answer_error(None, error(INVALID_REQUEST, "id must be a string, an integer or null"))
             return True
         method = msg.get("method")
@@ -136,7 +140,7 @@ class Session:
             return True
         if not has_id:   # a notification
             params = msg.get("params")
-            if method == CANCEL and isinstance(params, dict) and "id" in params:
+            if method == CANCEL and isinstance(params, dict) and _is_id(params.get("id")):
                 self.cancel(params["id"])
             return True
         out_dir = msg.get("out_dir")

@@ -280,6 +280,7 @@ class _Process:
         except OSError as e:
             raise EngineNotFound(f"cannot start the gcodile engine {cmd[0]!r}: {e}") from e
         self.job = None
+        self.job_lock = threading.Lock()   # `end` (the caller's thread) and `reap` (the waiter) both touch `job`
         if self.windows:   # the engine may start a worker pool only later, so assigning after the start is in time
             try:
                 self.job = job_object()
@@ -303,11 +304,12 @@ class _Process:
 
     def _end_tree(self) -> None:
         if self.windows:
-            if self.job is not None:
-                self.job.terminate()
-            else:
-                with contextlib.suppress(OSError):
-                    self.proc.kill()
+            with self.job_lock:
+                if self.job is not None:
+                    self.job.terminate()
+                    return
+            with contextlib.suppress(OSError):
+                self.proc.kill()
         else:
             try:
                 os.killpg(self.proc.pid, signal.SIGKILL)   # its own session: pgid == pid
@@ -322,9 +324,10 @@ class _Process:
         """Wait for the engine to end and for the readers to reach the end of its pipes, then close everything.
         A child the engine left behind (a crash) would keep the pipes open: it is ended after a few seconds."""
         code = int(self.proc.wait())
-        if self.job is not None:
-            self.job.close()   # kill-on-close: what the engine left behind ends here (Windows)
-            self.job = None
+        with self.job_lock:
+            if self.job is not None:
+                self.job.close()   # kill-on-close: what the engine left behind ends here (Windows)
+                self.job = None
         for t in readers:
             t.join(DRAIN)
             if t.is_alive():
@@ -479,7 +482,7 @@ class Engine:
         fd, params_file = tempfile.mkstemp(prefix="gcodile-params-", suffix=".json")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(params if params is not None else {}, f, ensure_ascii=True)
+                json.dump(params if params is not None else {}, f, ensure_ascii=True, allow_nan=False)
             cmd = [*self.command, "engine", "call", method, "--params", params_file]
             if out_dir is not None:
                 cmd += ["--out", os.path.abspath(out_dir)]
@@ -487,7 +490,12 @@ class Engine:
             out: list[bytes] = []
             readers = [_thread(lambda: out.append(proc.proc.stdout.read()), name="gcodile-stdout"),
                        _thread(_read_progress, proc, on_progress, name="gcodile-stderr")]
-            timed_out = self._watch(proc, cancel, timeout, self.grace if grace is None else grace)
+            try:
+                timed_out = self._watch(proc, cancel, timeout, self.grace if grace is None else grace)
+            except BaseException:   # interrupted (KeyboardInterrupt, the add-on's own error): never leave it running
+                proc.end()
+                proc.reap(readers)
+                raise
             code = proc.reap(readers)
         finally:
             with contextlib.suppress(OSError):
@@ -759,7 +767,7 @@ class Session:
     # ------------------------------------------------------------ reading
 
     def _send(self, msg: dict) -> bool:
-        line = (json.dumps(msg, ensure_ascii=True, separators=(",", ":")) + "\n").encode("ascii")
+        line = (json.dumps(msg, ensure_ascii=True, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
         with self._write:
             try:
                 stdin = self.proc.proc.stdin

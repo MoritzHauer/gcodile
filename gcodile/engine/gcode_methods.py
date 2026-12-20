@@ -12,6 +12,7 @@ path for both: `gcodile check` calls it too.
 from __future__ import annotations
 
 import base64
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,7 +56,7 @@ def load(machine_id: str) -> Machine:
 
 
 def _number(v: Any) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def _request(params: dict, verb: str) -> tuple[str, str, Stock, str]:
@@ -106,7 +107,7 @@ def simulate(params: dict, ctx: Context) -> dict:
     if not isinstance(wanted, list) or any(p != "removal" for p in wanted):
         raise BadRequest("gcode.simulate: previews must be a list of preview names; this engine has \"removal\"")
     name = params.get("name", "gcode")
-    if not isinstance(name, str) or not name or any(c in name for c in "/\\") or name.startswith("."):
+    if not isinstance(name, str) or not name or any(c in name for c in "/\\:\x00") or name.startswith("."):
         raise BadRequest("gcode.simulate: name must be a plain file name without a folder")
     ins = _inspect(params, "simulate", ctx)
     ctx.cancel.check()

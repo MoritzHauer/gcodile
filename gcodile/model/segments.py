@@ -38,6 +38,9 @@ def _point(v: object, where: str) -> Point:
     return float(v[0]), float(v[1])
 
 
+MAX_ARC_POINTS = 100_000   # one arc at most; a full turn of 1 m radius at 1 µm takes about 2200
+
+
 def _arc(a: Point, b: Point, bulge: float, tol: float) -> list[Point]:
     """The points after `a` of the arc from `a` to `b` whose bulge is tan(angle / 4)."""
     chord = math.dist(a, b)
@@ -51,8 +54,16 @@ def _arc(a: Point, b: Point, bulge: float, tol: float) -> list[Point]:
     ux, uy = (b[0] - a[0]) / chord, (b[1] - a[1]) / chord
     off = (chord / 2) / math.tan(theta / 2)
     cx, cy = mx - uy * off, my + ux * off
-    step = 2 * math.acos(max(-1.0, 1 - tol / r)) if tol < r else math.pi / 2
-    n = max(1, math.ceil(abs(theta) / max(step, 1e-9)))
+    if tol >= r:
+        step = math.pi / 2
+    elif tol / r > 1e-6:
+        step = 2 * math.acos(1 - tol / r)
+    else:   # 1 - tol / r loses its digits here (and is 1.0 below 1e-16): the same angle, without the cancellation
+        step = 4 * math.asin(math.sqrt(tol / (2 * r)))
+    n = max(1, math.ceil(abs(theta) / step))
+    if n > MAX_ARC_POINTS:
+        raise SegmentError(f"an arc of radius {r:g} mm would need {n} points at tolerance {tol:g} mm; "
+                           "give a larger tolerance")
     a0 = math.atan2(a[1] - cy, a[0] - cx)
     pts = [(cx + r * math.cos(a0 + theta * i / n), cy + r * math.sin(a0 + theta * i / n)) for i in range(1, n)]
     return [*pts, b]

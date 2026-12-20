@@ -4,6 +4,7 @@ description = "Headless WebAssembly harness (ADR 0014): the phase 4 core crates'
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 # A leaf crate (scripts/check_rust_layers.py, LEAF_CRATES): it alone defines the getrandom hook of its .wasm (K13).

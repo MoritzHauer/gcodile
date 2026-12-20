@@ -13,7 +13,7 @@
     "engine": {"type": "string", "minLength": 1, "description": "The engine's version (the gcodile package version)."},
     "format": {"const": "gcodile-job", "description": "Handshake: the job document's format name."},
     "reads": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1},
-              "description": "Handshake: the job.json versions this engine reads (the same list as documents.job)."},
+              "description": "Handshake: the job.json versions `gcodile package` reads (1 and 2; documents.job adds 3, which engine call and serve read)."},
     "progress": {"const": true, "description": "Handshake: `gcodile package --progress` exists."},
     "settings": {"type": "integer", "minimum": 1, "description": "Handshake: the version of `gcodile settings` (ADR 0008)."},
     "vbits": {

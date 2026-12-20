@@ -47,7 +47,7 @@ from shapely.ops import substring, unary_union
 from .config import Machine, Stock, load_machine, load_tools
 from .job import Built, Job, Output, resolved, toolpaths_of
 from .laser.build import build_layer
-from .mpl import agg
+from .mpl import agg, locked
 from .nest import Part
 from .ops import Pocket, Profile, Tabs, prepare_pockets
 from .problems import Finding, InputError, Unsupported
@@ -624,6 +624,7 @@ AXLE = "#5a3f2c"
 BURN = "#3b2618"   # laser engraving on wood
 
 
+@locked
 def render_stack(title: str, planes, positions, path: Path) -> None:
     """Front views at the motion positions, and an exploded view of the stack."""
     agg()
@@ -713,6 +714,7 @@ def _draw_exploded(ax, planes, yaw: float = 35.0, pitch: float = 18.0) -> None:
     ax.axis("off")
 
 
+@locked
 def render_pieces(title: str, pieces: list[Piece], path: Path, columns: int = 9) -> None:
     """The loose pieces from the front, in rows: each one's front part with its paint and pockets, the
     pockets of the parts behind it dashed (e.g. a magnet inside), and its narrowest width."""

@@ -532,13 +532,14 @@ class Drill:
         todo = list(dict.fromkeys((float(p[0]), float(p[1])) for p in self.points))
         if not todo:
             raise InputError(f"{self.label}: no point to drill")
-        n_pecks = int(np.ceil(self.depth / peck - 1e-9)) if peck > 0 else 1
+        n_pecks = max(1, int(np.ceil(self.depth / peck - 1e-9))) if peck > 0 else 1
         levels = [-self.depth * (i + 1) / n_pecks for i in range(n_pecks)]
         pts = np.array(todo)
         here = pts[_left_top(pts)]
         moves = [Move.at(here, safe)]
         left = list(range(len(pts)))
         while left:
+            cancels.check()   # a hole
             d = np.linalg.norm(pts[left] - here, axis=1)
             near = [left[i] for i in np.flatnonzero(d <= d.min() + TIE)]
             j = near[_left_top(pts[near])]

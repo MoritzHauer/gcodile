@@ -4,6 +4,7 @@ description = "SVG and DXF bytes to plain data (phase 5b): the SVG reader is the
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 # A core crate (ADR 0014): it reads text it is given and does no I/O. It reaches gcodile-model only (the `Point2`

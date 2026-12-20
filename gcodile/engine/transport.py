@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..model import cancel as cancels
 from ..model.cancel import Cancelled
 from ..model.errors import InputError
 from . import (
@@ -112,8 +113,8 @@ def dispatch(method: str, params: Any, ctx: Context) -> Outcome:
         return Outcome(error=bad_request(BadRequest(f"{method}: params must be a JSON object, not "
                                                     f"{type(params).__name__}")))
     try:
-        ctx.cancel.check()
-        out = handler(params, ctx)
+        with cancels.using(ctx.cancel):   # every handler's long loops see the request's token (`cancels.check()`)
+            out = handler(params, ctx)
     except BadRequest as e:
         return Outcome(error=bad_request(e))
     except Cancelled:
@@ -124,7 +125,20 @@ def dispatch(method: str, params: Any, ctx: Context) -> Outcome:
         return Outcome(error=fault(method, e))
     if not isinstance(out, dict):
         return Outcome(error=fault(method, TypeError(f"{method} answered {type(out).__name__}, not an object")))
+    try:
+        dumps(out)   # a value JSON cannot carry (NaN, an object) is the engine's bug: answer a fault, never no answer
+    except (TypeError, ValueError) as e:
+        return Outcome(error=fault(method, e))
     return Outcome(result=out)
+
+
+def _no_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not JSON (RFC 8259 has no NaN or Infinity)")
+
+
+def loads(text: str) -> Any:
+    """Strict JSON: `NaN`, `Infinity` and `-Infinity`, which Python's reader takes, are refused."""
+    return json.loads(text, parse_constant=_no_constant)
 
 
 def dumps(obj: Any) -> str:

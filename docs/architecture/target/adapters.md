@@ -156,7 +156,7 @@ checker, V-carve and inlay, verified hobby-machine profiles and setup sheets. Th
 - **Why F1 first:** what FreeCAD has that gcodile lacks is adaptive clearing, helix, drilling, dogbones, and lead-in
   and lead-out. Only adaptive clearing is expensive to build. With F1 a FreeCAD user gets FreeCAD's adaptive
   clearing *and* gcodile's independent check, and neither project depends on the other.
-- **Licence:** FreeCAD is LGPL-2.1, so the addon may carry any licence (OD6).
+- **Licence:** FreeCAD is LGPL-2.1, so the addon may carry any licence; it carries gcodile's MIT (ADR 0018).
 - **Exit gate:** F1 checks a file posted by FreeCAD CAM on the Shapeoko profile.
 
 ## SolidCraft (new; external in phase 3, in-app in phase 5b)
@@ -225,9 +225,10 @@ bench cases built for WebAssembly before release. Results stay under 1 MiB becau
 It gets its own ADR then (planned ADR 0019).
 
 **Licence:** SolidCraft is MIT OR Apache-2.0, at the user's option. A separately distributed component talks to
-SolidCraft across the WIT boundary and does not link its code, so it may carry gcodile's own licence, whatever OD6
-decides. Code taken into SolidCraft's own tree would need MIT OR Apache-2.0. Whether SolidCraft would bundle a
-separately licensed component is not known (OD6).
+SolidCraft across the WIT boundary and does not link its code, so it may carry gcodile's own licence, MIT
+([ADR 0018](../adr/0018-licence-mit.md)). Code taken into SolidCraft's own tree would need MIT OR Apache-2.0. Whether
+SolidCraft would bundle a separately licensed component is not known. A component built from `gcodile-geom` contains
+its LGPL-2.1 GEOS ports (D32).
 
 ## The next hosts, ranked
 

@@ -1049,7 +1049,7 @@ def load_findings_schema() -> dict[str, Any]:
 
 
 CONTRACT_SCHEMAS = ("result", "inlay-result", "progress", "pair", "settings", "project", "hello", "library", "job-v3",
-                    "result-v3", "pair-result-v3")
+                    "result-v3", "pair-result-v3", "opkind")
 
 
 def load_schema(name: str) -> dict[str, Any]:

@@ -23,6 +23,7 @@ exclude = [
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.90"
+license = "MIT"   # ADR 0018; gcodile-geom overrides it (its GEOS ports are LGPL-2.1-only)
 publish = false
 
 [workspace.dependencies]

@@ -230,6 +230,11 @@ def clear(params: dict, ctx: Context) -> dict:
 
 # ---------------------------------------------------------------- the files
 
+def _own_stage(name: str) -> re.Pattern[str]:
+    """The staging folders of job `name` exactly: job `t` never matches job `t-2`'s folder."""
+    return re.compile(re.escape(STAGE + name) + "-[a-z0-9_]{8}")
+
+
 def clear_job(out: Path, name: str) -> None:
     """Remove exactly the files of job `name` in `out`: what `package.clear` matches, its result, its staging
     folders. Nothing else."""
@@ -237,7 +242,7 @@ def clear_job(out: Path, name: str) -> None:
         return
     package.clear(out, name)
     (out / RESULT.format(name=name)).unlink(missing_ok=True)
-    own = re.compile(re.escape(STAGE + name) + "-[a-z0-9_]{8}")
+    own = _own_stage(name)
     for d in out.glob(STAGE + "*"):
         if own.fullmatch(d.name) and d.is_dir():
             shutil.rmtree(d, ignore_errors=True)
@@ -248,12 +253,13 @@ def _remove_stale_stages(out: Path, name: str) -> None:
     if not out.is_dir():
         return
     now = time.time()
+    own = _own_stage(name)
     for d in out.glob(STAGE + "*"):
         try:
             old = now - d.stat().st_mtime > STALE
         except OSError:
             continue
-        if d.is_dir() and (old or d.name.startswith(f"{STAGE}{name}-")):
+        if d.is_dir() and (old or own.fullmatch(d.name)):
             shutil.rmtree(d, ignore_errors=True)
 
 

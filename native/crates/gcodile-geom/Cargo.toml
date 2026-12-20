@@ -3,6 +3,7 @@ name = "gcodile-geom"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license = "MIT AND LGPL-2.1-only"
 publish.workspace = true
 
 # ADR 0016: i_overlay (the overlay engine behind geo's booleans and buffers) lives only here, and no i_overlay type

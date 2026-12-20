@@ -19,6 +19,7 @@ the pair. The answer is the v3 result (`results.result`) with the pair's own key
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 from typing import Any
 
@@ -191,7 +192,8 @@ def clear(params: dict, ctx: Context) -> dict:
     if not isinstance(params, dict):
         raise BadRequest("The params of a pair method must be a JSON object.")
     out = _out(ctx, "pair.clear")
-    removed = [p.name for p in pkg.owned(out)] if out.is_dir() else []
+    before = set(os.listdir(out)) if out.is_dir() else set()
     if out.is_dir():
         pkg.clear(out)
-    return result(True, [], input_digest=digest(params), removed=removed)
+    after = set(os.listdir(out)) if out.is_dir() else set()   # the stale staging folders it removed count too
+    return result(True, [], input_digest=digest(params), removed=sorted(before - after))

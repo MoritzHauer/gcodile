@@ -126,6 +126,10 @@ def read(params: Any) -> JobDoc:
         if not isinstance(op, dict):
             raise _bad(f"operation {i} must be an object")
         _need(op, "kind", str, f"operation {i}")
+        if op.get("depth") is not None:   # every version: a depth is a number (null or missing: the default)
+            _need(op, "depth", float, f"operation {i}")
+    _need(params, "name", str, "the job", optional=True)
+    _need(params, "options", dict, "the job", optional=True)
     if version in (1, 2):
         _need(params, "cutter", str, "the job")
         for i, op in enumerate(ops):

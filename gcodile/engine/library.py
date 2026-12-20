@@ -114,7 +114,7 @@ LISTS = {"machines": lambda: [machine(m) for m in machine_ids()], "cutters": _al
 @method("library.list")
 def list_(params: dict, ctx: Context) -> dict:
     kinds = params.get("kinds", list(KINDS))
-    if not isinstance(kinds, list) or not kinds or any(k not in KINDS for k in kinds):
+    if not isinstance(kinds, list) or not kinds or any(not isinstance(k, str) or k not in KINDS for k in kinds):
         raise BadRequest(f"library.list: kinds must be a list of {', '.join(KINDS)}")
     out: dict[str, Any] = {"ok": True}
     for k in KINDS:

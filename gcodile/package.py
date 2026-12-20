@@ -250,8 +250,11 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
                                     "job.region.open", i, f"{what} needs a closed shape, but this one is open. "
                                     "Close it, or engrave along the line instead."))
             continue
-        shape = Polygon(op["outer"], op.get("holes", []))
-        if not shape.is_valid or shape.area <= 0:
+        try:   # a ring of fewer than three points (a closed back-and-forth line, a dot) is no shape: refuse it
+            shape: Polygon | None = Polygon(op["outer"], op.get("holes", []))
+        except (ValueError, TypeError, IndexError):
+            shape = None
+        if shape is None or not shape.is_valid or shape.area <= 0:
             problems.append(Problem("The shape crosses itself or its parts overlap. Redraw it so the outline "
                                     "never crosses itself (Path > Union can help).", label, "job.region.invalid", i,
                                     "The shape crosses itself or its parts overlap. Redraw it so the outline never "

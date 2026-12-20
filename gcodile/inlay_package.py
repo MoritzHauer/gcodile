@@ -32,7 +32,7 @@ from .medial import backends, polygons
 from .model import cancel as cancels
 from .model.cancel import NEVER, CancelToken
 from .model.findings import canonical_code
-from .mpl import agg
+from .mpl import agg, locked
 from .problems import InputError
 
 VONLY_LIMIT = 90.0      # minutes a pair cut with the V-bit alone may take
@@ -205,7 +205,7 @@ def make_inlay_package(spec: InlaySpec, out: Path, allow_long_job: bool = False,
             step("Writing the files", None)
             names = sorted(p.name for p in stage.iterdir())
             res.manifest = {n: _sha(stage / n) for n in names}
-            for n in names:
+            for n in sorted(names, key=lambda n: n == "SETUP.md"):   # the setup sheet last (protocol-v3.md)
                 os.replace(stage / n, out / n)
             if changed_files_of(res.manifest, out):
                 res.ok = False
@@ -564,6 +564,7 @@ def _section(ax, plan: InlayPlan, fit: FitReport, p: Preview, j: int) -> None:
     ax.legend(loc="upper right", fontsize=7)
 
 
+@locked
 def pictures(plan: InlayPlan, fit: FitReport, p: Preview, folder: Path) -> list[str]:
     """Write the pair's pictures into `folder`; returns their names."""
     agg()

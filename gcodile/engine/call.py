@@ -35,7 +35,7 @@ from . import (
     Context,
     Progress,
 )
-from .transport import dispatch, dumps, error, load_methods
+from .transport import dispatch, dumps, error, load_methods, loads
 
 PROGRESS = "gcodile-progress "   # as `package.PROGRESS`: the prefix the extensions look for
 
@@ -92,7 +92,7 @@ EXIT_FOR_ERROR = {PARSE_ERROR: EXIT_BAD_REQUEST, METHOD_NOT_FOUND: EXIT_BAD_REQU
 
 def _read_params(params_file: Path | None) -> object:
     text = params_file.read_text(encoding="utf-8") if params_file is not None else sys.stdin.buffer.read().decode("utf-8")
-    return json.loads(text) if text.strip() else {}
+    return loads(text) if text.strip() else {}
 
 
 def main(method: str, params_file: Path | None = None, out_dir: Path | None = None) -> int:

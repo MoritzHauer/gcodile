@@ -197,8 +197,8 @@ after protocol v3 freezes in phase 2; `inlay` in phase 6 ([roadmap.md](roadmap.m
 
 ## Open decisions
 
-These belong to the owner. OD2, OD3, OD5, OD8 and OD9 are answered and OD1 is partially answered; the remaining rows (OD4,
-OD6 and OD7) are still open and proceed on the default named in each row until the owner answers. Every part of these
+These belong to the owner. OD2, OD3, OD5, OD6, OD8 and OD9 are answered and OD1 is partially answered; the remaining rows (OD4
+and OD7) are still open and proceed on the default named in each row until the owner answers. Every part of these
 docs that depends on one points here by its id.
 
 | Id | Question | Status | What depends on it |
@@ -208,7 +208,7 @@ docs that depends on one points here by its id.
 | OD3 | Is the dictated "SolidCraft" the open-source Rust CAD `tangency-labs/solidcraft`? | **Answered: yes, `tangency-labs/solidcraft`.** | The SolidCraft external adapter in phase 3, the in-app component in phase 5b, and the SolidCraft plugin memory/fuel ceilings checked in phase 4 and phase 5a. |
 | OD4 | Does gcodile stay the engine, or does FreeCAD CAM become it? | **Open decision, planned on: gcodile stays the engine.** FreeCAD is a host whose CAM files gcodile checks | The FreeCAD slices in [adapters.md](adapters.md) |
 | OD5 | With one developer the work runs one track at a time. Does the Rust core come before or after protocol v3 and the adapters? | **Answered: Rust core first**, planned before built | The order chart in [roadmap.md](roadmap.md): minimal phase 1 prerequisites (phase 1a) run first, followed directly by phase 4 (Rust strangler kernels) and phase 5a (WebAssembly-clean milling core). Remaining phase 1 seams (phase 1b), protocol v3 on the Python engine (phase 2), Rust transports and the SolidCraft component (phase 5b), and the host adapters (phase 3) follow. Parallel tracks only with agent-assisted implementation, still bounded by one maintainer's review |
-| OD6 | Under which licence is gcodile published? | **Open decision.** No licence is chosen, no LICENSE file exists, nothing is published until the owner answers. The facts are below. | Publishing in phase 3 and later (releases, phase 4's wheel); SolidCraft in-tree contribution; reuse of MIT code; porting GPL code. Phases 1 and 2 do not depend on it |
+| OD6 | Under which licence is gcodile published? | **Answered: MIT** (`LICENSE` since #74, 2026-12-11; confirmed by the owner 2026-12-20, [ADR 0018](../adr/0018-licence-mit.md)). The GEOS ports in `native/crates/gcodile-geom` keep LGPL-2.1-only; bundled icons and fonts keep their own licences. The facts the decision rests on are below. | Publishing in phase 3 and later (releases, phase 4's wheel); SolidCraft in-tree contribution; reuse of MIT code; porting GPL code. Phases 1 and 2 do not depend on it |
 | OD7 | How does a beginner get the engine? | **Open decision, planned on: a separate engine install** (a binary archive, or pipx), as the plan assumes | Whether quality goal Q2 holds (no-terminal install and the sample built in under 10 minutes, [01-introduction-and-goals.md](../01-introduction-and-goals.md)). The alternative is a pinned, checksummed download on first use by the FreeCAD and Inkscape add-ons, which is an outward network call. Either way it covers macOS notarization and Windows code signing. Due before phase 3 publishes anything |
 | OD8 | With `job.py` not a priority (OD2), does the Python-to-Rust binding (the PyO3 crate `gcodile-py`) stay anyway, or is it dropped for a core behind the JSON protocol only? | **Answered: keep for now.** The PyO3 binding (`gcodile-py`) is kept for now as the bridge that lets today's Python engine—and so the Inkscape extension—use the Rust kernels from phase 4, and lets the existing Python tests check them directly, with no promise that the `job.py` Python API stays stable. "For now" means the owner may revisit dropping it for a core behind the JSON protocol only later. | `gcodile-py`, phase 4's strangler dispatch and the 744 tests as a direct oracle (plus phase 5b's in-process `call(method, json)` for Python hosts); cost unchanged. Dropping it later would save about 4-6 pd (**ESTIMATE**) of binding work, at the cost of the direct test oracle and reaching users only once the Rust engine replaces the Python one behind protocol v3. |
 | OD9 | Does DXF get a Python reader to match, or is it Rust-only? | **Answered 2026-12-19: Rust-only.** `gcodile-formats` reads ASCII DXF (LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC, ELLIPSE; units from `$INSUNITS`; other entities warned about, not read) with no Python twin, no parity test and no recorder. Rust and Python features may diverge from here; the proof is hand-derived tests | `gcodile-formats` ([05-building-blocks.md](../05-building-blocks.md)), phase 5b in [roadmap.md](roadmap.md), the file-pipelines row of [adapters.md](adapters.md) |
@@ -219,8 +219,7 @@ Windows, macOS and Linux and one maintainer (risk K11).
 
 ### The licence facts (OD6)
 
-What each candidate allows, for the routes in this plan. These are facts for the owner's decision; the docs recommend
-no licence.
+What each candidate allows, for the routes in this plan: the facts behind the owner's decision for MIT ([ADR 0018](../adr/0018-licence-mit.md)).
 
 | Licence | Inkscape extension | FreeCAD addon | SolidCraft plugin, distributed separately | Bundled by SolidCraft | SolidCraft in-tree | Static Rust and WebAssembly linking | Embedded in-process or as static WebAssembly inside a permissive host (a CNCjs widget, a Rayforge add-on, a browser app) | Reuse MIT code (for example raygeo) | Port GPL code (F-Engrave's clean-up) |
 |---|---|---|---|---|---|---|---|---|---|
