@@ -2,7 +2,8 @@
 //!
 //! DXF exists only here (owner decision of 2026-12-19): there is no Python twin to match, so the tests are derived
 //! by hand. Read: LINE, LWPOLYLINE and POLYLINE/VERTEX/SEQEND (2D, bulge arcs, closed flag), CIRCLE, ARC and
-//! ELLIPSE (also partial). Every other entity type adds one `warnings` line with a count. Binary DXF is refused.
+//! ELLIPSE (also partial), in Model Space only. Every other entity type, 3D polylines and meshes, and the entities in
+//! Paper Space (group 67 = 1: title blocks, borders) add one `warnings` line each with a count. Binary DXF is refused.
 //!
 //! Separate LINE and ARC entities are **not** joined into loops here; that is the caller's job.
 
@@ -42,7 +43,8 @@ pub struct DxfFile {
     pub paths: Vec<DxfPath>,
     /// Things that make the file unsafe to judge (bad group codes or values, binary DXF).
     pub problems: Vec<String>,
-    /// Entity types not read, with counts, and entities skipped for their extrusion.
+    /// Entity types not read, with counts, and entities skipped for their extrusion, as 3D polylines or meshes, or
+    /// for being in Paper Space.
     pub warnings: Vec<String>,
     /// Assumptions, e.g. unitless read as mm.
     pub notes: Vec<String>,
@@ -137,9 +139,11 @@ impl<'a> Rec<'a> {
 
 enum Skip {
     Problem(String),
-    /// An extrusion other than 0,0,1 and 0,0,-1.
-    Extrusion,
+    /// A readable entity that is not read, with the reason for its `warnings` line.
+    Unread(&'static str),
 }
+
+const EXTRUSION: &str = "extrusion other than 0,0,1 and 0,0,-1";
 
 /// `$INSUNITS` to mm per unit; `None` for a code that is not supported.
 fn unit_mm(code: i64) -> Option<(f64, &'static str)> {
@@ -270,7 +274,8 @@ pub fn read_dxf(text: &str) -> DxfFile {
     f.mm_per_unit = scale;
 
     let mut unsupported: BTreeMap<String, usize> = BTreeMap::new();
-    let mut extruded: BTreeMap<String, usize> = BTreeMap::new();
+    let mut skipped: BTreeMap<(String, &str), usize> = BTreeMap::new();
+    let mut paper = 0usize;
     let mut section = "";
     let mut seen_entities = false;
     let mut i = 0;
@@ -289,7 +294,14 @@ pub fn read_dxf(text: &str) -> DxfFile {
             }
             _ => {}
         }
-        if section != "ENTITIES" {
+        if section != "ENTITIES" || r.name == "SEQEND" {
+            continue;
+        }
+        if r.text(67).is_some_and(|v| v.parse::<i32>() == Ok(1)) {
+            paper += 1;
+            if r.name == "POLYLINE" {
+                vertices(&recs, &mut i);
+            }
             continue;
         }
         let (kind, result) = match r.name {
@@ -299,17 +311,9 @@ pub fn read_dxf(text: &str) -> DxfFile {
             "ARC" => ("ARC", arc(r, scale)),
             "ELLIPSE" => ("ELLIPSE", ellipse(r, scale)),
             "POLYLINE" => {
-                let mut verts = Vec::new();
-                while i < recs.len() && recs[i].name == "VERTEX" {
-                    verts.push(&recs[i]);
-                    i += 1;
-                }
-                if i < recs.len() && recs[i].name == "SEQEND" {
-                    i += 1;
-                }
-                ("POLYLINE", polyline(r, &verts, scale))
+                let verts = vertices(&recs, &mut i);
+                ("POLYLINE", polyline(r, verts, scale))
             }
-            "SEQEND" => continue,
             other => {
                 *unsupported.entry(other.to_owned()).or_default() += 1;
                 continue;
@@ -332,7 +336,7 @@ pub fn read_dxf(text: &str) -> DxfFile {
             }
             Ok(None) => {}
             Err(Skip::Problem(m)) => f.problem(m),
-            Err(Skip::Extrusion) => *extruded.entry(kind.to_owned()).or_default() += 1,
+            Err(Skip::Unread(why)) => *skipped.entry((kind.to_owned(), why)).or_default() += 1,
         }
     }
     if !seen_entities && f.problems.is_empty() {
@@ -342,12 +346,27 @@ pub fn read_dxf(text: &str) -> DxfFile {
         f.warnings
             .push(format!("{n} {k} not read (entity type not supported)"));
     }
-    for (k, n) in extruded {
-        f.warnings.push(format!(
-            "{n} {k} skipped (extrusion other than 0,0,1 and 0,0,-1)"
-        ));
+    for ((k, why), n) in skipped {
+        f.warnings.push(format!("{n} {k} skipped ({why})"));
+    }
+    if paper > 0 {
+        f.warnings
+            .push(format!("{paper} entities in paper space not read"));
     }
     f
+}
+
+/// The VERTEX records after a POLYLINE at `recs[*i]` and its SEQEND, if any; `*i` moves past them.
+fn vertices<'r, 'a>(recs: &'r [Rec<'a>], i: &mut usize) -> &'r [Rec<'a>] {
+    let start = *i;
+    while *i < recs.len() && recs[*i].name == "VERTEX" {
+        *i += 1;
+    }
+    let verts = &recs[start..*i];
+    if *i < recs.len() && recs[*i].name == "SEQEND" {
+        *i += 1;
+    }
+    verts
 }
 
 /// 1..=255 stays; BYBLOCK (0), BYLAYER (256), layer-off (negative: its magnitude) and the rest are mapped.
@@ -365,7 +384,7 @@ fn normal(r: &Rec) -> Result<f64, Skip> {
     let (x, y, z) = (r.or(210, 0.0)?, r.or(220, 0.0)?, r.or(230, 1.0)?);
     let len = (x * x + y * y + z * z).sqrt();
     if len < 1e-12 {
-        return Err(Skip::Extrusion);
+        return Err(Skip::Unread(EXTRUSION));
     }
     let (x, y, z) = (x / len, y / len, z / len);
     if x.abs() < 1e-9 && y.abs() < 1e-9 {
@@ -376,7 +395,7 @@ fn normal(r: &Rec) -> Result<f64, Skip> {
             return Ok(-1.0);
         }
     }
-    Err(Skip::Extrusion)
+    Err(Skip::Unread(EXTRUSION))
 }
 
 /// A finished path: the OCS x mirrored for a `0,0,-1` normal, and the closed ring's repeated end dropped.
@@ -578,12 +597,11 @@ fn lwpolyline(r: &Rec, k: f64) -> Res {
     path(chain(&v, closed), closed, nz)
 }
 
-fn polyline(r: &Rec, verts: &[&Rec], k: f64) -> Res {
+fn polyline(r: &Rec, verts: &[Rec], k: f64) -> Res {
     let flags = r.num(70)?.map_or(0, |f| f as i64);
     if flags & (8 | 16 | 64) != 0 {
-        return Err(Skip::Problem(
-            "POLYLINE: 3D polylines and meshes are not read".to_owned(),
-        ));
+        // 3D polyline (8), 3D polygon mesh (16), polyface mesh (64): read flat they would be wrong, so not at all
+        return Err(Skip::Unread("3D polyline or mesh"));
     }
     let nz = normal(r)?;
     let mut v: Vec<[f64; 3]> = Vec::new();
