@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/job-v3.schema.json",
+  "title": "gcodile job document, version 3",
+  "description": "The job document of protocol v3 (docs/architecture/target/protocol-v3.md, 'How v3 generalizes job.json v2'), read by the engine's job.validate, job.plan and job.package (`gcodile/engine/jobdoc.py`). Versions 1 and 2 are `gcodile/data/job.schema.json` and stay as they are. This schema is strict (no unknown keys) for the producers' conformance tests; the engine's reader allows unknown keys and ignores them, but refuses an operation kind it does not know with a finding. Units are mm; X0 Y0 is the front-left stock corner, Y points to the back, Z0 the stock top.",
+  "type": "object",
+  "required": ["format", "version", "units", "stock", "machine", "operations"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "gcodile-job"},
+    "version": {"const": 3},
+    "units": {"const": "mm"},
+    "name": {"type": "string", "description": "The file names' stem; default \"router\"."},
+    "stock": {
+      "type": "object",
+      "required": ["width", "height", "thickness"],
+      "additionalProperties": false,
+      "properties": {
+        "width": {"type": "number"},
+        "height": {"type": "number"},
+        "thickness": {"type": "number"}
+      }
+    },
+    "cutter": {"type": "string", "description": "The flat cutter of every operation that names none. May be left out when every machining operation names its own."},
+    "machine": {"type": "string"},
+    "dialect": {"type": "string", "description": "The controller dialect the host expects (`gcodile/data/dialects/<id>.toml`); refused when the machine writes another."},
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tabs": {"type": "boolean", "description": "Holding tabs on through cuts; default true."},
+        "air_frame": {"type": "boolean", "description": "Trace the outer bound 3 mm above the board first; default false."}
+      }
+    },
+    "tolerance": {"$ref": "#/$defs/tolerance"},
+    "close": {"$ref": "#/$defs/close"},
+    "operations": {"type": "array", "items": {"$ref": "#/$defs/operation"}}
+  },
+  "$defs": {
+    "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "points": {"type": "array", "items": {"$ref": "#/$defs/point"}},
+    "rings": {"type": "array", "items": {"$ref": "#/$defs/points"}},
+    "tolerance": {"type": "number", "exclusiveMinimum": 0, "description": "mm: curves are flattened to within this of the curve; default 0.05."},
+    "close": {"type": "number", "exclusiveMinimum": 0, "description": "mm: a subpath whose end is this close to its start is closed; default 0.01."},
+    "line": {
+      "type": "object", "required": ["to"], "additionalProperties": false,
+      "description": "A straight line to `to`; as the first item of a subpath, its start point.",
+      "properties": {"to": {"$ref": "#/$defs/point"}}
+    },
+    "arc": {
+      "type": "object", "required": ["to", "bulge"], "additionalProperties": false,
+      "description": "An arc to `to`, endpoint-anchored: bulge = tan(sweep / 4), positive counter-clockwise; 1 is a half circle.",
+      "properties": {"to": {"$ref": "#/$defs/point"}, "bulge": {"type": "number"}}
+    },
+    "cubic": {
+      "type": "object", "required": ["to", "c1", "c2"], "additionalProperties": false,
+      "description": "A cubic Bezier to `to` with control points `c1` and `c2`.",
+      "properties": {"to": {"$ref": "#/$defs/point"}, "c1": {"$ref": "#/$defs/point"}, "c2": {"$ref": "#/$defs/point"}}
+    },
+    "subpath": {
+      "type": "array", "minItems": 1,
+      "prefixItems": [{"$ref": "#/$defs/line"}],
+      "items": {"oneOf": [{"$ref": "#/$defs/line"}, {"$ref": "#/$defs/arc"}, {"$ref": "#/$defs/cubic"}]}
+    },
+    "operation": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["cut_out", "cut_hole", "pocket", "engrave", "vcarve", "drill", "laser_cut", "laser_engrave"],
+                 "description": "drill, laser_cut and laser_engrave are kinds of protocol v3 that this engine refuses in a job with a finding (job.op.unsupported)."},
+        "id": {"type": ["string", "null"], "description": "The host's object: the shape_id findings point at."},
+        "label": {"type": "string"},
+        "cutter": {"type": "string", "description": "This operation's flat cutter (a V-carving's floor clearing); default the job's."},
+        "depth": {"type": "number"},
+        "bit": {"type": "string", "description": "vcarve: the V-bit's tool id."},
+        "clear": {"type": "boolean", "description": "vcarve: the flat cutter clears the floor; default true."},
+        "segments": {"type": "array", "items": {"$ref": "#/$defs/subpath"},
+                     "description": "The shape as exact curves. A cut or pocket takes the largest ring as its outline and the others as holes; a V-carving fills its rings even-odd; an engraving follows every subpath."},
+        "tolerance": {"$ref": "#/$defs/tolerance"},
+        "close": {"$ref": "#/$defs/close"},
+        "open": {"type": "boolean", "description": "With outer/holes or rings: some ring is not closed."},
+        "outer": {"$ref": "#/$defs/points"},
+        "holes": {"$ref": "#/$defs/rings"},
+        "lines": {"$ref": "#/$defs/rings"},
+        "rings": {"$ref": "#/$defs/rings"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"enum": ["pocket", "engrave", "vcarve"]}}},
+         "then": {"required": ["depth"]}},
+        {"if": {"properties": {"kind": {"const": "vcarve"}}},
+         "then": {"required": ["bit"], "anyOf": [{"required": ["segments"]}, {"required": ["rings"]}]}},
+        {"if": {"properties": {"kind": {"enum": ["cut_out", "cut_hole", "pocket"]}}},
+         "then": {"anyOf": [{"required": ["segments"]}, {"required": ["outer"]}]}},
+        {"if": {"properties": {"kind": {"const": "engrave"}}},
+         "then": {"anyOf": [{"required": ["segments"]}, {"required": ["lines"]}]}},
+        {"if": {"required": ["segments"]},
+         "then": {"not": {"anyOf": [{"required": ["outer"]}, {"required": ["holes"]}, {"required": ["lines"]},
+                                    {"required": ["rings"]}, {"required": ["open"]}]}}}
+      ]
+    }
+  }
+}
