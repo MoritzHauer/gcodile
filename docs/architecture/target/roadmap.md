@@ -356,7 +356,9 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     nesting, the plan sheet and phase 6's stacks, plates and inlays not yet;
   - full-pipeline headless `gcodile-wasm` Node.js smoke tests and full `B1`/`B2-clear` zero-WASI component linear
     memory, metered fuel and wall-time measurements against SolidCraft's plugin limits
-    ([adapters.md](adapters.md#solidcraft-new-external-in-phase-3-in-app-in-phase-5b));
+    ([adapters.md](adapters.md#solidcraft-new-external-in-phase-3-in-app-in-phase-5b)). **Measured** (2026-12-21,
+    [07-deployment.md](../07-deployment.md#whole-jobs-in-the-component-phase-5a)): memory fits the 128 MiB ceiling, B2
+    with the checker on is over the 100 G fuel ceiling, with `check: false` it is under; open point for the owner;
   - the tolerance gates re-run on the pure-Rust backend.
 - **Exit gate (5a)**:
   - the tolerance gates on every golden case that uses profile, pocket, trace, V-engrave or V-carve;

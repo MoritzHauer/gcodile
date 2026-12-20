@@ -12,12 +12,15 @@
 //! - The build's one `getrandom` hook (`__getrandom_v03_custom`, wasm32 only, risk K13): a fixed-seed PRNG, never
 //!   all zeros, deterministic per instance and call order. Only leaf crates define it, never a core crate.
 //!
+//! The `harness` feature (default) is the exports and the hook; a leaf that only wants [`api`] and [`job`] (the
+//! component smoke) turns it off.
+//!
 //! A panic aborts: in a WebAssembly host it is a trap (`unreachable`), never a wrong answer.
 
 pub mod api;
 pub mod job;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "harness"))]
 mod abi;
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "harness"))]
 mod random;

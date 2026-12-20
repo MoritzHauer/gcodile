@@ -1,6 +1,6 @@
 [package]
 name = "gcodile-component-host"
-description = "Measures the zero-WASI component smoke (gcodile-component-smoke) in Wasmtime: fuel and peak linear memory on the B2 cases (ADR 0014, roadmap phase 4 step 4)"
+description = "Measures the zero-WASI component smoke (gcodile-component-smoke) in Wasmtime: fuel, peak linear memory and time on the B2 checker and medial axis, and on the whole-job `build` of the B1, B2-plain and B2-clear goldens (ADR 0014, roadmap phase 4 step 4)"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
@@ -13,5 +13,6 @@ publish = false
 [dependencies]
 flate2 = "1"
 gcodile-model = { version = "0.1.0", path = "../../crates/gcodile-model" }
+gcodile-wasm = { version = "0.1.0", path = "../../crates/gcodile-wasm", default-features = false }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 wasmtime = { version = "51", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }

@@ -215,6 +215,35 @@ routine can use billions. So the component's manifest asks for raised limits, an
 bench cases built for WebAssembly before release. Results stay under 1 MiB because previews travel as files
 ([protocol-v3.md](protocol-v3.md#previews-as-data)).
 
+**Measured envelope (phase 5a, 2026-12-21, ESTIMATE for other hosts).** The zero-WASI component's whole-job `build`
+(no fuel or memory cap, Wasmtime 51.0.1, Intel Core i5-6200U; every answer held to its golden; table and method in
+[07-deployment.md](../07-deployment.md#whole-jobs-in-the-component-phase-5a)):
+
+| Case | Checker on: fuel / peak memory / time | Checker off (`check: false`) |
+|---|---|---|
+| B1 `heart-profile` | 148.5 M / 2.9 MiB / 0.02 s | 121.0 M / 2.2 MiB / 0.02 s |
+| `star-clear` | 67.7 G / 97.9 MiB / 8.5 s | 43.0 G / 88.1 MiB / 4.9 s |
+| B2-plain | **115.1 G** / 24.5 MiB / 17.0 s | 11.3 G / 24.5 MiB / 1.6 s |
+| B2-clear | **228.0 G** / 52.4 MiB / 30.7 s | 95.6 G / 47.8 MiB / 11.8 s |
+
+Memory fits the 128 MiB ceiling everywhere, so a manifest that asks for 128 MiB covers every measured case. Fuel does
+not: no case, not even B1, fits the 10 M default, and **with the checker on B2-plain and B2-clear are over the 100 G
+fuel ceiling** (1.15x and 2.28x; B2-clear's 30.7 s is also over the 30 s command ceiling on this CPU). With
+`check: false` all five are under it, B2-clear at 95.6 G (95.6 % of the ceiling, so a slower or different build of
+the same code has little room). The checker's exact V-bit sweep is what costs (103.8 G of B2-plain, 132.4 G of
+B2-clear). The jobs of the sizes above take a raised manifest request in any case.
+
+**Open point for the owner (a V-carve of B2 size is over the ceiling with the checker on).** What the manifest or the
+host would have to do, none decided:
+- the in-app route runs `build` with `check: false` and the independent checker as a separate call (its own
+  fuel budget: 104.6 G for B2-plain's file, itself over the ceiling, see the next option);
+- the checker is split per file or per region so no single call exceeds the ceiling (the B2 V-bit sweep alone is
+  104.6 G on one file, so a file-level split does not help B2-plain: it would have to split inside the file or get a
+  cheaper sweep);
+- a ceiling raised above 100 G fuel and 30 s (SolidCraft's and the owner's decision);
+- or the checker is not run in-app for large V-carves, and the existing external route (`gcodile` as a program) checks
+  them.
+
 **Entry gate for the in-app route (phase 5b):**
 - in-app scope is confirmed (OD1);
 - phase 5a's host-agnostic milling core (built before `craft:plugin` reaches 1.0) passes its tolerance gates
