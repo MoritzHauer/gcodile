@@ -74,7 +74,7 @@ layers = [
     "gcode : post : check : sweep : heightmap : sim : inlay_fit : milled",
     "model : formats : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect : inlay_model : mpl : _native",
 ]
-ignore_imports = [
+ignored_imports = [
     "gcodile.inlay -> gcodile.job",   # D18: the inlay planner builds and resolves its two Jobs
     "gcodile.plan -> gcodile.job",    # D18: a sheet load holds its Job and Built
 ]
