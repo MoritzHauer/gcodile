@@ -25,9 +25,9 @@ knots are listed below the diagram.
 The diagram groups the modules by their layer in the `layers` contract (rule 2 below) and draws the runtime
 imports between the groups (top-level and function-local imports; `TYPE_CHECKING` imports are left out). The
 order is entry > engine adapters and services > build > generators and laser > dialect and verifier > model and io.
-Generators may use the dialect (the inlay planner writes and parses G-code), the dialect and the verifier never
-import a generator (rules 1 and 2). Red edges go against that order. Left out for readability: the entry points also
-import from the build, generators, verifier, io and model groups.
+Generators may use the dialect (the inlay planner writes and parses G-code) but not the verifier (rule 5); the
+dialect and the verifier never import a generator (rules 1 and 2). Red edges go against that order. Left out for
+readability: the entry points' edges to the build, generators, io and model groups.
 
 ```mermaid
 flowchart TB
@@ -117,13 +117,18 @@ These rules are `import-linter` contracts in `[tool.importlinter]` of `pyproject
    `raster`, `dialect`, `inlay_model`, `mpl`, `_native`.
 3. **No cycles** (`acyclic`) between the modules of a package.
 4. **Inkscape boundary** (`inkscape`): `inkscape/*` must not import `gcodile` (it runs in another Python).
+5. **Generators without the verifier** (`generators-verifier`): `ops`, `passes`, `vcarve`, `medial`, `inlay`,
+   `inlay_outline`, `stack_model`, `pieces`, `nest`, `plan` and `laser` must not import `check`, `sweep`, `heightmap`,
+   `sim`, `inlay_fit` or `milled`; rule 2 alone would allow it. What a generator makes is judged afterwards, as in Rust
+   (`gcodile-plan` -/-> `gcodile-verify`). Direct imports only (`allow_indirect_imports`): the paths through `job`
+   (`inlay` → `job` → `check`, `plan` → `job` → `sim`) are the D18 knot.
 
 Two imports break a rule today, both of rule 2 and both D18: `inlay` → `job` and `plan` → `job` (generators into
 the build). They are on the `layers` contract's ignore list with a comment naming the debt; the other contracts have
 no ignore list (D3, D4 and D16 took theirs with them). A new break goes on the contract's explicit ignore list with a
 comment naming its debt.
 
-What the contracts cover, and what they do not (`lint-imports`: 4 kept, 0 broken):
+What the contracts cover, and what they do not (`lint-imports`: 5 kept, 0 broken):
 - Rule 1 holds in both the import graph and at runtime for `gcode`, `check`, `sweep`, `heightmap` and `sim`:
   `gcode` imports only `dialect` (which imports only `model`) and `_native`; `heightmap` imports `gcode` and `model`; `check` imports `heightmap`,
   `sweep`, `gcode`, `dialect`, `model` and `problems` (`tests/test_imports.py` asserts `import gcodile.check` loads none of

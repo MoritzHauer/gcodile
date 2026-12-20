@@ -8,6 +8,7 @@ have; and the version policy of project.json.
 """
 import dataclasses
 import json
+import re
 from pathlib import Path
 
 import jsonschema
@@ -41,6 +42,7 @@ def test_every_contract_schema_ships_and_is_draft_2020_12():
 def test_pair_fixtures_validate_and_the_schema_refuses_what_the_reader_refuses():
     pair = json.loads((ROOT / "tests" / "fixtures" / "inlay-notch.json").read_text())
     valid("pair", pair)
+    valid("pair", {**pair, "base_thickness": 0, "plug_thickness": 0})   # the extension's --outline pair (ic.outline_data)
     valid("pair", json.loads((ROOT / "tests" / "golden" / "notch-inlay-nc" / "inlay_spec.json").read_text())["pair"])
     for bad in ({**pair, "version": 2}, {**pair, "colour": "red"}, {**pair, "regions": []},
                 {**pair, "regions": [{"outer": [[0, 0], [1, 0], [1, 1]], "depth": 2}]}):
@@ -132,5 +134,5 @@ def test_project_of_another_version_is_one_sentence(tmp_path, version, sentence)
     for folder, load in ((img.folder, wf.load), (pl.folder, plate.load)):
         path = folder / wf.STATE
         path.write_text(json.dumps({**json.loads(path.read_text()), "version": version}))
-        with pytest.raises(wf.WorkflowError, match=sentence.replace("(", r"\(").replace(".", r"\.")):
+        with pytest.raises(wf.WorkflowError, match=re.escape(sentence)):
             load(folder)

@@ -57,6 +57,7 @@
   },
   "$defs": {
     "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "range": {"description": "[min, max]", "type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
     "problem": {
       "type": "object",
       "description": "`inlay_model.InlayProblem.as_dict`: a message key from `inlay_model.MESSAGES` (registered as a legacy alias under pair.* in findings.schema.json), its sentence, the shape's label and, where known, the point (mm) it is about.",
@@ -110,7 +111,7 @@
         "numerical_budget_mm": {"type": "number"},
         "limit_mm": {"type": "number"},
         "flat_floor": {"type": "boolean"},
-        "floor_gap_mm": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/point"}]},
+        "floor_gap_mm": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/range"}]},
         "glue_gap_mm": {"type": "number"},
         "outline_change_mm": {"type": "number"},
         "seconds": {"type": "number"},

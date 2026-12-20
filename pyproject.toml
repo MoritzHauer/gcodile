@@ -61,6 +61,15 @@ forbidden_modules = ["gcodile.ops", "gcodile.passes", "gcodile.vcarve", "gcodile
                      "gcodile.plate"]
 
 [[tool.importlinter.contracts]]
+id = "generators-verifier"
+name = "The generators do not import the verifier: what they make is judged afterwards, as gcodile-plan -/-> gcodile-verify"
+type = "forbidden"
+source_modules = ["gcodile.ops", "gcodile.passes", "gcodile.vcarve", "gcodile.medial", "gcodile.inlay", "gcodile.inlay_outline",
+                  "gcodile.stack_model", "gcodile.pieces", "gcodile.nest", "gcodile.plan", "gcodile.laser"]
+forbidden_modules = ["gcodile.check", "gcodile.sweep", "gcodile.heightmap", "gcodile.sim", "gcodile.inlay_fit", "gcodile.milled"]
+allow_indirect_imports = true   # through job (job -> check, sim, milled) is the D18 knot: job is model and build at once
+
+[[tool.importlinter.contracts]]
 id = "layers"
 name = "Entry points > services > build > generators > dialect and verifier > model"
 type = "layers"
