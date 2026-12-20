@@ -54,14 +54,21 @@ forbidden_modules = ["gcodile.ops", "gcodile.passes", "gcodile.vcarve", "gcodile
 
 [[tool.importlinter.contracts]]
 id = "layers"
-name = "Entry points > workflows > generators > model"
+name = "Entry points > services > build > generators > dialect and verifier > model"
 type = "layers"
 containers = ["gcodile"]
+exhaustive = true   # every module of the package is in a layer (D17); tests/test_import_rules.py checks it too
 layers = [
     "__main__ : app",
-    "workflow : code : plate_service : plate : plate_layers : stack : inlay_package : package",
-    "ops : passes : vcarve : medial : inlay : inlay_model : inlay_outline : stack_model : pieces : nest : plan : laser.build",
-    "model : formats : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect",
+    "workflow : code : plate_service : plate : plate_layers : project : inlay_package : package",
+    "stack : job : design : report : viewer : project_build : parallel",
+    "ops : passes : vcarve : medial : inlay : inlay_outline : stack_model : pieces : nest : plan : laser",
+    "gcode : post : check : sweep : heightmap : sim : inlay_fit : milled",
+    "model : formats : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect : inlay_model : mpl : _native",
+]
+ignore_imports = [
+    "gcodile.inlay -> gcodile.job",   # D18: the inlay planner builds and resolves its two Jobs
+    "gcodile.plan -> gcodile.job",    # D18: a sheet load holds its Job and Built
 ]
 
 [[tool.importlinter.contracts]]
