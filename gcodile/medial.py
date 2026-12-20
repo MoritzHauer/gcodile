@@ -23,6 +23,7 @@ from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 
 from . import _native
+from .model import cancel as cancels
 from .model.geometry import Polygon2D, Region, Ring2D
 from .problems import InputError, Unsupported
 
@@ -177,12 +178,14 @@ def medial_paths_from_rings(region: Region, xy_error: float = 0.0001,
         raw_polys.append(rings)
         all_rings.extend(rings)
     native = _native.kernel("medial_paths")
+    cancels.check()
     if native is not None:
-        try:
+        try:   # one native call: it cannot be cancelled inside, so the token is checked before and after it
             raw = native([(rings[0], rings[1:]) for rings in raw_polys], float(xy_error),
                          None if max_rho is None else float(max_rho))
         except ValueError as err:
             raise InputError(str(err)) from None
+        cancels.check()
         return [MedialPath(np.asarray(xy, dtype=float).reshape(-1, 2), np.asarray(rho, dtype=float), int(a), int(b))
                 for xy, rho, a, b in raw]
     pyvoronoi = _engine()
@@ -214,6 +217,7 @@ def medial_paths_from_rings(region: Region, xy_error: float = 0.0001,
             for a, b in zip(pts[:-1], pts[1:]):
                 pv.AddSegment([[float(a[0]), float(a[1])], [float(b[0]), float(b[1])]])
     pv.Construct()
+    cancels.check()
     edges, cells = pv.GetEdges(), pv.GetCells()
     vertices = np.array([[v.X, v.Y] for v in pv.GetVertices()], dtype=float).reshape(-1, 2)
     shapely.prepare(shapely_region)
@@ -226,6 +230,8 @@ def medial_paths_from_rings(region: Region, xy_error: float = 0.0001,
 
     out: list[MedialPath] = []
     for i, e in enumerate(edges):
+        if i % 1024 == 0:
+            cancels.check()
         if not e.is_primary or e.start < 0 or e.end < 0 or i > e.twin:
             continue
         va, vb = vertices[e.start], vertices[e.end]

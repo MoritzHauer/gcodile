@@ -8,13 +8,14 @@ import numpy as np
 from .gcode import Program
 from .heightmap import auto_res, depth_and_surface, max_depth_of_cut, simulate, simulate_files
 from .model.types import StockData
-from .mpl import agg
+from .mpl import agg, locked
 
 PREVIEW_PX = 900  # cells along the longer side of a shaded preview: about what the figure shows
 
 __all__ = ["PREVIEW_PX", "auto_res", "depth_and_surface", "max_depth_of_cut", "render", "simulate", "simulate_files"]
 
 
+@locked
 def render(prog: Program, stock: StockData, heights: np.ndarray, extent, path, title: str = "",
            result: str = "Simulation: result") -> None:
     agg()

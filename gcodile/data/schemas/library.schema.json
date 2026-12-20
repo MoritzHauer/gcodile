@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/library.schema.json",
+  "title": "gcodile library answer",
+  "description": "The results of the protocol v3 methods `library.list` and `library.get` (`gcodile/engine/library.py`, ADR 0011): machines, cutters (V-bits included), materials and dialects as the engine uses them (shipped values with the local settings laid over them), each with its provenance (ADR 0012: flag VERIFY = an assumption, ESTIMATE = a rough number; `owned` = the owner has this cutter). Additive within protocol 3: readers ignore keys they do not know. This schema is strict on the envelope and the summaries (no unknown keys) so the engine's tests notice any change; an entry's `data` is the profile itself and follows the profile files.",
+  "oneOf": [{"$ref": "#/$defs/list"}, {"$ref": "#/$defs/get"}],
+  "$defs": {
+    "list": {
+      "type": "object",
+      "description": "library.list: the asked kinds (all by default), each a list of summaries.",
+      "required": ["ok"],
+      "minProperties": 2,
+      "additionalProperties": false,
+      "properties": {
+        "ok": {"const": true},
+        "machines": {"type": "array", "items": {"$ref": "#/$defs/machine"}},
+        "cutters": {"type": "array", "items": {"$ref": "#/$defs/cutter"}},
+        "materials": {"type": "array", "items": {"$ref": "#/$defs/material"}},
+        "dialects": {"type": "array", "items": {"$ref": "#/$defs/dialect"}}
+      }
+    },
+    "get": {
+      "type": "object",
+      "description": "library.get: one entry with all its values and the provenance of every field that has one.",
+      "required": ["ok", "kind", "id", "title", "data", "provenance"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {"const": true},
+        "kind": {"enum": ["machine", "cutter", "material", "dialect"]},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"type": "string"},
+        "library": {"$ref": "#/$defs/id", "description": "A cutter's tool library (gcodile/data/tools/<library>.toml)."},
+        "owned": {"type": "boolean", "description": "A cutter: the owner has it."},
+        "data": {"type": "object", "description": "The entry's values as the engine uses them (the profile's keys, without `schema` and `provenance`)."},
+        "provenance": {"$ref": "#/$defs/provenance"}
+      },
+      "if": {"properties": {"kind": {"const": "cutter"}}},
+      "then": {"required": ["library", "owned"]},
+      "else": {"not": {"anyOf": [{"required": ["library"]}, {"required": ["owned"]}]}}
+    },
+    "id": {"type": "string", "minLength": 1},
+    "flags": {
+      "type": "object",
+      "description": "How many of the entry's fields carry each provenance flag.",
+      "required": ["VERIFY", "ESTIMATE"],
+      "additionalProperties": false,
+      "properties": {"VERIFY": {"type": "integer", "minimum": 0}, "ESTIMATE": {"type": "integer", "minimum": 0}}
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Field name relative to the entry (`diameter`, `presets.wood`, `mill.max_feed`) -> its note and flag.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["note"],
+        "additionalProperties": false,
+        "properties": {"note": {"type": "string"}, "flag": {"enum": ["VERIFY", "ESTIMATE"]}}
+      }
+    },
+    "machine": {
+      "type": "object",
+      "required": ["id", "title", "kind", "controller", "work_area", "cutters", "dialect", "flags"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"type": "string"},
+        "kind": {"enum": ["mill", "laser"]},
+        "controller": {"type": "string"},
+        "work_area": {"type": "array", "items": {"type": "number", "minimum": 0}, "description": "mm; empty if unknown."},
+        "cutters": {"type": ["string", "null"], "description": "A mill's tool library; null for a laser."},
+        "dialect": {"type": ["string", "null"], "description": "A mill's controller dialect; null for a laser."},
+        "flags": {"$ref": "#/$defs/flags"}
+      }
+    },
+    "cutter": {
+      "type": "object",
+      "required": ["id", "library", "type", "diameter", "flutes", "owned", "flags"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "library": {"$ref": "#/$defs/id"},
+        "type": {"enum": ["flat", "ball", "vbit"]},
+        "diameter": {"type": "number", "exclusiveMinimum": 0, "description": "mm."},
+        "flutes": {"type": "integer", "minimum": 1},
+        "owned": {"type": "boolean"},
+        "angle": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180, "description": "V-bit only: included angle, degrees."},
+        "tip_flat": {"type": "number", "minimum": 0, "description": "V-bit only: diameter of the flat tip, mm."},
+        "flags": {"$ref": "#/$defs/flags"}
+      },
+      "if": {"properties": {"type": {"const": "vbit"}}},
+      "then": {"required": ["angle", "tip_flat"]},
+      "else": {"not": {"anyOf": [{"required": ["angle"]}, {"required": ["tip_flat"]}]}}
+    },
+    "material": {
+      "type": "object",
+      "required": ["id", "title", "preset", "thicknesses", "sheet", "flags"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"type": "string"},
+        "preset": {"type": "string", "description": "The cutters' preset it is cut with."},
+        "thicknesses": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "description": "mm, in stock."},
+        "sheet": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "exclusiveMinimum": 0}, "description": "One board as bought, mm."},
+        "flags": {"$ref": "#/$defs/flags"}
+      }
+    },
+    "dialect": {
+      "type": "object",
+      "required": ["id", "title", "flags"],
+      "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "title": {"type": "string"}, "flags": {"$ref": "#/$defs/flags"}}
+    }
+  }
+}

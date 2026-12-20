@@ -27,14 +27,15 @@ requires = ["setuptools>=77"]   # PEP 639: license as an SPDX expression
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["gcodile", "gcodile.model", "gcodile.formats", "gcodile.laser", "gcodile.workflow"]
+packages = ["gcodile", "gcodile.engine", "gcodile.model", "gcodile.formats", "gcodile.laser", "gcodile.workflow"]
 
 [tool.setuptools.package-data]
 # the machine profiles and libraries ship inside the package (gcodile/config.py reads them with importlib.resources)
 gcodile = ["app.html", "data/machines/*.toml", "data/dialects/*.toml", "data/tools/*.toml", "data/tools/fonts/*", "data/tools/motifs/*",
            "data/tools/icons/index.json", "data/tools/icons/*/*",
            "data/job.schema.json",   # the job.json contract (ADR 0006)
-           "data/schemas/*.json"]    # the plain-data model and finding-code schemas (ADR 0010)
+           "data/schemas/*.json",     # the plain-data model and finding-code schemas (ADR 0010)
+           "data/hints/*.json"]       # host adapters' remediation hints by finding code (protocol v3)
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "bench"]
@@ -48,7 +49,7 @@ markers = [
 # Layer rules, checked by tests/test_import_rules.py. Each ignored import is debt today's code carries; the run fails
 # when one of them goes away, so the entry goes with it. Imports under `if TYPE_CHECKING:` (annotations only) are not counted.
 [tool.importlinter]
-root_packages = ["gcodile", "inkscape"]   # inkscape/ is read as a namespace package of the extension's modules
+root_packages = ["gcodile", "inkscape", "hostkit"]   # inkscape/ and hostkit/ are read as namespace packages of their modules
 exclude_type_checking_imports = true
 
 [[tool.importlinter.contracts]]
@@ -77,8 +78,9 @@ containers = ["gcodile"]
 exhaustive = true   # every module of the package is in a layer (D17); tests/test_import_rules.py checks it too
 layers = [
     "__main__ : app",
+    "engine",   # protocol v3 (phase 2): the transports and method families over the services below
     "workflow : code : plate_service : plate : plate_layers : project : inlay_package : package",
-    "stack : job : design : report : viewer : project_build : parallel",
+    "stack : job : design : report : viewer : project_build : parallel : opkinds",
     "ops : passes : vcarve : medial : inlay : inlay_outline : stack_model : pieces : nest : plan : laser",
     "gcode : post : check : sweep : heightmap : sim : inlay_fit : milled",
     "model : formats : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect : inlay_model : mpl : _native",
@@ -101,9 +103,16 @@ type = "forbidden"
 source_modules = ["inkscape"]
 forbidden_modules = ["gcodile"]
 
+[[tool.importlinter.contracts]]
+id = "hostkit"
+name = "The host kit does not import gcodile or the extension: add-ons copy it into their host's Python, standard library only"
+type = "forbidden"
+source_modules = ["hostkit"]
+forbidden_modules = ["gcodile", "inkscape"]
+
 [tool.mypy]
 python_version = "3.11"
-files = ["gcodile", "tests", "bench", "scripts/check_rust_layers.py", "scripts/check_wasm_imports.py", "scripts/record_ops_fixtures.py"]
+files = ["gcodile", "hostkit/gcodile_host.py", "tests", "bench", "scripts/check_rust_layers.py", "scripts/check_wasm_imports.py", "scripts/record_ops_fixtures.py"]
 # next step: check_untyped_defs = true (bodies of functions without annotations; 175 findings today)
 
 [[tool.mypy.overrides]]
@@ -114,6 +123,9 @@ ignore_missing_imports = true
 line-length = 125
 target-version = "py311"
 extend-exclude = ["archive/laser"]   # archive/laser/: the retired standalone laser scripts, kept as they came (ADR 0007)
+
+[tool.ruff.per-file-target-version]
+"hostkit/*.py" = "py38"   # the host kit runs in the hosts' own Pythons (docs/hostkit.md)
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

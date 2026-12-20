@@ -3,6 +3,7 @@ name = "gcodile-vcarve"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 # ADR 0016: boostvoronoi lives only here in phase 4 (never in gcodile-verify, gcodile-model or gcodile-py), and no

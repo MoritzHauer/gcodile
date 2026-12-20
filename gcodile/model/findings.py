@@ -48,6 +48,9 @@ FINDING_CODES: dict[str, str] = {
     "build.vcarve.thin_skipped": "VCARVE_THIN_SKIPPED",
     # Job input errors (`gcodile/model/errors.py`)
     "job.input": "INPUT",
+    # Operation registry plugins (`gcodile/opkinds.py`, the `gcodile.ops` entry points)
+    "job.ops.plugin_broken": "",
+    "job.ops.plugin_clash": "",
     # V-inlay pair problems and outline notes (`gcodile/inlay_model.py`, `gcodile/inlay_outline.py`)
     "pair.inlay_file": "INLAY_FILE",
     "pair.inlay_input": "INLAY_INPUT",
@@ -74,6 +77,36 @@ FINDING_CODES: dict[str, str] = {
     "pair.long_job": "INLAY_LONG_JOB",
     "pair.inlay_check_failed": "INLAY_CHECK_FAILED",
     "pair.outline.loss": "OUTLINE_LOSS",
+    "pair.outline.filled": "OUTLINE_FILLED",
+    "pair.outline.small": "OUTLINE_SMALL",
+    "pair.outline.gone": "OUTLINE_GONE",
+    "pair.outline.passes": "OUTLINE_PASSES",
+    # Job input problems and build results of the job family (`gcodile/package.py`, `gcodile/engine/job.py`)
+    "build.toolpath": "",
+    "build.milled": "",
+    "build.hold.tabs": "",
+    "job.document": "",
+    "job.stock.size": "",
+    "job.stock.thickness": "",
+    "job.cutter.unknown": "",
+    "job.empty": "",
+    "job.op.unknown": "",
+    "job.op.unsupported": "",
+    "job.line.empty": "",
+    "job.depth.missing": "",
+    "job.depth.too_deep": "",
+    "job.depth.vbit": "",
+    "job.region.off_stock": "",
+    "job.region.open": "",
+    "job.region.invalid": "",
+    "job.region.narrow": "",
+    "job.region.gap": "",
+    "job.region.too_close": "",
+    "job.region.empty": "",
+    "job.region.separate": "",
+    "job.vcarve.bit": "",
+    "job.dialect": "",
+    "job.settings.raised": "",
 }
 
 LEGACY_ALIASES: dict[str, str] = {
@@ -89,3 +122,12 @@ def canonical_code(code: str) -> str:
 def is_known_code(code: str) -> bool:
     """Whether `code` is a registered canonical finding code."""
     return code in FINDING_CODES
+
+
+def host_hints(host: str) -> dict[str, str]:
+    """A host adapter's remediation hints by finding code, `gcodile/data/hints/<host>.json` (e.g. "inkscape").
+    v3 findings name no host UI (protocol-v3.md "Results and findings"); the adapter adds its hint by code."""
+    import json
+    from importlib import resources
+    text = resources.files("gcodile").joinpath("data", "hints", f"{host}.json").read_text(encoding="utf-8")
+    return dict(json.loads(text)["hints"])

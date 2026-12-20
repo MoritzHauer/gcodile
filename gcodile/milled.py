@@ -27,7 +27,7 @@ from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .mpl import agg
+from .mpl import LOCK, agg, locked
 from .problems import Finding
 
 SPOILBOARD = "#46525a"   # through cuts: you look at the spoilboard
@@ -173,7 +173,8 @@ def analyse(design: Design, heights: np.ndarray, extent, res: float, out_dir: Pa
     agg()
     import matplotlib.pyplot as plt
 
-    plt.imsave(image, small[::-1], format="jpeg", pil_kwargs={"quality": 88})
+    with LOCK:   # pyplot is not thread-safe (gcodile.mpl)
+        plt.imsave(image, small[::-1], format="jpeg", pil_kwargs={"quality": 88})
     x0, y0 = extent[0] - res / 2, extent[2] - res / 2  # cell i is centred on x0 + i * res
     milled = Milled(extent, res, design.thickness, image, (x0, x0 + kx * res, y0, y0 + ky * res),
                     out_dir / f"{name}_milled.png", [(kd, g) for kd, g, *_ in cuts], missed_g, gouged_g,
@@ -201,6 +202,7 @@ def _base(z: np.ndarray, thickness: float, color: str) -> np.ndarray:
     return rgb
 
 
+@locked
 def _figure(m: Milled, heights: np.ndarray, rgb: np.ndarray, title: str, view3d: bool) -> None:
     """`rgb`: the render, covering m.image_extent (row 0 = front)."""
     agg()

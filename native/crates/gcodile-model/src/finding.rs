@@ -98,6 +98,9 @@ pub const ALL_FINDING_CODES: &[(&str, &str)] = &[
     ("build.vcarve.thin_skipped", "VCARVE_THIN_SKIPPED"),
     // Job input errors
     ("job.input", "INPUT"),
+    // Operation registry plugins
+    ("job.ops.plugin_broken", ""),
+    ("job.ops.plugin_clash", ""),
     // V-inlay pair problems and outline notes
     ("pair.inlay_file", "INLAY_FILE"),
     ("pair.inlay_input", "INLAY_INPUT"),
@@ -124,6 +127,36 @@ pub const ALL_FINDING_CODES: &[(&str, &str)] = &[
     ("pair.long_job", "INLAY_LONG_JOB"),
     ("pair.inlay_check_failed", "INLAY_CHECK_FAILED"),
     ("pair.outline.loss", "OUTLINE_LOSS"),
+    ("pair.outline.filled", "OUTLINE_FILLED"),
+    ("pair.outline.small", "OUTLINE_SMALL"),
+    ("pair.outline.gone", "OUTLINE_GONE"),
+    ("pair.outline.passes", "OUTLINE_PASSES"),
+    // Job input problems and build results of the job family (protocol v3)
+    ("build.toolpath", ""),
+    ("build.milled", ""),
+    ("build.hold.tabs", ""),
+    ("job.document", ""),
+    ("job.stock.size", ""),
+    ("job.stock.thickness", ""),
+    ("job.cutter.unknown", ""),
+    ("job.empty", ""),
+    ("job.op.unknown", ""),
+    ("job.op.unsupported", ""),
+    ("job.line.empty", ""),
+    ("job.depth.missing", ""),
+    ("job.depth.too_deep", ""),
+    ("job.depth.vbit", ""),
+    ("job.region.off_stock", ""),
+    ("job.region.open", ""),
+    ("job.region.invalid", ""),
+    ("job.region.narrow", ""),
+    ("job.region.gap", ""),
+    ("job.region.too_close", ""),
+    ("job.region.empty", ""),
+    ("job.region.separate", ""),
+    ("job.vcarve.bit", ""),
+    ("job.dialect", ""),
+    ("job.settings.raised", ""),
 ];
 
 /// Map a legacy finding code to its canonical namespaced code; pass canonical or unknown codes through.

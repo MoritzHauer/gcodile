@@ -1,0 +1,325 @@
+{
+ "answer": {
+  "artefacts": [
+   {
+    "cutter": "flat-6mm-2f",
+    "minutes": 0.3,
+    "name": "curves_1_flat-6mm-2f.nc",
+    "order": 1,
+    "role": "router"
+   },
+   {
+    "cutter": "flat-4mm-2f",
+    "minutes": 1.7,
+    "name": "curves_2_flat-4mm-2f.nc",
+    "order": 2,
+    "role": "router"
+   },
+   {
+    "cutter": "flat-6mm-2f",
+    "name": "curves_1_flat-6mm-2f.png",
+    "order": 1,
+    "role": "preview"
+   },
+   {
+    "cutter": "flat-4mm-2f",
+    "name": "curves_2_flat-4mm-2f.png",
+    "order": 2,
+    "role": "preview"
+   },
+   {
+    "name": "curves_milled.png",
+    "role": "milled"
+   },
+   {
+    "name": "curves_milled.jpg",
+    "role": "milled"
+   },
+   {
+    "name": "curves.svg",
+    "role": "parts"
+   },
+   {
+    "name": "SETUP.md",
+    "role": "setup"
+   },
+   {
+    "name": "curves.result.json",
+    "role": "result"
+   }
+  ],
+  "checker": "gcodile.check 0.1.0",
+  "engine": "<engine>",
+  "errors": [],
+  "files": {
+   "milled": "<out>/curves_milled.png",
+   "nc": "<out>/curves_1_flat-6mm-2f.nc",
+   "setup": "<out>/SETUP.md"
+  },
+  "findings": [
+   {
+    "code": "check.info.extents",
+    "severity": "info",
+    "text": "Extents X 0.0..87.0  Y 0.0..47.0  Z -8.80..5.00 mm"
+   },
+   {
+    "code": "check.info.feeds",
+    "severity": "info",
+    "text": "Feeds 300..1000 mm/min"
+   },
+   {
+    "code": "check.info.cut_depth",
+    "severity": "info",
+    "text": "Deepest cut per pass 4.40 mm (recommended max 6 mm)"
+   },
+   {
+    "code": "check.info.runtime",
+    "severity": "info",
+    "text": "Estimated run time 0.3 min (ESTIMATE, with acceleration)"
+   },
+   {
+    "code": "check.info.extents",
+    "severity": "info",
+    "text": "Extents X 0.0..112.0  Y 0.0..72.0  Z -8.80..5.00 mm"
+   },
+   {
+    "code": "check.info.feeds",
+    "severity": "info",
+    "text": "Feeds 300..1000 mm/min"
+   },
+   {
+    "code": "check.info.cut_depth",
+    "severity": "info",
+    "text": "Deepest cut per pass 2.93 mm (recommended max 4 mm)"
+   },
+   {
+    "code": "check.info.runtime",
+    "severity": "info",
+    "text": "Estimated run time 1.7 min (ESTIMATE, with acceleration)"
+   },
+   {
+    "code": "build.milled",
+    "severity": "info",
+    "text": "Milled result: 0 mm² of the design no cutter reaches (rounded inside corners and details narrower than the cutter)"
+   },
+   {
+    "code": "build.milled",
+    "severity": "info",
+    "text": "Outline comparison tolerance: 0.3 mm XY (1.5 simulation cells), 0.05 mm Z; drawn pocket edges include the cutter radius"
+   }
+  ],
+  "input_digest": "sha256:965a8b2c3fb524bd62da7f58190481ec59322ac2d4c33d60a93a95a2048742c5",
+  "minutes": 2.0,
+  "ok": true,
+  "previews": {},
+  "router": [
+   {
+    "cutter": "flat-6mm-2f",
+    "minutes": 0.3,
+    "nc": "<out>/curves_1_flat-6mm-2f.nc",
+    "preview": "<out>/curves_1_flat-6mm-2f.png"
+   },
+   {
+    "cutter": "flat-4mm-2f",
+    "minutes": 1.7,
+    "nc": "<out>/curves_2_flat-4mm-2f.nc",
+    "preview": "<out>/curves_2_flat-4mm-2f.png"
+   }
+  ],
+  "warnings": [],
+  "zero_point": "X0 Y0 on the front-left corner of the board (the bottom-left corner of the Inkscape page), Z0 on the top of the board"
+ },
+ "exit": 0,
+ "files": {
+  "SETUP.md": "c0570c30181e067fdae6227ee51f6694b7db2d180ea97537d14ff7c811fe966f",
+  "curves.svg": "581fbe92c43a454279604ae356d5778bd5b48636c991eea6156c4a3ca1c0cecd",
+  "curves_1_flat-6mm-2f.nc": "ed1d570dbbe92d18074dbd84f605ec88b8147aa552d4a12daad9240361b7db32",
+  "curves_2_flat-4mm-2f.nc": "2f48a1d58be73fcef3c7240031555a52ac0f74a1597983873b7fa72ca71f78c5"
+ },
+ "method": "job.package",
+ "out_dir": true,
+ "params": {
+  "cutter": "flat-4mm-2f",
+  "format": "gcodile-job",
+  "machine": "shapeoko-3-xxl",
+  "name": "curves",
+  "operations": [
+   {
+    "id": "plate",
+    "kind": "cut_out",
+    "label": "Plate",
+    "segments": [
+     [
+      {
+       "to": [
+        20,
+        10
+       ]
+      },
+      {
+       "to": [
+        100,
+        10
+       ]
+      },
+      {
+       "c1": [
+        105.5,
+        10
+       ],
+       "c2": [
+        110,
+        14.5
+       ],
+       "to": [
+        110,
+        20
+       ]
+      },
+      {
+       "to": [
+        110,
+        60
+       ]
+      },
+      {
+       "c1": [
+        110,
+        65.5
+       ],
+       "c2": [
+        105.5,
+        70
+       ],
+       "to": [
+        100,
+        70
+       ]
+      },
+      {
+       "to": [
+        20,
+        70
+       ]
+      },
+      {
+       "c1": [
+        14.5,
+        70
+       ],
+       "c2": [
+        10,
+        65.5
+       ],
+       "to": [
+        10,
+        60
+       ]
+      },
+      {
+       "to": [
+        10,
+        20
+       ]
+      },
+      {
+       "c1": [
+        10,
+        14.5
+       ],
+       "c2": [
+        14.5,
+        10
+       ],
+       "to": [
+        20,
+        10
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "cutter": "flat-6mm-2f",
+    "id": "hole",
+    "kind": "cut_hole",
+    "label": "Hole",
+    "segments": [
+     [
+      {
+       "to": [
+        80,
+        30
+       ]
+      },
+      {
+       "bulge": 1,
+       "to": [
+        80,
+        50
+       ]
+      },
+      {
+       "bulge": 1,
+       "to": [
+        80,
+        30
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "depth": 2,
+    "id": "slot",
+    "kind": "pocket",
+    "label": "Slot",
+    "segments": [
+     [
+      {
+       "to": [
+        25,
+        25
+       ]
+      },
+      {
+       "to": [
+        50,
+        25
+       ]
+      },
+      {
+       "to": [
+        50,
+        55
+       ]
+      },
+      {
+       "to": [
+        25,
+        55
+       ]
+      },
+      {
+       "to": [
+        25,
+        25
+       ]
+      }
+     ]
+    ]
+   }
+  ],
+  "options": {
+   "air_frame": false,
+   "tabs": true
+  },
+  "stock": {
+   "height": 80,
+   "thickness": 8,
+   "width": 120
+  },
+  "units": "mm",
+  "version": 3
+ }
+}

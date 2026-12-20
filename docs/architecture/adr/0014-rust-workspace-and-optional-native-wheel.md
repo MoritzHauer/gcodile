@@ -23,7 +23,7 @@ laid out, which dependencies the Rust code may take, or how the Python side find
 - **Beginners (Q2).** `pip install gcodile` must keep working on every platform without a compiler, with or without
   the native wheel (risk K6).
 - **The licence is open (OD6).** Nothing may be published before the owner decides, and no dependency may decide it
-  for the owner by its own terms (risk K5).
+  for the owner by its own terms (risk K5). *(Answered since: MIT, [ADR 0018](0018-licence-mit.md).)*
 
 Phase 1a built the Python side of the seam and the oracle it is measured against:
 
@@ -40,7 +40,7 @@ Phase 1a built the Python side of the seam and the oracle it is measured against
 
 **One cargo workspace in `native/`.** `native/Cargo.toml` uses `resolver = "3"` and sets, for every member through
 `[workspace.package]`, `edition = "2024"`, `rust-version = "1.90"` (the MSRV, checked in CI) and `publish = false`
-until the owner answers OD6 and the licence ADR (planned 0018) is accepted. `native/Cargo.lock` is committed, so CI and a
+until a release is decided (the licence is MIT since [ADR 0018](0018-licence-mit.md); OD7 and the release questions remain). `native/Cargo.lock` is committed, so CI and a
 contributor build the same graph. The root `pyproject.toml` stays on setuptools with no Rust build dependency, so
 `pip install .`, `pip install -e .`, the Inkscape extension and the existing Python CI jobs need no Rust toolchain.
 Phase 4 creates these crates and no others:
@@ -115,8 +115,8 @@ the file and grows only by a reviewed PR, and until ADR 0018 is accepted only by
 every copyleft licence, weak copyleft such as MPL-2.0 or LGPL included, until ADR 0018 says otherwise, allows the
 crates.io registry only and no git sources (`[sources]` with `unknown-registry` and `unknown-git` denied; path
 dependencies are the layer script's check above), denies wildcard versions, and fails on
-known advisories and yanked crates. The workspace's own crates carry no licence field while they are unpublished,
-so `[licenses.private] ignore = true` skips them, and only them.
+known advisories and yanked crates. The workspace's own crates carry `license = "MIT"` (`gcodile-geom`: `MIT AND LGPL-2.1-only`, ADR 0018) and stay
+unpublished, so `[licenses.private] ignore = true` skips them, and only them.
 
 **The optional native wheel.** `gcodile-py` (`crate-type = ["cdylib", "rlib"]`, `[lib] name = "_gcodile_native"`)
 is built with maturin (`>=1.8,<2.0`) from its own `native/crates/gcodile-py/pyproject.toml` as an `abi3` wheel (one
@@ -126,7 +126,7 @@ features, so `cargo test` and `cargo clippy` on the crate link against a normal 
 distribution, **`gcodile-native`**, with the top-level module `_gcodile_native`, and is reached through the optional
 extra **`gcodile[native]`**. `pip install gcodile` stays free of gcodile's own compiled code and complete: it needs
 only the third-party wheels it needs today (numpy, shapely, matplotlib, Pillow, pyvoronoi, contourpy,
-`pyproject.toml`). Until OD6 the wheel is a CI artefact only.
+`pyproject.toml`). Until a release is decided the wheel is a CI artefact only (licence: MIT, ADR 0018).
 
 - **Platforms.** The wheel is built for the platforms on which the engine itself installs from wheels today
   ([07-deployment.md](../07-deployment.md), platform matrix, bounded by pyvoronoi): `manylinux_2_28` x86_64 and

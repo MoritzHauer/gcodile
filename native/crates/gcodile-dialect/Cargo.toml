@@ -4,6 +4,7 @@ description = "Controller dialects as data (ADR 0013) and the G-code reader that
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

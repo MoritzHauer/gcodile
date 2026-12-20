@@ -4,6 +4,7 @@ description = "The independent checker (ADR 0015): the checker's rules, heightma
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 # ADR 0015: among the workspace crates only gcodile-model and gcodile-dialect, and no geometry crate

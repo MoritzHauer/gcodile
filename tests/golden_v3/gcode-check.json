@@ -1,0 +1,53 @@
+{
+ "answer": {
+  "artefacts": [],
+  "checker": "gcodile.check 0.1.0",
+  "engine": "<engine>",
+  "findings": [
+   {
+    "code": "check.info.extents",
+    "severity": "info",
+    "text": "Extents X 0.0..40.0  Y 0.0..30.0  Z -1.00..5.00 mm"
+   },
+   {
+    "code": "check.info.not_through",
+    "severity": "info",
+    "text": "not cut through: deepest point -1.00 mm, stock 6.0 mm"
+   },
+   {
+    "code": "check.info.feeds",
+    "severity": "info",
+    "text": "Feeds 300..800 mm/min"
+   },
+   {
+    "code": "check.info.cut_depth",
+    "severity": "info",
+    "text": "Deepest cut per pass 1.00 mm (recommended max 4 mm)"
+   },
+   {
+    "code": "check.info.runtime",
+    "severity": "info",
+    "text": "Estimated run time 0.2 min (ESTIMATE, with acceleration)"
+   }
+  ],
+  "input_digest": "sha256:0f5f00a849bda62739abe5df4fe020a83717aa97b6dd3be3442d022453e996c0",
+  "minutes": 0.17,
+  "ok": true,
+  "previews": {},
+  "zero_point": null
+ },
+ "exit": 0,
+ "method": "gcode.check",
+ "out_dir": false,
+ "params": {
+  "machine": "shapeoko-3-xxl",
+  "material": "multiplex",
+  "stock": {
+   "height": 40,
+   "thickness": 6,
+   "width": 50
+  },
+  "text": "G21\nG90\nG0 Z5\nG0 X10 Y10\nG1 Z-1 F300\nG1 X40 F800\nG1 Y30\nG1 X10\nG1 Y10\nG0 Z5\nM2\n",
+  "tool": "flat-4mm-2f"
+ }
+}

@@ -123,10 +123,32 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
 - **Delivers on its own**: one documented contract for every host; cancel; findings that point at objects; no
   half-written files after a crash.
 - **Kill criterion**: none; v3 is useful to the Inkscape extension alone.
+- **Status (2026-12-20, branch `lab/phase-2`, not yet on `main`)**: built on the Python engine in `gcodile/engine/`
+  and `gcodile/opkinds.py` ([protocol-v3.md](protocol-v3.md#built-in-phase-2); [ADR 0011](../adr/0011-protocol-v3-on-the-python-engine.md)
+  stays Proposed until the review). Exit gate, item by item:
+  - the unchanged Inkscape extension passes its tests (`tests/test_package.py`, `test_inkscape_inlay.py`,
+    `test_settings.py`, with a Python that has inkex, `INKEX_PYTHON`) and B6 (`bench.run --cases B6`), both checked
+    with inkex 1.4.1 from PyPI. B6 runs the extension's legacy calls, `gcodile engine` and `gcodile package`, on the
+    same engine; a v3 round trip in B6 waits for the Inkscape adapter on v3 in phase 3 (D30 in
+    [11-risks-and-debt.md](../11-risks-and-debt.md));
+  - the v3 golden fixtures pass: `tests/golden_v3/` (13 cases: `engine.hello`, `job.validate`, `plan` and `package`
+    for v1 and v3 documents with arcs, cubics and a cutter per operation, a refusal, a bad request, an unknown
+    method, `pair.validate` with and without a refusal, `gcode.check`),
+    recorded by `scripts/record_v3_goldens.py`, replayed through `engine call` and one `engine serve` session by
+    `tests/test_golden_v3.py`; a v1 document makes the same file bytes as the legacy `gcodile package`;
+  - refusal, cancel and kill: `tests/test_engine_gate.py`, through the real `engine call` process;
+  - the host kit (`hostkit/gcodile_host.py`, [docs/hostkit.md](../../hostkit.md)): `tests/test_hostkit.py` passes on
+    Linux, with the Windows Job Object code tested against a fake `kernel32`. Owner's decision (2026-12-20): the
+    kit's tests run on Linux only for now; a Windows and macOS CI run is deferred (D31);
+  - the schemas are in `gcodile/data/schemas/` (`hello`, `opkind`, `job-v3`, `result-v3`, `pair-result-v3`,
+    `library`) and the Inkscape hints in `gcodile/data/hints/inkscape.json` ([contracts.md](../contracts.md#protocol-v3)).
+
+  New debt: D26-D31 in [11-risks-and-debt.md](../11-risks-and-debt.md).
 
 ## Phase 3: adapters on v3 (23-38 pd)
 
-- **Entry gate**: phase 2's exit gate. To publish anything outside the repo: the owner's licence answer (OD6), the
+- **Entry gate**: phase 2's exit gate. To publish anything outside the repo: the licence is MIT (OD6 answered,
+  [ADR 0018](../adr/0018-licence-mit.md); binaries that link `gcodile-geom` meet LGPL-2.1 first, D32), the
   engine distribution for beginners (OD7), and the open questions on release scope, name and maintenance
   ([README.md](README.md#open-decisions)).
 - **Work** ([adapters.md](adapters.md)):
@@ -155,8 +177,8 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
     [ADR 0015](../adr/0015-verifier-independence-across-two-languages.md) (verifier independence) and
     [ADR 0016](../adr/0016-geometry-backend-and-tolerance-policy.md) (geometry backend and tolerances) accepted
     (met: all four are Accepted);
-  - the owner's licence answer (OD6) before the first crate or wheel is published. Building in the repo (with
-    `publish = false`) does not need it.
+  - the owner's licence answer (OD6) before the first crate or wheel is published (met: MIT,
+    [ADR 0018](../adr/0018-licence-mit.md)). Building in the repo (with `publish = false`) did not need it.
 - **Work, in this order**:
   1. **R1, workspace, model, dialect, post and PyO3 (8-12 pd; PyO3 kept for now under OD8)**: a `native/` cargo workspace (edition
      2024, MSRV 1.90, committed `Cargo.lock`); CI jobs `rust-check`, `rust-msrv`, `rust-wasm` (the `wasm32` build of
@@ -349,7 +371,8 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
 - **Entry gate**:
   - phase 5a done and phase 2's protocol v3 frozen;
   - for `gcodile-component`: SolidCraft's `craft:plugin` reaches 1.0, or the owner accepts following its 0.x breaks;
-  - for publishing outside the repo: OD6 (licence) and OD7 (beginner engine distribution).
+  - for publishing outside the repo: OD7 (beginner engine distribution); the licence is MIT (OD6, ADR 0018), and a
+    binary that links `gcodile-geom` meets LGPL-2.1 for its GEOS ports first (D32).
 - **Work**:
   - `gcodile-protocol` (protocol v3 messages, dispatch, cancel token — booked once here, not in phase 2);
   - `gcodile-formats` (SVG and DXF bytes to model data, zero I/O); the SVG reader is built ahead of phase 2 (it needs no
@@ -468,7 +491,7 @@ numbers are proposals and may shift when they are written. Each is Proposed in i
 | 0015 | [Verifier independence across two languages](../adr/0015-verifier-independence-across-two-languages.md): the parity rule, both checkers per rule | 4 | accepted; built in R2 (`gcodile-verify`'s kernel `check`, parity in `tests/test_verify_parity.py`); extends 0001; goal entry T4, hard-to-change entry 13 |
 | 0016 | [Geometry backend and tolerance policy](../adr/0016-geometry-backend-and-tolerance-policy.md): the frozen Python golden baseline, the gates for Rust | 4-5a | accepted; in force since R3's `medial_paths` kernel (boostvoronoi in `gcodile-vcarve`, gate A in `tests/test_native.py`); hard-to-change entries 5 and 12 (goal entry T5) |
 | 0017 | Plugin and extension model: data, an entry-point registry, nothing binary | 2 | new |
-| 0018 | Licence | when the owner answers OD6 | new |
+| 0018 | [Licence: MIT](../adr/0018-licence-mit.md); the GEOS ports in `gcodile-geom` keep LGPL-2.1-only | - | accepted 2026-12-20 |
 | 0019 | SolidCraft in-app component | 5b | new; SolidCraft (`tangency-labs/solidcraft`, OD3) in-app confirmed under OD1 |
 | 0020 | User data home (D15) | 1b-2 | new |
 
@@ -506,5 +529,5 @@ Today's entries in
 | T3 | **Model field names and units** | phase 1a | the schema, both languages and every adapter depend on them | a new document version |
 | T4 | **The crate graph's verifier boundary** | phase 4 | it is ADR 0001 in structure | an ADR superseding [ADR 0015](../adr/0015-verifier-independence-across-two-languages.md) |
 | T5 | **The tolerance policy** | phase 4 | every golden fixture and bench guard depends on it | an ADR superseding [ADR 0016](../adr/0016-geometry-backend-and-tolerance-policy.md) |
-| T6 | **The licence** | when the owner answers OD6 | everything published under it stays under it | the owner, with every contributor's consent |
+| T6 | **The licence** | MIT since #74 (2026-12-11), [ADR 0018](../adr/0018-licence-mit.md) | everything published under it stays under it | the owner, with every contributor's consent |
 | T7 | **Dialect files** | phase 4 (posts as data) | machines in the field run what they produce | a reviewed golden per dialect (byte-identical with arcs off), [ADR 0013](../adr/0013-posts-as-data.md) |

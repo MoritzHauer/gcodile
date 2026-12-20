@@ -27,6 +27,8 @@ from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from .model import cancel as cancels
+from .model.cancel import NEVER, CancelToken
 from .toolpath import Move, Toolpath
 
 if TYPE_CHECKING:
@@ -148,8 +150,16 @@ class Sheet:
 
 
 def nest(parts: list[Part], blank: tuple[float, float], margin: float = 15.0, web: float = 4.0,
-         cell: float = 1.0, rotations: tuple[int, ...] = (0, 90, 180, 270)) -> tuple[list[Sheet], list[Part]]:
-    """Place `parts` onto blanks of size `blank` (mm). Returns the sheets and the parts that fit none."""
+         cell: float = 1.0, rotations: tuple[int, ...] = (0, 90, 180, 270),
+         cancel: CancelToken = NEVER) -> tuple[list[Sheet], list[Part]]:
+    """Place `parts` onto blanks of size `blank` (mm). Returns the sheets and the parts that fit none.
+    `cancel` (`gcodile.model.cancel`) is checked before each part is placed; once set, `Cancelled` is raised."""
+    with cancels.using(cancel):
+        return _nest(parts, blank, margin, web, cell, rotations)
+
+
+def _nest(parts: list[Part], blank: tuple[float, float], margin: float, web: float, cell: float,
+          rotations: tuple[int, ...]) -> tuple[list[Sheet], list[Part]]:
     bw, bh = blank
     pad = max((p.kerf + web / 2 for p in parts), default=0.0) + 2 * cell
     pcells = math.ceil(pad / cell)
@@ -161,6 +171,7 @@ def nest(parts: list[Part], blank: tuple[float, float], margin: float = 15.0, we
     unplaced = []
     variants = {id(p): [_variant(p, r, web, cell, grow) for r in rotations] for p in parts}
     for part in sorted(parts, key=lambda p: -p.outline.area):
+        cancels.check()
         best = None
         for sheet, occ in sheets:  # noqa: B007 - the sheet it fits on is used after the loop
             best = _best(occ, variants[id(part)], bw, bh, margin, origin, cell)

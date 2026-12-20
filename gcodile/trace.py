@@ -20,7 +20,7 @@ from PIL import Image, ImageOps
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
-from .mpl import agg
+from .mpl import agg, locked
 from .raster import gaussian_filter, polygons
 
 BOARD_RADIUS = 3.0  # mm, corners of the board shape
@@ -163,6 +163,7 @@ def level_union(trace: Trace, level: int):
     return unary_union([s.geom for s in trace.shapes if s.level == level])
 
 
+@locked
 def render_trace(rgb: np.ndarray, trace: Trace, path: Path) -> None:
     """The image next to the traced shapes, coloured by level and labelled with their ids."""
     agg()

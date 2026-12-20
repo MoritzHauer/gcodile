@@ -18,6 +18,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
+from .model import cancel as cancels
 from .problems import InputError
 from .toolpath import Move, Toolpath
 
@@ -90,6 +91,7 @@ class Profile:
         moves = [Move.at(pts[0], job.machine.as_mill().safe_z), Move.at(pts[0], RETRACT), Move.at(pts[0], 0.0, plunge)]
         z_prev = 0.0
         for level in levels:
+            cancels.check()
             z_pass = -float(level)
             order = (idx + np.arange(n)) % n
             s_loc = (s[order] - s[idx]) % length
@@ -195,6 +197,7 @@ class Pocket:
         rings: list[list[tuple[int, np.ndarray]]] = [[] for _ in regions]  # per region: (offset no, points)
         k = 0
         while True:
+            cancels.check()   # an offset level
             g = shape.buffer(-(tool.radius + k * self.stepover * tool.diameter), quad_segs=16)
             if g.is_empty:
                 break
@@ -220,8 +223,10 @@ class Pocket:
             reach = regions[ri].buffer(1e-3)
             inside = False  # tool in the material (False = above the stock)
             for z_top, z in zip([0.0, *levels[:-1]], levels):
+                cancels.check()
                 entered = False  # this depth level has been ramped into
                 for kk in sorted({k for k, _ in rings[ri]}, reverse=True):  # innermost first
+                    cancels.check()
                     group = [p for k, p in rings[ri] if k == kk]
                     while group:
                         entry = [_first_nearest(np.linalg.norm(p - here, axis=1)) for p in group]
@@ -363,6 +368,7 @@ class Trace:
         here = ends[_left_top(ends)]
         moves = [Move.at(here, safe)]
         while todo:
+            cancels.check()
             # each line entered at its nearer end, the left-top one of equally near ends (a closed line at its start)
             d = np.linalg.norm(np.array([(p[0], p[-1]) for p in todo]) - here, axis=2)
             todo = [p[::-1] if dd[1] < dd[0] - TIE or (dd[1] <= dd[0] + TIE and _cmp_left_top(tuple(p[-1]),
@@ -491,3 +497,61 @@ def _simplify(moves: list[Move], tol: float = 1e-3) -> list[Move]:
                 continue
         out.append(m)
     return out
+
+
+@dataclass
+class Drill:
+    """Plunge straight down at points: holes as wide as the cutter, for screws, dowels and pilot holes.
+
+    Each point is drilled in pecks of at most `peck` mm (spread evenly, as Profile's stepdown): after each peck
+    the cutter rises to RETRACT above the stock to clear the chips, drops back at plunge feed to where it was,
+    and goes on. `peck=None` pecks by the cutter's stepdown, `peck=0` drills in one plunge. Every vertical move
+    in the material runs at the preset's plunge feed; the cutter goes to safe Z between holes.
+
+    The order is canonical, a rule of the points alone: the left-top point first (as Trace), then the nearest
+    point not yet drilled, of equally near ones the left-top one. A point given twice is drilled once.
+    """
+    points: list                 # (x, y) pairs, mm
+    tool: str
+    depth: float                 # mm below stock top (positive)
+    peck: float | None = None    # mm per peck; None = the cutter's stepdown, 0 = one plunge
+    plunge: float | None = None
+    rpm: int | None = None
+    label: str = "drill"
+
+    def generate(self, job: Job) -> Toolpath:
+        tool = job.tool(self.tool)
+        preset = tool.preset(job.preset)
+        plunge = self.plunge or preset.plunge
+        safe = job.machine.as_mill().safe_z
+        if self.depth <= 0:
+            raise InputError(f"{self.label}: drill depth must be above 0 mm")
+        peck = preset.stepdown if self.peck is None else self.peck
+        if peck < 0:
+            raise InputError(f"{self.label}: peck depth must be 0 (one plunge) or more")
+        todo = list(dict.fromkeys((float(p[0]), float(p[1])) for p in self.points))
+        if not todo:
+            raise InputError(f"{self.label}: no point to drill")
+        n_pecks = max(1, int(np.ceil(self.depth / peck - 1e-9))) if peck > 0 else 1
+        levels = [-self.depth * (i + 1) / n_pecks for i in range(n_pecks)]
+        pts = np.array(todo)
+        here = pts[_left_top(pts)]
+        moves = [Move.at(here, safe)]
+        left = list(range(len(pts)))
+        while left:
+            cancels.check()   # a hole
+            d = np.linalg.norm(pts[left] - here, axis=1)
+            near = [left[i] for i in np.flatnonzero(d <= d.min() + TIE)]
+            j = near[_left_top(pts[near])]
+            left.remove(j)
+            p = pts[j]
+            moves += [Move.at(p, safe), Move.at(p, RETRACT), Move.at(p, 0.0, plunge)]
+            done = 0.0
+            for z in levels:
+                if done < 0:   # chips out: up above the stock, back down to the floor so far
+                    moves += [Move.at(p, RETRACT), Move.at(p, done, plunge)]
+                moves.append(Move.at(p, z, plunge))
+                done = z
+            moves.append(Move.at(p, safe))
+            here = p
+        return Toolpath(tool.id, self.rpm or preset.rpm, _simplify(moves), self.label)

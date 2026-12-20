@@ -69,7 +69,7 @@ kernels borrow the move arrays through rust-numpy without copying them (`heightm
 oracle of the native ones (`tests/test_verify_parity.py`). The wheel reads the
 dialect from the TOML text Python hands it, so it ships no data of its own. CI builds it on Linux x86_64 only, in the
 `test-native` job, which uploads it as the workflow artefact `gcodile-native-linux-x86_64` (kept 14 days, never
-published before OD6); the other three platforms of the matrix below are still open (R2). When
+published yet); the other three platforms of the matrix below are still open (R2). When
 installed and ABI-compatible, `gcodile/_native.py` loads it lazily (`GCODILE_NATIVE=auto`); `GCODILE_NATIVE=0` forces
 pure Python and `GCODILE_NATIVE=1` requires it. `test-native` installs the wheel and runs the Python suite without
 the slow tests, the project builds and the cheap bench guards with `GCODILE_NATIVE=1`; the pure-Python fallback is
@@ -77,7 +77,8 @@ the `test` job, which has no wheel. The workspace's `gcodile-geom` (phase 5a's g
 Pocket, Trace), `gcodile-plan` (phase 5a's pure-data job orchestration), `gcodile-render` (phase 5b's PNG previews, on `tiny-skia` 0.12 and `png` 0.18 with their closure, among them `bytemuck`, `arrayref`, `arrayvec`, `strict-num`, `fdeflate`, `flate2`, `miniz_oxide`, `crc32fast`; no I/O), `gcodile-formats` (phase 5b's SVG reader, with `roxmltree`) and gcodile-geom's i_overlay closure
 (`i_overlay` 9.2, `i_float`, `i_shape`, `i_tree`, `i_key_sort`, `libm`; default features off, so no rayon) are in no
 shipped artefact yet: the wheel does not link them, and the headless `gcodile_wasm.wasm` below does (CI only,
-never published). Workspace crates stay `publish = false` until a project licence is chosen (OD6).
+never published). Workspace crates are MIT (`gcodile-geom`: MIT AND LGPL-2.1-only, [ADR 0018](adr/0018-licence-mit.md))
+and stay `publish = false` until a release is decided (OD7 and the release questions).
 
 ## Headless WebAssembly and the component smoke
 

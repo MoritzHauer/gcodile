@@ -43,6 +43,8 @@ from .inlay_model import (
 )
 from .job import Job, resolved
 from .medial import EngineMissing, polygons
+from .model import cancel as cancels
+from .model.cancel import NEVER, CancelToken
 from .model.inlay_budget import (
     CARRIER_MARGIN,
     GUARD,
@@ -186,6 +188,7 @@ def symmetric_tip_relief(shape: BaseGeometry, profile: VProfile, pocket_depth: f
     depths = [float(h) for h in np.linspace(0, pocket_depth, math.ceil(pocket_depth / step - 1e-9) + 1)]
     levels: list[list[np.ndarray]] = []
     for h in depths:
+        cancels.check()
         s = sec.at(h)
         # what the pocket carving left of the common section, where a pass can take any of it
         within = s.common.buffer(-GUARD, quad_segs=QUAD)
@@ -213,6 +216,7 @@ def symmetric_tip_relief(shape: BaseGeometry, profile: VProfile, pocket_depth: f
         return bool(move.distance(sec.at(insertion - depths[k]).common) >= r0)
 
     for k, d in enumerate(depths):
+        cancels.check()
         s = sec.at(insertion - d)
         # what the plug carving left outside the common section, where a pass can take any of it
         around = s.common.buffer(GUARD, quad_segs=QUAD)
@@ -361,6 +365,7 @@ def check_outline(spec: InlaySpec, profile: VProfile, sections: Sections) -> dic
 def _stable(spec: InlaySpec, profile: VProfile, sections: Sections, depths: list[float]) -> None:
     """Every section must stay as it is when the tip opens it once more."""
     for h in depths:
+        cancels.check()
         s = sections.at(h)
         if s.error > OPENING_LIMIT:
             again = s.common.buffer(-profile.r0, quad_segs=QUAD).buffer(profile.r0, quad_segs=QUAD)
@@ -445,6 +450,7 @@ def _v_moves(shape: BaseGeometry, profile: VProfile, preset: Preset, safe_z: flo
         _cut_rows(c, fine, depth, None, cap)
         done("V floor clearing", c)
     for label, chains in ladders:
+        cancels.check()
         if chains:
             c = Cutting(safe_z, preset.feed, preset.plunge)
             _cut_chains(c, chains, here)
@@ -459,12 +465,31 @@ def _lowered(path: Toolpath, depth: float) -> Toolpath:
                     path.label)
 
 
-def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str, ...] = ()) -> InlayPlan:
+def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str, ...] = (),
+              cancel: CancelToken = NEVER) -> InlayPlan:
     """Plan both boards of a pair: depths, regions, and the G-code of every file. Raises InlayProblem for a
     pair that cannot be made.
 
     `omit` leaves work out and is for tests of the fit check only: "rest" (the V-bit's floor clearing),
-    "pocket_corners", "plug_corners", "thin" (the ladders) and "mirror" (the plug cut unmirrored)."""
+    "pocket_corners", "plug_corners", "thin" (the ladders) and "mirror" (the plug cut unmirrored).
+    `cancel` (`gcodile.model.cancel`) is checked between the planning steps; once set, `Cancelled` is raised."""
+    with cancels.using(cancel):
+        plan = _plan(spec, config, omit, checks_only=False)
+    assert isinstance(plan, InlayPlan)
+    return plan
+
+
+def check_pair(spec: InlaySpec, config: PairConfig | None = None, cancel: CancelToken = NEVER) -> Depths:
+    """The checks `plan_pair` makes before it plans any cutter path (cutters, depths, room on the board, the
+    outline the tip can cut), without the paths: quick. Raises InlayProblem as `plan_pair` would; returns the
+    depths. A pair that passes can still be refused by the paths' checks and the fit."""
+    with cancels.using(cancel):
+        depths = _plan(spec, config, (), checks_only=True)
+    assert isinstance(depths, Depths)
+    return depths
+
+
+def _plan(spec: InlaySpec, config: PairConfig | None, omit: tuple[str, ...], checks_only: bool) -> InlayPlan | Depths:
     config = config or load_config(spec)
     mill = config.machine.as_mill()
     vbit, v_preset = _tool(config, spec.vbit, "vbit")
@@ -508,6 +533,8 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
 
     sections = Sections(shape, profile)
     outline_change = check_outline(spec, profile, sections)
+    if checks_only:
+        return depths
     mirror = lambda g: scale(g, xfact=-1, yfact=1, origin=(spec.stock_x / 2, 0))
     base = Stock(spec.stock_x, spec.stock_y, spec.base_thickness)
     board = Stock(spec.stock_x, spec.stock_y, spec.plug_board)
@@ -537,6 +564,7 @@ def plan_pair(spec: InlaySpec, config: PairConfig | None = None, omit: tuple[str
         ]
         flat_floor = False
         for role, number, region, v_area, stock, depth, ref, ladders in halves:
+            cancels.check()
             flip = role == "plug" and "mirror" not in omit
             placed = (lambda g: mirror(g)) if flip else (lambda g: g)
             job = resolved(Job(f"{spec.name} {role}", config.machine, stock, tools=config.tools))

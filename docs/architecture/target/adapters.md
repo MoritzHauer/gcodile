@@ -69,7 +69,22 @@ alone leaves its worker processes running. The kit therefore:
 - keeps one window per kind with a cross-platform single-instance lock (a lock file and a local socket), not a
   signal.
 
-Phase 2's exit gate runs the kit's tests on Linux, Windows and macOS.
+Phase 2's exit gate planned the kit's tests on Linux, Windows and macOS; for now they run on Linux only (owner's
+decision, 2026-12-20, D31 in [11-risks-and-debt.md](../11-risks-and-debt.md)).
+
+*Built in phase 2:* the kit is `hostkit/gcodile_host.py` at the repo root (not in the wheel; add-ons copy it), Python
+3.8 syntax and the standard library only, kept from importing gcodile by the import-linter contract `hostkit`.
+Its API: `find_engine(path, python, conf)` (the path the add-on passes, `$GCODILE`, `gcodile.conf` next to the kit,
+`PATH`, then `python -m gcodile`); `Engine.hello(client)` with version negotiation (`Incompatible` names what to
+update); `Engine.call(method, params, out_dir, on_progress, cancel, timeout)` over one-shot `engine call` (params in
+a temporary file, so closing stdin cancels), which returns the result or raises `Refused` (carrying the result),
+`BadRequest`, `EngineFault` (`trace_id`, `log`), `Cancelled` or `Ended`; `Session` over `engine serve` (request ids,
+a reader thread, `$/progress` per request, `cancel(id)`, EOF on `close()`, `shutdown()`); a `Cancel` flag whose
+`cancel()` is cooperative and is followed by a forced end after the grace period (5 s), and whose `kill()` ends at
+once. Forced end: the process group (POSIX, a new session) or a kill-on-close Job Object (Windows, through `ctypes`).
+After `Ended`, or an `EngineFault`, in `job.package`/`pair.package` the kit calls `job.clear`/`pair.clear` on the
+same `out_dir`. The single-instance lock is not in it yet. Guide for add-on authors: [docs/hostkit.md](../../hostkit.md).
+Its tests (`tests/test_hostkit.py`) run on Linux; Windows and macOS need a CI matrix.
 
 ### Review checklist for an adapter
 
@@ -141,7 +156,7 @@ checker, V-carve and inlay, verified hobby-machine profiles and setup sheets. Th
 - **Why F1 first:** what FreeCAD has that gcodile lacks is adaptive clearing, helix, drilling, dogbones, and lead-in
   and lead-out. Only adaptive clearing is expensive to build. With F1 a FreeCAD user gets FreeCAD's adaptive
   clearing *and* gcodile's independent check, and neither project depends on the other.
-- **Licence:** FreeCAD is LGPL-2.1, so the addon may carry any licence (OD6).
+- **Licence:** FreeCAD is LGPL-2.1, so the addon may carry any licence; it carries gcodile's MIT (ADR 0018).
 - **Exit gate:** F1 checks a file posted by FreeCAD CAM on the Shapeoko profile.
 
 ## SolidCraft (new; external in phase 3, in-app in phase 5b)
@@ -210,9 +225,10 @@ bench cases built for WebAssembly before release. Results stay under 1 MiB becau
 It gets its own ADR then (planned ADR 0019).
 
 **Licence:** SolidCraft is MIT OR Apache-2.0, at the user's option. A separately distributed component talks to
-SolidCraft across the WIT boundary and does not link its code, so it may carry gcodile's own licence, whatever OD6
-decides. Code taken into SolidCraft's own tree would need MIT OR Apache-2.0. Whether SolidCraft would bundle a
-separately licensed component is not known (OD6).
+SolidCraft across the WIT boundary and does not link its code, so it may carry gcodile's own licence, MIT
+([ADR 0018](../adr/0018-licence-mit.md)). Code taken into SolidCraft's own tree would need MIT OR Apache-2.0. Whether
+SolidCraft would bundle a separately licensed component is not known. A component built from `gcodile-geom` contains
+its LGPL-2.1 GEOS ports (D32).
 
 ## The next hosts, ranked
 

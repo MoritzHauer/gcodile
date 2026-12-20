@@ -10,9 +10,15 @@ import pytest
 # exists is an error.
 SLOW = {
     "test_app.py": ["test_api_runs_the_workflow_and_shares_the_project_with_an_agent", "test_cli_drives_the_same_workflow"],
+    "test_cancel.py": [  # a build per progress step / per sampled check; the bench V-carve cancelled three times
+        "test_cancel_from_progress_stops_before_the_next_step[vcarve]",
+        "test_long_loops_check_the_token_and_not_too_often[vcarve]",
+        "test_cancelled_bench_vcarve_stops_within_a_bounded_time",
+    ],
     "test_code.py": ["test_api_opens_code_projects"],
     # plans the V-inlay pair of the L, as test_inlay_paths.py::test_files_pass_the_strict_check (slow there too)
     "test_dialect.py": ["test_the_inlay_pair_is_written_without_arcs"],
+    "test_engine_pair.py": ["test_package_makes_the_golden_pair"],   # builds the notch pair, as test_golden_notch_inlay_nc
     "test_goldens.py": [
         "test_golden_milling_case[sign-vengrave]",
         "test_golden_milling_case[b2-vcarve-plain]",
@@ -59,6 +65,20 @@ SLOW = {
         "test_line_too_thin_for_the_tip_is_cleared_from_the_plug", "test_facing_is_the_first_block_of_the_plug_s_flat_file",
         "test_clearing_the_whole_board_outside_the_drawing", "test_clearing_the_whole_board_needs_only_1_mm_beside_the_plug",
         "test_v_only_and_a_smaller_flat_cutter", "test_floor_too_narrow_for_the_flat_cutter_is_left_to_the_v_bit",
+    ],
+    # the job family of protocol v3: each builds a job two or three times (legacy, v2 and v3, or plan and package)
+    "test_engine_job.py": [
+        "test_v2_job_and_its_v3_translation_make_the_files_package_makes",
+        "test_plan_writes_no_file_and_names_what_package_would_write",
+        "test_refusal_after_the_build_leaves_the_result_and_the_failure_previews",
+        "test_arcs_go_in_and_a_cutter_per_operation_gives_one_file_each_cut_free_last",
+    ],
+    # protocol v3 goldens: each case that builds (job.plan, job.package) through engine call, all of them in a session
+    "test_golden_v3.py": [
+        "test_golden_v3_through_one_serve_session[builds]",
+        *(f"test_golden_v3_through_engine_call[{n}]" for n in (
+            "job-sign-v1-package", "job-sign-v3-plan", "job-sign-v3-package", "job-curves-v3-package",
+            "job-carved-v3-plan", "job-refused-v3-package")),
     ],
     "test_layers.py": [
         "test_stack_builds_every_layer", "test_previews_take_a_position_per_moving_layer",

@@ -18,7 +18,7 @@ allow = [
 ]
 
 [licenses.private]
-ignore = true  # workspace crates set publish = false and omit license until OD6 is answered
+ignore = true  # workspace crates set publish = false; their own licence (MIT, gcodile-geom MIT AND LGPL-2.1-only) is ADR 0018
 
 [bans]
 multiple-versions = "warn"
