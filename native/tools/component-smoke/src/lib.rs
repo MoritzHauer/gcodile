@@ -1,5 +1,6 @@
 //! Zero-WASI Component Model smoke guest (ADR 0014, roadmap phase 4 step 4): `gcodile-verify`'s `check` and
-//! `gcodile-vcarve`'s `medial_paths` behind the WIT world `gcodile:smoke/smoke` (`wit/smoke.wit`).
+//! `gcodile-vcarve`'s `medial_paths` and `gcodile-wasm`'s whole-job `build` behind the WIT world `gcodile:smoke/smoke`
+//! (`wit/smoke.wit`).
 //!
 //! The core module is built for `wasm32-unknown-unknown` (never `wasm32-wasip2`), checked for zero imports and then
 //! wrapped with `wasm-tools component new`. `native/tools/component-host` runs it and measures memory and fuel.
@@ -86,6 +87,10 @@ struct Smoke;
 impl Guest for Smoke {
     fn check(request: String) -> Result<String, String> {
         check(&request)
+    }
+
+    fn build(request: String) -> Result<String, String> {
+        gcodile_wasm::job::build(&request)
     }
 
     fn medial_paths(

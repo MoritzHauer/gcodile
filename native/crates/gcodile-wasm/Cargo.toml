@@ -11,6 +11,12 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+# `harness` (default) is the extern "C" ABI and the getrandom hook of the headless .wasm. A leaf that embeds the kernels
+# itself (tools/component-smoke, WIT world) turns it off and defines its own hook.
+[features]
+default = ["harness"]
+harness = []
+
 [dependencies]
 gcodile-dialect.workspace = true
 gcodile-model.workspace = true
