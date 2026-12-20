@@ -32,13 +32,28 @@ def test_hello_is_the_handshake_plus_v3_keys():
     h = hello_object()
     valid("hello", h)
     assert {k: h[k] for k in handshake()} == handshake()
-    assert h["capabilities"]["ops"] == {} and "grbl" in h["capabilities"]["dialects"]
+    from gcodile import opkinds
+    assert h["capabilities"]["ops"] == opkinds.capabilities() and "cut_out" in h["capabilities"]["ops"]
+    for spec in h["capabilities"]["ops"].values():
+        valid("opkind", spec)
+    assert "grbl" in h["capabilities"]["dialects"]
+    assert ("findings" in h) == bool(opkinds.plugin_findings())
     with pytest.raises(BadRequest, match="client"):
         run("engine.hello", {"client": "inkscape"})
     with pytest.raises(BadRequest, match="integers"):
         run("engine.hello", {"protocols": "3"})
     with pytest.raises(jsonschema.ValidationError):
         valid("hello", {**h, "reads": {"job": [1, 2]}})   # reads stays a list (installed extensions test it)
+    valid("hello", {**h, "findings": [{"severity": "warning", "code": "job.ops.plugin_broken", "text": "x"}]})
+
+
+def test_hello_reports_a_broken_operation_plugin(monkeypatch):
+    from gcodile import opkinds
+    from gcodile.model.errors import Finding
+    monkeypatch.setattr(opkinds, "plugin_findings", lambda: [Finding("WARNING", "plugin x is left out", "")])
+    h = hello_object()
+    assert h["findings"] == [{"severity": "warning", "code": "job.ops.plugin_broken", "text": "plugin x is left out"}]
+    valid("hello", h)
 
 
 def test_the_one_shot_progress_prefix_is_the_package_one():
@@ -111,3 +126,13 @@ def test_an_input_error_escaping_a_handler_is_a_bad_request_not_a_fault():
         registry.pop("test.input_error")
     assert o.error is not None and o.error["code"] == -32602
     assert o.error["data"]["findings"][0]["code"] == "job.input"
+
+
+def test_load_methods_skips_a_family_this_build_does_not_have_but_not_a_broken_one(monkeypatch):
+    monkeypatch.setattr(transport, "METHOD_MODULES", (*transport.METHOD_MODULES, "no_such_family"))
+    assert "engine.hello" in transport.load_methods()
+    def broken(name):   # the family is there, a module it imports is not
+        raise ModuleNotFoundError("No module named 'some_dependency'", name="some_dependency")
+    monkeypatch.setattr(transport.importlib, "import_module", broken)
+    with pytest.raises(ModuleNotFoundError):
+        transport.load_methods()

@@ -28,7 +28,9 @@ and Rust transports are built once, in phase 5b, after phase 2 freezes v3. Nothi
 unknown method is `-32601` and unreadable params `-32700`, both exit 2; an `InputError` escaping a handler is a bad
 request; a fault's traceback goes to `<temp>/gcodile/engine-<trace_id>.log` (`data.log` names it). In a session a
 request may carry `out_dir` beside `method` and `params`, notifications other than `$/cancel` are ignored, batches
-are refused, and `engine.shutdown` lets running requests finish. `library.*` answers are defined by
+are refused, and `engine.shutdown` lets running requests finish. `engine.hello` takes `capabilities.ops` from the
+operation registry (`gcodile.opkinds`) and carries `findings` (WARNING, `job.ops.plugin_*`) only when an operation
+plugin did not load. `library.*` answers are defined by
 `library.schema.json`; `gcode.check` and `gcode.simulate` take `{text, machine, tool, stock: {width, height,
 thickness}, material?, origin?}`, and `gcode.simulate` gives the `removal` heightmap inline on request
 (`cell`, `nx`, `ny`, `origin`, `z` as little-endian float32 in base64).

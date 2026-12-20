@@ -30,8 +30,9 @@ from . import (
 )
 from .results import from_model
 
-# The modules that register methods (`@method`). A method family is one more entry here.
-METHOD_MODULES = ("hello", "settings_methods", "library", "gcode_methods")
+# The modules that register methods (`@method`): the one place a method family is wired in. A module of this list
+# that this build does not have (a family still on its way, a slim build) is skipped; any other import error is not.
+METHOD_MODULES = ("hello", "settings_methods", "library", "gcode_methods", "pair", "job")
 
 TEST_METHODS_ENV = "GCODILE_ENGINE_TEST_METHODS"   # "1": also register the test-only methods (`testing.py`)
 LOG_DIR_ENV = "GCODILE_ENGINE_LOG_DIR"             # where an engine fault's traceback goes (default: the temp dir)
@@ -40,7 +41,12 @@ LOG_DIR_ENV = "GCODILE_ENGINE_LOG_DIR"             # where an engine fault's tra
 def load_methods() -> dict:
     """Import every method family once, so its handlers are registered; returns the registry."""
     for name in METHOD_MODULES:
-        importlib.import_module(f"{__package__}.{name}")
+        full = f"{__package__}.{name}"
+        try:
+            importlib.import_module(full)
+        except ModuleNotFoundError as e:
+            if e.name != full:   # the module is there but something it imports is not: a broken install, say so
+                raise
     if os.environ.get(TEST_METHODS_ENV) == "1":
         importlib.import_module(f"{__package__}.testing")
     return METHODS

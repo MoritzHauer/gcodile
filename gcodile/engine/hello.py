@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import PROTOCOL, BadRequest, Context, method
-from .results import engine_version
+from .results import engine_version, from_model
 
 PROTOCOLS = (PROTOCOL,)
 PAIR_VERSIONS = (1,)       # pair.json (`inlay_model.VERSION`)
@@ -17,9 +17,16 @@ SETTINGS_VERSIONS = (1,)   # the settings answer (`package.SETTINGS`)
 
 
 def ops_capabilities() -> dict[str, Any]:
-    """`capabilities.ops`: every operation kind this engine runs, with its parameters. Empty until the operation
-    registry (phase 2, lab/p2-ops) is wired in here."""
-    return {}
+    """`capabilities.ops`: every operation kind this engine runs, with its parameters (`gcodile.opkinds`, each kind
+    as `opkind.schema.json` describes it)."""
+    from ..opkinds import capabilities
+    return capabilities()
+
+
+def plugin_findings() -> list[dict]:
+    """What went wrong loading the operation plugins, as v3 findings (WARNING, `job.ops.plugin_*`)."""
+    from ..opkinds import plugin_findings as found
+    return [from_model(f, "job.ops.plugin_broken") for f in found()]
 
 
 def geometry_backend() -> str:
@@ -28,14 +35,18 @@ def geometry_backend() -> str:
 
 
 def hello_object() -> dict:
-    """The handshake object with the v3 keys (no negotiation: what this engine has)."""
+    """The handshake object with the v3 keys (no negotiation: what this engine has), and `findings` when an operation
+    plugin did not load."""
     from ..dialect import list_dialects
     from ..package import READS, handshake
-    return {"protocol": "gcodile", "protocols": list(PROTOCOLS), "engine": engine_version(), **handshake(),
-            "documents": {"job": list(READS), "pair": list(PAIR_VERSIONS), "settings": list(SETTINGS_VERSIONS)},
-            "capabilities": {"ops": ops_capabilities(), "dialects": list_dialects(), "previews": [],
-                             "geometry": geometry_backend(), "session": True, "cancel": True,
-                             "transports": ["stdio"]}}
+    ops = ops_capabilities()   # first: loads the plugins, whose problems come next
+    out = {"protocol": "gcodile", "protocols": list(PROTOCOLS), "engine": engine_version(), **handshake(),
+           "documents": {"job": list(READS), "pair": list(PAIR_VERSIONS), "settings": list(SETTINGS_VERSIONS)},
+           "capabilities": {"ops": ops, "dialects": list_dialects(), "previews": [], "geometry": geometry_backend(),
+                            "session": True, "cancel": True, "transports": ["stdio"]}}
+    if findings := plugin_findings():
+        out["findings"] = findings
+    return out
 
 
 def _ints(v: Any) -> bool:

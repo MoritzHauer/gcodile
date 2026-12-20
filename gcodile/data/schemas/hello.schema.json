@@ -44,12 +44,26 @@
         "settings": {"$ref": "#/$defs/versions"}
       }
     },
+    "findings": {
+      "type": "array", "minItems": 1,
+      "description": "Only when something is wrong with this engine that does not stop it, e.g. an operation plugin that did not load (`job.ops.plugin_*`, WARNING). v3 findings as in a result.",
+      "items": {
+        "type": "object",
+        "required": ["severity", "code", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "severity": {"enum": ["error", "warning", "info"]},
+          "code": {"type": "string", "pattern": "^[a-z]+(\\.[a-z0-9_]+)+$"},
+          "text": {"type": "string"}
+        }
+      }
+    },
     "capabilities": {
       "type": "object",
       "required": ["ops", "dialects", "previews", "geometry", "session", "cancel", "transports"],
       "additionalProperties": false,
       "properties": {
-        "ops": {"type": "object", "description": "Every operation kind this engine runs, each with its parameters (type, unit, limits, default). Its own schema comes with the operation registry.",
+        "ops": {"type": "object", "description": "Every operation kind this engine runs by name, each with its parameters (type, unit, limits, default): `gcodile.opkinds.capabilities`, one kind as opkind.schema.json describes it (validated there).",
                 "additionalProperties": {"type": "object"}},
         "dialects": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1},
                      "description": "The controller dialects this engine writes (`gcodile/data/dialects/<id>.toml`, ADR 0013)."},
