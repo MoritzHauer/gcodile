@@ -42,3 +42,14 @@ def test_bad_request_carries_findings_and_the_invalid_params_code():
     e = engine.BadRequest("version 9 is not read", [{"severity": "error", "code": "job.input", "text": "x"}])
     assert e.code == engine.INVALID_PARAMS == -32602 and e.findings[0]["code"] == "job.input"
     assert engine.Context().progress("step") is None
+
+
+def test_v3_result_and_finding_shape():
+    from gcodile.engine import results
+    from gcodile.model.errors import Finding
+    f = results.from_model(Finding("ERROR", "too deep", "CUT_TOO_DEEP"), "check.gcode.unchecked", shape_id="p1", op=0)
+    assert f == {"severity": "error", "code": "check.cut.too_deep", "text": "too deep", "shape_id": "p1", "op": 0}
+    assert results.digest({"b": 1, "a": [1]}) == results.digest({"a": [1], "b": 1})
+    r = results.result(False, [f], minutes=1.5, input_digest=results.digest({}))
+    assert set(r) == {"ok", "findings", "artefacts", "previews", "minutes", "zero_point", "input_digest", "engine"}
+    assert r["input_digest"].startswith("sha256:") and r["engine"]
