@@ -98,6 +98,9 @@ pub const ALL_FINDING_CODES: &[(&str, &str)] = &[
     ("build.vcarve.thin_skipped", "VCARVE_THIN_SKIPPED"),
     // Job input errors
     ("job.input", "INPUT"),
+    // Operation registry plugins
+    ("job.ops.plugin_broken", ""),
+    ("job.ops.plugin_clash", ""),
     // V-inlay pair problems and outline notes
     ("pair.inlay_file", "INLAY_FILE"),
     ("pair.inlay_input", "INLAY_INPUT"),

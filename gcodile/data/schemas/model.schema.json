@@ -511,6 +511,8 @@
         "check.spindle.missing",
         "check.spindle.out_of_range",
         "job.input",
+        "job.ops.plugin_broken",
+        "job.ops.plugin_clash",
         "pair.backing_too_thin",
         "pair.base_too_thin",
         "pair.feature_too_thin",
