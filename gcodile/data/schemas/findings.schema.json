@@ -66,7 +66,11 @@
     "pair.inlay_vonly_too_long": "INLAY_VONLY_TOO_LONG",
     "pair.long_job": "INLAY_LONG_JOB",
     "pair.inlay_check_failed": "INLAY_CHECK_FAILED",
-    "pair.outline.loss": "OUTLINE_LOSS"
+    "pair.outline.loss": "OUTLINE_LOSS",
+    "pair.outline.filled": "OUTLINE_FILLED",
+    "pair.outline.small": "OUTLINE_SMALL",
+    "pair.outline.gone": "OUTLINE_GONE",
+    "pair.outline.passes": "OUTLINE_PASSES"
   },
   "$defs": {
     "Severity": {
@@ -137,7 +141,11 @@
         "pair.inlay_vonly_too_long",
         "pair.invalid_region",
         "pair.long_job",
+        "pair.outline.filled",
+        "pair.outline.gone",
         "pair.outline.loss",
+        "pair.outline.passes",
+        "pair.outline.small",
         "pair.shape.text",
         "pair.thickness.required",
         "pair.vbit_tip_unsupported",
@@ -169,7 +177,11 @@
         "INLAY_VONLY_TOO_LONG",
         "INPUT",
         "INVALID_REGION",
+        "OUTLINE_FILLED",
+        "OUTLINE_GONE",
         "OUTLINE_LOSS",
+        "OUTLINE_PASSES",
+        "OUTLINE_SMALL",
         "TEXT_NOT_PATH",
         "THICKNESS_REQUIRED",
         "UNCHECKED_CODE",

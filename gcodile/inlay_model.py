@@ -250,11 +250,35 @@ def merge_close_points(shape: BaseGeometry) -> BaseGeometry | None:
     return out if out.is_valid and not out.is_empty else None
 
 
-def read_inlay(data: dict, boards: bool = True) -> InlaySpec:
+def is_pair(data: object) -> bool:
+    """`data` says it is a pair.json of the version this engine reads."""
+    return isinstance(data, dict) and data.get("format") == FORMAT and data.get("version") == VERSION
+
+
+def region_label(region: dict, n: int) -> str:
+    """The name a drawn shape (the `n`th, from 1) goes by in the pair's sentences."""
+    return str(region.get("label") or region.get("source_id") or f"shape {n}")
+
+
+def known_keys(data: dict) -> dict:
+    """`data` without the keys version 1 does not know, at the top and in each shape: what a v3 reader reads
+    (protocol-v3.md "Versions": readers ignore unknown fields). The result is a pair.json the strict reader takes."""
+    out = {k: v for k, v in data.items() if k in KEYS}
+    if isinstance(out.get("regions"), list):
+        out["regions"] = [{k: v for k, v in r.items() if k in REGION_KEYS} if isinstance(r, dict) else r
+                          for r in out["regions"]]
+    return out
+
+
+def read_inlay(data: dict, boards: bool = True, strict: bool = True) -> InlaySpec:
     """The pair a `pair.json` describes. Raises InlayProblem for anything unusable. `boards=False` is for the
-    outline preview (`inlay_outline`), which does not depend on the boards: their thicknesses may be missing."""
-    if not isinstance(data, dict) or data.get("format") != FORMAT or data.get("version") != VERSION:
+    outline preview (`inlay_outline`), which does not depend on the boards: their thicknesses may be missing.
+    `strict=False` (the protocol v3 reader) leaves unknown keys out instead of refusing them; `gcodile inlay`
+    reads strictly."""
+    if not is_pair(data):
         raise _bad(f"This is not a {FORMAT} file of version {VERSION}.")
+    if not strict:
+        data = known_keys(data)
     unknown = sorted(set(data) - KEYS)
     if unknown:
         raise _bad(f"Unknown entry '{unknown[0]}' in the inlay file.")
@@ -303,7 +327,7 @@ def read_inlay(data: dict, boards: bool = True) -> InlaySpec:
     for n, r in enumerate(entries, 1):
         if not isinstance(r, dict):
             raise _bad("Every shape must be an object with an outline.")
-        label = str(r.get("label") or r.get("source_id") or f"shape {n}")
+        label = region_label(r, n)
         extra = sorted(set(r) - REGION_KEYS)
         if extra:
             raise _bad(f"Unknown entry '{extra[0]}' in shape '{label}'.")

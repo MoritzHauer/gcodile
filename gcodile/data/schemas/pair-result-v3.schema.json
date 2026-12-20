@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/pair-result-v3.schema.json",
+  "title": "gcodile protocol v3: the answer of the pair methods",
+  "description": "The result of `pair.validate`, `pair.package`, `pair.outline` and `pair.clear` (`gcodile/engine/pair.py`): the v3 result shape of protocol-v3.md \"Results and findings\" (`gcodile/engine/results.py`) plus the pair's own keys. `depths` and `fit` have the shape of today's inlay result (`inlay-result.schema.json`, referenced). `pair.package` and `pair.validate` carry `depths`; `pair.package` also `machine`, `checker`, `fit`, `notes` and `board_minutes`; `pair.outline` carries `tip_mm`, `needed_mm` and `shapes`; `pair.clear` carries `removed`. Readers ignore keys they do not know; this schema is strict (no unknown keys) and runs in the engine's conformance tests. Lengths are mm, times minutes rounded to 0.1.",
+  "type": "object",
+  "required": ["ok", "findings", "artefacts", "previews", "minutes", "zero_point", "input_digest", "engine"],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {"type": "boolean", "description": "false: refused, the findings with severity error say why."},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+    "artefacts": {"type": "array", "description": "Every file of the pair in out_dir, router files first in the order to cut them, result.json last. A refused pair has only result.json; validate, outline and clear have none.", "items": {"$ref": "#/$defs/artefact"}},
+    "previews": {"type": "object", "maxProperties": 0, "description": "The pair has no data previews yet: its pictures are files (role preview)."},
+    "minutes": {"type": ["number", "null"], "description": "Cutting time of all router files (ESTIMATE), null when no file was timed."},
+    "zero_point": {"type": ["string", "null"]},
+    "input_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "engine": {"type": "string"},
+    "machine": {"type": "string", "description": "The machine's title once the pair is planned, else the machine id."},
+    "checker": {"type": "string", "description": "The checker(s) that judged the router files (ADR 0015); \"\" if none ran."},
+    "depths": {"$ref": "inlay-result.schema.json#/properties/depths"},
+    "fit": {"oneOf": [{"type": "null"}, {"$ref": "inlay-result.schema.json#/$defs/fit"}]},
+    "notes": {"type": "array", "items": {"type": "string"}},
+    "board_minutes": {
+      "type": "object",
+      "required": ["pocket", "plug"],
+      "additionalProperties": false,
+      "properties": {"pocket": {"type": "number"}, "plug": {"type": "number"}}
+    },
+    "tip_mm": {"type": ["number", "null"], "description": "pair.outline: the V-bit's flat tip."},
+    "needed_mm": {"type": ["number", "null"], "description": "pair.outline: the narrowest width the tip can cut."},
+    "shapes": {"type": "array", "description": "pair.outline: the outline per drawn shape.", "items": {"$ref": "#/$defs/shape"}},
+    "removed": {"type": "array", "items": {"type": "string"}, "description": "pair.clear: the file names removed."}
+  },
+  "$defs": {
+    "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "ring": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 3},
+    "finding": {
+      "type": "object",
+      "required": ["severity", "code", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "severity": {"enum": ["error", "warning", "info"]},
+        "code": {"type": "string", "pattern": "^pair\\.", "description": "A canonical pair.* code of the registry (findings.schema.json)."},
+        "text": {"type": "string"},
+        "shape_id": {"type": "string", "description": "The drawn shape's source_id, where it has one."},
+        "label": {"type": "string"},
+        "at": {"$ref": "#/$defs/point", "description": "The point on the base board (mm) the finding is about."}
+      }
+    },
+    "artefact": {
+      "type": "object",
+      "required": ["role", "name", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "role": {"enum": ["router", "setup", "preview", "trim", "input", "report", "result", "other"],
+                 "description": "router: a .nc file; setup: SETUP.md; preview: a picture; trim: plug_trim.svg, the saw line; input: pair.json as made; report: checks.json; result: result.json (today's inlay result)."},
+        "name": {"type": "string", "description": "The file name in out_dir."},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "cutter": {"type": "string"},
+        "board": {"enum": ["pocket", "plug"]},
+        "order": {"type": "integer", "minimum": 1},
+        "minutes": {"type": "number"}
+      },
+      "if": {"properties": {"role": {"const": "router"}}},
+      "then": {"required": ["cutter", "board", "order", "minutes"]},
+      "else": {"not": {"anyOf": [{"required": ["cutter"]}, {"required": ["board"]}, {"required": ["order"]}, {"required": ["minutes"]}]}}
+    },
+    "shape": {
+      "type": "object",
+      "required": ["source_id", "label", "loss_mm", "fill_mm", "regions"],
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {"type": "string"},
+        "label": {"type": "string"},
+        "loss_mm": {"type": "number"},
+        "fill_mm": {"type": "number"},
+        "regions": {"type": "array", "items": {
+          "type": "object", "required": ["outer", "holes"], "additionalProperties": false,
+          "properties": {"outer": {"$ref": "#/$defs/ring"}, "holes": {"type": "array", "items": {"$ref": "#/$defs/ring"}}}}}
+      }
+    }
+  }
+}

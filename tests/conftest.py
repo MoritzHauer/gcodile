@@ -13,6 +13,7 @@ SLOW = {
     "test_code.py": ["test_api_opens_code_projects"],
     # plans the V-inlay pair of the L, as test_inlay_paths.py::test_files_pass_the_strict_check (slow there too)
     "test_dialect.py": ["test_the_inlay_pair_is_written_without_arcs"],
+    "test_engine_pair.py": ["test_package_makes_the_golden_pair"],   # builds the notch pair, as test_golden_notch_inlay_nc
     "test_goldens.py": [
         "test_golden_milling_case[sign-vengrave]",
         "test_golden_milling_case[b2-vcarve-plain]",

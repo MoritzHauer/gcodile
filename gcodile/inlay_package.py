@@ -4,7 +4,9 @@ Everything is made in a hidden folder next to the result first: the files are pl
 checked one by one (`check.check`, strict), timed, and checked for fit as a pair (`inlay_fit`). Only a pair
 that passed all of it is moved into the folder, `result.json` last. A pair that failed leaves no router file,
 no picture and no setup sheet behind, of this run or of an earlier one: only `result.json`, which says why.
-Files in the folder that are not from this command are left alone.
+Files in the folder that are not from this command are left alone. A run that is cancelled or crashes leaves
+nothing of the pair (protocol-v3.md "Output on refusal, cancel and crash"); the next run removes a staging folder
+that a killed one left.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,7 +27,7 @@ import numpy as np
 from . import check, gcode
 from .inlay import InlayPlan, plan_pair
 from .inlay_fit import FitReport, Preview, verify_pair
-from .inlay_model import InlayProblem, InlaySpec, duration, mm, read_inlay
+from .inlay_model import Depths, InlayProblem, InlaySpec, duration, mm, read_inlay
 from .medial import backends, polygons
 from .model.findings import canonical_code
 from .mpl import agg
@@ -42,7 +45,8 @@ ZERO = "X0 Y0 on the front-left corner of the board, Z0 on the top of the board"
 FIXED = ("pair.json", "result.json", "checks.json", "SETUP.md", "pocket_milled.png", "plug_milled.png", "fit.png",
          "pair_preview.png", "plug_trim.svg")
 NC_NAME = re.compile(r".+_0[1-4]_(pocket|plug)_.+\.nc")
-STAGING = ".inlay-"
+STAGING = ".gcodile-stage-pair-"    # protocol v3's `out_dir/.gcodile-stage-*`, the pair's own
+OLD_STAGING = ".inlay-"             # what earlier versions staged in
 BASE_WOOD, PLUG_WOOD = "#d9b382", "#8a5a33"
 
 
@@ -138,8 +142,30 @@ def clear(out: Path) -> None:
     """Remove this command's files from `out` and what an interrupted run left; nothing else."""
     for p in owned(out):
         p.unlink(missing_ok=True)
-    for p in out.glob(STAGING + "*"):
-        shutil.rmtree(p, ignore_errors=True)
+    for prefix in (STAGING, OLD_STAGING):
+        for p in out.glob(prefix + "*"):
+            shutil.rmtree(p, ignore_errors=True)
+
+
+Step = Callable[[str, "str | None"], None]
+"""`step(what, cutter)`: told before each step of making a pair; may raise to stop it (a cancel)."""
+
+
+def _no_step(what: str, cutter: str | None = None) -> None:
+    return None
+
+
+def write_result(res: InlayResult) -> None:
+    (res.out / "result.json").write_text(json.dumps(res.as_dict(), indent=1) + "\n", encoding="utf-8")
+
+
+def refuse(out: Path, problem: InputError, machine: str = "") -> InlayResult:
+    """A pair that could not even be read: clear the folder of the pair's files and say why in result.json."""
+    out.mkdir(parents=True, exist_ok=True)
+    clear(out)
+    res = InlayResult(False, out, problems=[InlayProblem.of(problem)], machine=machine)
+    write_result(res)
+    return res
 
 
 def _sha(path: Path) -> str:
@@ -155,20 +181,22 @@ def changed_files(out: Path) -> list[str]:
     return [n for n, sha in manifest.items() if not (out / n).is_file() or _sha(out / n) != sha]
 
 
-def make_inlay_package(spec: InlaySpec, out: Path, allow_long_job: bool = False) -> InlayResult:
+def make_inlay_package(spec: InlaySpec, out: Path, allow_long_job: bool = False, step: Step = _no_step) -> InlayResult:
     """Make the pair `spec` describes in `out`. The result says what was made or why nothing was;
-    `allow_long_job` accepts a pair that takes more than two hours and nothing else."""
+    `allow_long_job` accepts a pair that takes more than two hours and nothing else. `step` is told what the run
+    does next; whatever it raises (a cancel) or any other exception stops the run and leaves nothing of the pair."""
     out.mkdir(parents=True, exist_ok=True)
     clear(out)      # nothing of an earlier pair may look current next to this run's answer
     res = InlayResult(False, out, machine=spec.machine)
     stage = Path(tempfile.mkdtemp(prefix=STAGING, dir=out))
     try:
         try:
-            _make(spec, stage, res, allow_long_job)
+            _make(spec, stage, res, allow_long_job, step)
         except InputError as e:
             res.problems.append(InlayProblem.of(e))
         res.ok = not res.problems
         if res.ok:
+            step("Writing the files", None)
             names = sorted(p.name for p in stage.iterdir())
             res.manifest = {n: _sha(stage / n) for n in names}
             for n in names:
@@ -179,7 +207,10 @@ def make_inlay_package(spec: InlaySpec, out: Path, allow_long_job: bool = False)
                 clear(out)
         if not res.ok:
             res.manifest, res.pictures = {}, []
-        (out / "result.json").write_text(json.dumps(res.as_dict(), indent=1) + "\n", encoding="utf-8")
+        write_result(res)
+    except BaseException:
+        clear(out)      # stopped or crashed, perhaps halfway through moving the files in: nothing of it may stay
+        raise
     finally:
         shutil.rmtree(stage, ignore_errors=True)
     return res
@@ -199,13 +230,19 @@ def changed_files_of(manifest: dict[str, str], out: Path) -> list[str]:
     return [n for n, sha in manifest.items() if not (out / n).is_file() or _sha(out / n) != sha]
 
 
-def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) -> None:
+def depths_of(d: Depths) -> dict:
+    """The depths as result.json names them."""
+    return {"pocket_mm": round(d.pocket, 4), "insertion_mm": round(d.insertion, 4),
+            "plug_cut_mm": round(d.plug_cut, 4), "glue_gap_mm": d.glue_gap, "backing_gap_mm": d.backing_gap,
+            "automatic": d.automatic}
+
+
+def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool, step: Step = _no_step) -> None:
+    step("Planning both boards", None)
     plan = plan_pair(spec)
     machine, d = plan.config.machine, plan.depths
     res.machine = machine.title
-    res.depths = {"pocket_mm": round(d.pocket, 4), "insertion_mm": round(d.insertion, 4),
-                  "plug_cut_mm": round(d.plug_cut, 4), "glue_gap_mm": d.glue_gap, "backing_gap_mm": d.backing_gap,
-                  "automatic": d.automatic}
+    res.depths = depths_of(d)
     res.notes = list(plan.notes)
     # the files as they are on disk are what gets checked: written, read back, parsed strictly
     parsed = []
@@ -231,6 +268,7 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
     findings: list[dict] = []
     checkers: list[str] = []
     for f, prog, preset, planned in parsed:
+        step(f"Checking {f.name}", f.tool.id)
         stock = f.stock or (plan.base if f.role == "pocket" else plan.board)
         found, checker = check.checked(prog, machine, stock, f.tool, preset, strict_inlay=True,
                                        before=before.get(f.role), faced=f.raised)
@@ -250,6 +288,7 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
     res.checker = check.checker_names(checkers)
     if res.problems:
         return
+    step("Checking the fit of the pair", None)
     fit = verify_pair(spec, [(f.role, planned, f.tool) for f, _, _, planned in parsed])
     res.fit = fit
     res.problems += fit.problems
@@ -261,6 +300,7 @@ def _make(spec: InlaySpec, stage: Path, res: InlayResult, allow_long_job: bool) 
         if _sha(stage / made.name) != made.sha256:
             raise InlayProblem("INLAY_CHECK_FAILED", why=f"{made.name} changed while it was checked.")
     assert fit.preview is not None
+    step("Drawing the pictures", None)
     res.pictures = pictures(plan, fit, fit.preview, stage)
     if not spec.cut_carrier and not spec.clear_outside:
         (stage / "plug_trim.svg").write_text(trim_svg(plan), encoding="utf-8")
@@ -556,10 +596,7 @@ def main(pair_file: Path, out: Path, allow_long_job: bool = False, as_json: bool
             raise InlayProblem("INLAY_FILE", why=f"Cannot read {pair_file.name}: {e}") from e
         spec = read_inlay(data)
     except InputError as e:
-        out.mkdir(parents=True, exist_ok=True)
-        clear(out)
-        res = InlayResult(False, out, problems=[InlayProblem.of(e)])
-        (out / "result.json").write_text(json.dumps(res.as_dict(), indent=1) + "\n", encoding="utf-8")
+        res = refuse(out, e)
     else:
         res = make_inlay_package(spec, out, allow_long_job)
     print(json.dumps(res.as_dict(), indent=1) if as_json else res.summary(), end="\n" if as_json else "")
