@@ -6,11 +6,15 @@
 //! the document), like the rest of gcodile. The geometry that Python builds with shapely (even-odd areas,
 //! `buffer(0)`, unions) stays with the caller or `gcodile-geom`.
 //!
-//! DXF is not here yet: Python has no DXF reader to match, so which entities and units to read is an open decision
-//! (see `docs/architecture/target/roadmap.md`, phase 5b).
+//! [`read_dxf`] reads ASCII DXF (LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC, ELLIPSE) into paths in mm with Y up. DXF
+//! exists only in Rust, by owner decision of 2026-12-19: there is no Python twin and no parity test. It does not join
+//! separate entities into loops; the caller does.
 
 mod color;
+mod dxf;
 mod svg;
+
+pub use dxf::{DxfFile, DxfPath, read_dxf, read_dxf_bytes};
 
 pub use svg::{
     CUT, ENGRAVE, Fill, Frame, Knockout, StrokeLine, SubPath, SvgFile, TextMark, read_frame,

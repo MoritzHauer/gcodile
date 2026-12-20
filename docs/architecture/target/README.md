@@ -197,7 +197,7 @@ after protocol v3 freezes in phase 2; `inlay` in phase 6 ([roadmap.md](roadmap.m
 
 ## Open decisions
 
-These belong to the owner. OD2, OD3, OD5 and OD8 are answered and OD1 is partially answered; the remaining rows (OD4,
+These belong to the owner. OD2, OD3, OD5, OD8 and OD9 are answered and OD1 is partially answered; the remaining rows (OD4,
 OD6 and OD7) are still open and proceed on the default named in each row until the owner answers. Every part of these
 docs that depends on one points here by its id.
 
@@ -211,6 +211,7 @@ docs that depends on one points here by its id.
 | OD6 | Under which licence is gcodile published? | **Open decision.** No licence is chosen, no LICENSE file exists, nothing is published until the owner answers. The facts are below. | Publishing in phase 3 and later (releases, phase 4's wheel); SolidCraft in-tree contribution; reuse of MIT code; porting GPL code. Phases 1 and 2 do not depend on it |
 | OD7 | How does a beginner get the engine? | **Open decision, planned on: a separate engine install** (a binary archive, or pipx), as the plan assumes | Whether quality goal Q2 holds (no-terminal install and the sample built in under 10 minutes, [01-introduction-and-goals.md](../01-introduction-and-goals.md)). The alternative is a pinned, checksummed download on first use by the FreeCAD and Inkscape add-ons, which is an outward network call. Either way it covers macOS notarization and Windows code signing. Due before phase 3 publishes anything |
 | OD8 | With `job.py` not a priority (OD2), does the Python-to-Rust binding (the PyO3 crate `gcodile-py`) stay anyway, or is it dropped for a core behind the JSON protocol only? | **Answered: keep for now.** The PyO3 binding (`gcodile-py`) is kept for now as the bridge that lets today's Python engine—and so the Inkscape extension—use the Rust kernels from phase 4, and lets the existing Python tests check them directly, with no promise that the `job.py` Python API stays stable. "For now" means the owner may revisit dropping it for a core behind the JSON protocol only later. | `gcodile-py`, phase 4's strangler dispatch and the 744 tests as a direct oracle (plus phase 5b's in-process `call(method, json)` for Python hosts); cost unchanged. Dropping it later would save about 4-6 pd (**ESTIMATE**) of binding work, at the cost of the direct test oracle and reaching users only once the Rust engine replaces the Python one behind protocol v3. |
+| OD9 | Does DXF get a Python reader to match, or is it Rust-only? | **Answered 2026-12-19: Rust-only.** `gcodile-formats` reads ASCII DXF (LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC, ELLIPSE; units from `$INSUNITS`; other entities warned about, not read) with no Python twin, no parity test and no recorder. Rust and Python features may diverge from here; the proof is hand-derived tests | `gcodile-formats` ([05-building-blocks.md](../05-building-blocks.md)), phase 5b in [roadmap.md](roadmap.md), the file-pipelines row of [adapters.md](adapters.md) |
 
 Also open and not covered by this plan: the first release's scope, the public name and home, who maintains it, and
 which systems are supported. Phases 1 and 2 do not depend on them; publishing in phase 3 does. The plan assumes
