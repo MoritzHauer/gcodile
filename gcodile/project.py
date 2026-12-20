@@ -12,34 +12,15 @@ out/
 from __future__ import annotations
 
 import shutil
-from dataclasses import dataclass
 from pathlib import Path
 
 from .config import load_tools
-from .job import Built, Job, build_job
+from .job import Job, build_job
 from .parallel import start
-from .plan import Plan, make_plan, parts_of_job, plan_sheet
-from .problems import Finding
-from .stack import Stack, StackBuild, build_stack_layers, laser_parts, parts_of_stack
-
-
-@dataclass
-class ProjectBuild:
-    name: str
-    out: Path
-    project: Job | Stack
-    plan: Plan
-    own: Built | None = None            # a plain Job on its own stock
-    stack: StackBuild | None = None
-    viewer: Path | None = None
-
-    @property
-    def findings(self) -> list[Finding]:
-        """Everything that was found: stack, own files, plan and sheet files."""
-        own = [f for o in (self.own.outputs if self.own else []) for f in o.findings]
-        own += self.own.milled.findings if self.own and self.own.milled else []
-        sheets = [] if self.plan.own is not None else self.plan.file_findings   # the own files are counted once
-        return (self.stack.findings if self.stack else []) + own + self.plan.findings + sheets
+from .plan import make_plan, parts_of_job, plan_sheet
+from .project_build import ProjectBuild
+from .stack import Stack, build_stack_layers, laser_parts, parts_of_stack
+from .viewer import write_viewer
 
 
 def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | None = None,
@@ -74,6 +55,5 @@ def build_project(project: Job | Stack, out: Path, board: tuple[float, float] | 
         ld.built = built
     (out / "PLAN.md").write_text(plan_sheet(plan), encoding="utf-8")
     if viewer:
-        from .viewer import write_viewer
         pb.viewer = write_viewer(pb, out / "viewer.html")
     return pb

@@ -90,17 +90,18 @@ The red edges, each with its import:
 
 ### The knots that keep the core from being a separate package
 
-- **Two import cycles**, through the 12 `TYPE_CHECKING` imports (8 of which import from `job`) and function-local
-  imports; none is a runtime cycle, so Python and import-linter ignore them. (Two more ended: `plate` ↔ `plate_layers`,
-  number 2, with S10, and `laser.build` → `plan` → `stack` → `laser.build` with S12: `parts_of_stack` and `laser_parts`
-  moved from `plan` into `stack`, so `plan` no longer imports `Stack`, and `stack` imports `laser.build` at the top.)
+- **One import cycle**, the `job` knot, through the 11 `TYPE_CHECKING` imports (8 of which import from `job`); it is
+  no runtime cycle, so Python and import-linter ignore it. (Three more ended: `plate` ↔ `plate_layers`, number 2, with
+  S10; `project` ↔ `viewer`, number 3, with S11; and `laser.build` → `plan` → `stack` → `laser.build` with S12:
+  `parts_of_stack` and `laser_parts` moved from `plan` into `stack`, so `plan` no longer imports `Stack`, and `stack`
+  imports `laser.build` at the top.)
   1. the `job` knot (D18): `job`, `milled`, `ops`, `passes`, `post`, `report`, `vcarve`. `job` imports `ops`,
      `post`, `milled` and `report` at run time (`job.py:13-21`), and `ops`, `post`, `vcarve`, `milled` and
      `report` import `Job` back under `TYPE_CHECKING`. `nest`, `parallel` and `viewer` import `Job` or `Built`
      the same way, and `inlay` and `plan` import `job` at run time;
   2. (the former `plate` ↔ `plate_layers` cycle is gone, S10);
-  3. `project` ↔ `viewer`: `project.py:77` imports `write_viewer` inside a function, and `viewer.py:33` imports
-     `ProjectBuild` under `TYPE_CHECKING`.
+  3. (the former `project` ↔ `viewer` cycle is gone, S11: `ProjectBuild` lives in `project_build`, which `project` and
+     `viewer` both import).
 - **Model types no longer live in higher modules**: `Layer`, `Piece` and the other layer-stack types moved into `stack_model` (S2, D16), the general SVG reader into `formats` (S4, D20), and `VProfile` from `inlay_model` into `gcodile/model/vprofile.py`.
 - **One verifier imports generators**: `milled` (D3). (`inlay_fit` no longer does, S8.)
 - **The mode dispatch lives above both** (S10, D4): `plate` works on one plate and does not import `plate_layers`, which
