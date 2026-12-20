@@ -4,8 +4,9 @@ No external schema library is required at runtime; `jsonschema` (a dev dependenc
 instances against `gcodile/data/schemas/model.schema.json` and `findings.schema.json` in tests.
 
 The external contracts' schemas (`CONTRACT_SCHEMAS`: the package and inlay results, the progress line,
-`pair.json`, the settings answer and `project.json`) are written by hand in `gcodile/data/schemas/` and
-read with `load_schema`; `tests/test_contract_schemas.py` and the tests of each writer hold the code to them.
+`pair.json`, the settings answer, `project.json` and the v3 hello and library answers) are written by hand in
+`gcodile/data/schemas/` and read with `load_schema`; `tests/test_contract_schemas.py` and the tests of each writer
+hold the code to them.
 """
 from __future__ import annotations
 
@@ -1047,7 +1048,7 @@ def load_findings_schema() -> dict[str, Any]:
     return json.loads(text)
 
 
-CONTRACT_SCHEMAS = ("result", "inlay-result", "progress", "pair", "settings", "project")
+CONTRACT_SCHEMAS = ("result", "inlay-result", "progress", "pair", "settings", "project", "hello", "library")
 
 
 def load_schema(name: str) -> dict[str, Any]:

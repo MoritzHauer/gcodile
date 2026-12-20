@@ -17,10 +17,9 @@ import contextlib
 import sys
 from pathlib import Path
 
-from . import code, gcode, plate, plate_layers, plate_service, sim
+from . import code, plate, plate_layers, plate_service, sim
 from . import workflow as wf
-from .check import check
-from .config import MissingData, Stock, load_machine, load_materials, load_tools, machine_ids
+from .config import MissingData, Stock, load_machine, load_tools, machine_ids
 from .plan import minutes
 from .problems import InputError, UnknownName
 from .project import build_project
@@ -505,8 +504,19 @@ def _parser() -> argparse.ArgumentParser:
     k.add_argument("--progress", action="store_true",
                    help="tell each step on stderr as it starts, one 'gcodile-progress {json}' line per step "
                         "(the result on stdout stays the same)")
-    sub.add_parser("engine", help="print the job.json versions this engine reads, whether package has --progress, "
-                                  "and the V-bits it knows, as one JSON line (the Inkscape extension asks this)")
+    e = sub.add_parser("engine", help="print the job.json versions this engine reads, whether package has --progress, "
+                                      "and the V-bits it knows, as one JSON line (the Inkscape extension asks this); "
+                                      "'call' and 'serve' speak protocol v3")
+    es = e.add_subparsers(dest="engine_cmd")
+    ec = es.add_parser("call", help="protocol v3, one request: params from --params or stdin, the answer as one JSON "
+                                    "object on stdout, progress on stderr; exit 0 ok, 1 refused, 2 bad request, "
+                                    "3 engine fault, 4 cancelled")
+    ec.add_argument("method", help="e.g. engine.hello, settings.get, library.list, gcode.check")
+    ec.add_argument("--params", type=Path, help="a JSON file with the params (then closing stdin cancels)")
+    ec.add_argument("--out", type=Path, help="folder for the files the method writes")
+    ev = es.add_parser("serve", help="protocol v3 session: JSON-RPC 2.0, one JSON object per line on stdin/stdout")
+    ev.add_argument("--out", type=Path, help="folder for the files the methods write (a request may name its own "
+                                             "out_dir)")
     st = sub.add_parser("settings", help="the machine, cutter and material settings with your local changes, as one "
                                          "JSON line (the Inkscape Settings window asks this); set or reset one value")
     sts = st.add_subparsers(dest="action")
@@ -573,21 +583,14 @@ def main(argv=None) -> int:
 
 def _settings(a: argparse.Namespace) -> int:
     """`gcodile settings`: one JSON line, {"ok": true, "settings": {...}}, or {"ok": false, "error": sentence} and
-    exit code 2 for a value that is refused (nothing is written then)."""
+    exit code 2 for a value that is refused (nothing is written then). Same answer as the v3 `settings.*` methods."""
     import json
 
-    from . import settings
-    try:
-        if a.action in ("set", "reset"):
-            data = settings.change(a.scope, a.name, a.key, getattr(a, "value", None), reset=a.action == "reset")
-        else:
-            data = settings.overview()
-    except InputError as e:   # SettingsError, an unknown machine or library: one plain sentence
-        print(json.dumps({"ok": False, "error": str(e), "scope": getattr(a, "scope", None),
-                          "name": getattr(a, "name", None), "key": getattr(a, "key", None)}))
-        return 2
-    print(json.dumps({"ok": True, "settings": data}))
-    return 0
+    from .engine.settings_methods import answer
+    data = answer(a.action or "show", getattr(a, "scope", None), getattr(a, "name", None), getattr(a, "key", None),
+                  getattr(a, "value", None))
+    print(json.dumps(data))
+    return 0 if data["ok"] else 2
 
 
 def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
@@ -600,6 +603,12 @@ def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
     if a.cmd == "package":
         from .package import main as package_main
         return package_main(a.job, a.out, a.progress)
+    if a.cmd == "engine" and a.engine_cmd == "call":
+        from .engine.call import main as call_main
+        return call_main(a.method, a.params, a.out)
+    if a.cmd == "engine" and a.engine_cmd == "serve":
+        from .engine.serve import main as serve_main
+        return serve_main(a.out)
     if a.cmd == "engine":
         import json
 
@@ -698,17 +707,16 @@ def _run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
             raise InputError(f"--stock WxDxT and --origin X,Y in mm, e.g. --stock 100x95x6 --origin 0,0 "
                              f"(not {a.stock}, {a.origin})")
         stock = Stock(size[0], size[1], size[2], a.material, origin=(origin[0], origin[1]))
+        from .engine.gcode_methods import inspect  # one code path with the v3 gcode.check
         machine = load_machine(a.machine)
-        tools = load_tools(machine.as_mill().tools)
-        if a.tool not in tools:
+        if a.tool not in load_tools(machine.as_mill().tools):
             raise UnknownName(f"unknown tool '{a.tool}' (see tools/{machine.as_mill().tools}.toml)")
-        tool = tools[a.tool]
         try:
             text = a.nc.read_text(encoding="utf-8", errors="replace")
         except OSError as e:
             raise InputError(f"cannot read {a.nc}: {e.strerror or e}") from e
-        prog = gcode.parse(text, dialect=machine.as_mill().dialect)
-        findings = check(prog, machine, stock, tool, tool.presets.get(stock.resolve_preset(load_materials())))
+        ins = inspect(text, machine, stock, a.tool)
+        prog, tool, findings = ins.prog, ins.tool, ins.findings
         for f in findings:
             print(f)
         if a.preview:
