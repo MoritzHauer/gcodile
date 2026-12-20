@@ -48,7 +48,7 @@ markers = [
 # Layer rules, checked by tests/test_import_rules.py. Each ignored import is debt today's code carries; the run fails
 # when one of them goes away, so the entry goes with it. Imports under `if TYPE_CHECKING:` (annotations only) are not counted.
 [tool.importlinter]
-root_packages = ["gcodile", "inkscape"]   # inkscape/ is read as a namespace package of the extension's modules
+root_packages = ["gcodile", "inkscape", "hostkit"]   # inkscape/ and hostkit/ are read as namespace packages of their modules
 exclude_type_checking_imports = true
 
 [[tool.importlinter.contracts]]
@@ -102,9 +102,16 @@ type = "forbidden"
 source_modules = ["inkscape"]
 forbidden_modules = ["gcodile"]
 
+[[tool.importlinter.contracts]]
+id = "hostkit"
+name = "The host kit does not import gcodile or the extension: add-ons copy it into their host's Python, standard library only"
+type = "forbidden"
+source_modules = ["hostkit"]
+forbidden_modules = ["gcodile", "inkscape"]
+
 [tool.mypy]
 python_version = "3.11"
-files = ["gcodile", "tests", "bench", "scripts/check_rust_layers.py", "scripts/check_wasm_imports.py", "scripts/record_ops_fixtures.py"]
+files = ["gcodile", "hostkit/gcodile_host.py", "tests", "bench", "scripts/check_rust_layers.py", "scripts/check_wasm_imports.py", "scripts/record_ops_fixtures.py"]
 # next step: check_untyped_defs = true (bodies of functions without annotations; 175 findings today)
 
 [[tool.mypy.overrides]]
@@ -115,6 +122,9 @@ ignore_missing_imports = true
 line-length = 125
 target-version = "py311"
 extend-exclude = ["archive/laser"]   # archive/laser/: the retired standalone laser scripts, kept as they came (ADR 0007)
+
+[tool.ruff.per-file-target-version]
+"hostkit/*.py" = "py38"   # the host kit runs in the hosts' own Pythons (docs/hostkit.md)
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
