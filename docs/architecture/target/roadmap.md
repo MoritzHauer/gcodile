@@ -340,6 +340,8 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     since gate A needs the flat-cutter ideal surface in the bench first (ADR 0016); an interim Rust-only
     removed-material gate holds the three operations to the Python engine
     ([geometry-and-tolerances.md](geometry-and-tolerances.md#removed-material-for-flat-cutters-the-interim-rust-only-gate));
+    the same interim gate exists for V-carve and V-engrave
+    ([geometry-and-tolerances.md](geometry-and-tolerances.md#removed-material-for-v-bits-the-interim-rust-only-gate));
   - `gcodile-vcarve` (the full V-carve with levels, multi-cutter floor clearing, corner ladders and V-engrave).
     **Started**: the carving without floor clearing from its two GEOS areas (the simplified outline and the cap
     region, recorded): the medial lines clipped to the depth, the cap contour joined to their loose ends, the walk in

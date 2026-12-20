@@ -156,6 +156,63 @@ A looser hard gate or a looser diagnostic bound is a new ADR, never a test edit.
 one fix round (one follow-up PR that changes the kernel, never a gate) stays Python, and the decision is written down
 ([roadmap.md](roadmap.md), phase 4's kill criterion).
 
+### Removed material for V-bits: the interim Rust-only gate
+
+The same owner decision (2026-12-14, option B) and the same form as the flat-cutter gate above, for `gcodile-vcarve`:
+no Python metric, no `bench/baseline.json` row, no guard; the ADR's decision text is unchanged.
+
+- **Where:** `native/crates/gcodile-vcarve/tests/removed_material.rs`. It includes the flat gate's code
+  (`gcodile-ops/tests/removed_material/mod.rs`, by `#[path]`: grid, exact sweep, metrics, rule) and adds the V-bit's
+  ideal surface. `removed_material_no_worse_than_python` covers 16 of the 17 non-refusal recorded cases of
+  `tests/fixtures/carve.json` that are no B2 case (the 17th is below): the golden `medial-and-geos-edge` and `sign-vengrave` (letters and
+  border) and the synthetic V-carvings and V-engravings. `removed_material_no_worse_than_python_b2` (`#[ignore]`)
+  covers `b2-vcarve-plain`, and `b2-vcarve-clear` and `star-clear` with their floor clearing (the Python result is the
+  golden `toolpaths.json.gz`, the Rust one is `plan`). `removed_material_gate_catches_a_shallow_cut` shows the gate
+  fails on a Rust toolpath cut 0.5 mm too shallow or too deep. `removed_material_worse_cases` (`#[ignore]`) holds the
+  case below that fails the rule.
+- **How:** as for flat cutters, with the V-bit's own sweep (`gcodile-verify` supports a V-bit with an angle). For
+  floor clearing every cutter of the case (the end mills and the V-bit) is swept and the lowest height of any is the
+  case's surface. The grid is 0.1 mm cells (0.12 mm on the B2 text, where the 500,000-cell limit makes it larger).
+- **Ideal surface** (from the drawing and the cutter alone: exact distances to the drawn outline, no offset and no
+  medial axis of either engine): a V-bit of half angle `a` (`t = tan a`) and flat tip radius `r0` meets the outline at
+  `reference_z` and cuts `z(p) = clamp(reference_z + (r0 - M(p)) / t, -depth, 0)`; `M(p)` is the largest signed
+  distance to the outline (inside > 0) within `r0` of `p`. Where the distance grows at unit rate from `p` for `r0` (a
+  straight wall), `M = s(p) + r0` and `z = reference_z - s(p) / t`, the sharp cone's surface; along the medial axis
+  the flat tip is a ridge of up to `r0 / t` that no sharp-cone formula has (without it every case shows 0.10 to 0.64
+  mm `max_left` in both engines). A centre outside the region is no cut position, but the formula holds for the
+  cells outside it that a `reference_z` below 0 cuts.
+  - V-carving: the drawn polygons with their holes; `depth` is `max_depth`. With floor clearing the surface is the
+    same, the floor at `-depth` included. Without `clear_floor` the V-bit cuts the walls and the cap contour only, so
+    the floor inside the cap contour is the stock top and the groove's flank, and the gate does not judge it (nor a
+    margin around the floor's edge).
+  - V-engrave: `VEngrave.region` as `gcodile/vcarve.py` defines it: the drawn polygons together with each open line
+    widened to a groove of `width / 2` each side (`s = width / 2 - distance`, an exact distance field of the lines);
+    `depth` is `VEngrave.depth_limit` (`max_depth`, else the bit's usable depth less `DEPTH_RESERVE` and the stock
+    less `MIN_BASE_FLOOR`).
+  - Not judged: a cell within two cells of the region's edge (where the surface reaches 0); in a union of shapes, a
+    cell whose winning shape's nearest outline point lies inside another shape or, for a groove, within its half
+    width of another of its lines (two grooves that cross at an acute angle: the union is wider there than either
+    says, and no closed form is used).
+- **Metrics and rule:** the flat gate's; `floor_rms` is `height_rms` here, the RMS height error over the judged cut
+  cells. Rust <= Python + max(1e-3, 1 % of Python) per metric.
+- **Measured (2026-12-21, ESTIMATE for any other host):** 19 of the 20 cases hold the rule. Rust and Python are equal
+  to four digits on most metrics, and the plain V-carvings are within 0.016 mm of the ideal (`max_gouge`), with
+  `max_left` 0 and `height_rms` at most 0.0035 mm (`no-floor`; B2 plain 0.0021). The V-engravings have `max_left` at
+  most 0.017 and `height_rms` at most 0.012, and 0.020 on the zigzag. `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2` and `parts_lost` are 0 on every case. The ideal
+  leaves residuals, equal in both engines and not diagnosed: `max_left` 0.025 (B2 plain), 0.049 (`b2-vcarve-clear`)
+  and 0.049 (`star-clear`); `max_gouge` 0.071 (`groove-engrave`), 0.137 (`vengrave-mixed`) and 0.170
+  (`vengrave-zigzag-stepdown`), at crossings of grooves the closed form above does not judge exactly; the outline
+  simplification (up to `OUTLINE` = 0.02 mm inward) shows in the rest.
+- **Open: Rust is worse than Python on one case.** `vengrave-zigzag-stepdown`, `max_left`: Rust 0.0153 mm against
+  Python 0.0132 mm (limit 0.0142), at the round end of a groove (X 10.0 Y 69.9), where the simplified outline of the
+  groove's region is `gcodile-geom`'s and not GEOS's (this case is in `REGION_DIFFERS` of `op_parity.rs`). No gate was
+  loosened: the case is held out of the passing test and fails in `removed_material_worse_cases`, for the owner and
+  the kernel to decide.
+- **Run time** (ESTIMATE; Intel Core i5-6200U, Linux, 2026-12-21): about 53 s for `removed_material_no_worse_than_python`
+  in a debug test build (13 s in release), and about 54 s in release for the B2 test, which is why that one is
+  `#[ignore]` (run it with `cargo test --release -p gcodile-vcarve --test removed_material -- --ignored`). CI does not
+  run the ignored tests today.
+
 ### Whole-job times in WebAssembly
 
 Time gate B of the table above, measured in the release `gcodile_wasm.wasm` (2,591,422 bytes, zero imports) under
