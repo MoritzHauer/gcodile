@@ -20,10 +20,12 @@ from .operations import (
 )
 from .previews import DrawingPreview, ToolpathPreview, VerifiedFileSummary
 from .schemas import (
+    CONTRACT_SCHEMAS,
     findings_schema,
     from_dict,
     load_findings_schema,
     load_model_schema,
+    load_schema,
     model_schema,
     operation_from_dict,
     to_dict,
@@ -45,6 +47,7 @@ from .types import (
 from .vprofile import DEPTH_RESERVE, MAX_TIP, MIN_BASE_FLOOR, VProfile, mm, vbit_usable_depth
 
 __all__ = [
+    "CONTRACT_SCHEMAS",
     "DEPTH_RESERVE",
     "FINDING_CODES",
     "LEGACY_ALIASES",
@@ -90,6 +93,7 @@ __all__ = [
     "is_known_code",
     "load_findings_schema",
     "load_model_schema",
+    "load_schema",
     "mm",
     "model_schema",
     "operation_from_dict",

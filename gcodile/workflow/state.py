@@ -14,6 +14,9 @@ from ..trace import Trace, trace_image
 STATE = "project.json"
 
 
+VERSION = 1                 # project.json's format version, written on save; a file without one is version 1
+
+
 ROLES = ("sheet", "top", "pocket", "engrave")
 
 
@@ -157,6 +160,7 @@ class Project:
     def save(self) -> Path:
         data = asdict(self)
         del data["folder"]
+        data = {"version": VERSION, **data}
         data["history"] = data["history"][-200:]
         text = _dump(data)
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -184,6 +188,7 @@ def load(folder: Path | str) -> Project:
     d = json.loads(path.read_text(encoding="utf-8"))
     if d.get("kind") == "plate":
         raise WorkflowError(f"{folder} is a plate project: open it with gcodile.plate (`gcodile workflow show` does)")
+    check_version(d, path)
     _known(Project, d, STATE, skip={"folder"})
     return Project(
         folder=folder, name=d.get("name") or folder.name, image=d.get("image"),
@@ -193,6 +198,17 @@ def load(folder: Path | str) -> Project:
         shapes={str(k): v for k, v in d.get("shapes", {}).items()}, shapes_trace=d.get("shapes_trace", ""),
         mill=_make(MillSettings, d.get("mill", {}), "mill"), laser=_make(LaserSettings, d.get("laser", {}), "laser"),
         history=d.get("history", []))
+
+
+def check_version(d: dict, path: Path) -> None:
+    """Take the format version out of a project.json's data (image workflow or plate). A file without one is
+    version 1, from before the version was written; a newer version is refused with one sentence."""
+    v = d.pop("version", VERSION)
+    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+        raise WorkflowError(f"{path}: 'version' must be a whole number from 1, not {v!r}")
+    if v > VERSION:
+        raise WorkflowError(f"{path} is version {v} of {STATE}, made by a newer gcodile; this one reads version "
+                            f"{VERSION}. Update gcodile to open it.")
 
 
 def _known(cls, d: dict, where: str, skip=frozenset()) -> None:
