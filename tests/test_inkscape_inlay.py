@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from shapely.geometry import Polygon
+from test_contract_schemas import valid
 from test_package import ENV, EXT, ROOT, _python, ext
 
 from gcodile.config import load_tools, tools_data
@@ -394,6 +395,8 @@ print(json.dumps([data, back]))
 """)
     pair, back = data
     assert pair["base_thickness"] == 0 and pair["regions"][0]["source_id"] == "s0"
+    valid("pair", pair)   # what the extension writes for --outline (thicknesses 0) is a pair.json
+    valid("pair", back)
     from gcodile.inlay_outline import make_outline
     shape = make_outline(pair)["shapes"][0]
     expected = Polygon(shape["regions"][0]["outer"], shape["regions"][0]["holes"])

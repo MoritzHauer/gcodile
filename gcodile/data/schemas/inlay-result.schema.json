@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/inlay-result.schema.json",
+  "title": "gcodile inlay result",
+  "description": "What `gcodile inlay <pair.json> --out <dir>` writes to <dir>/result.json, and prints on stdout with `--json` (`inlay_package.InlayResult.as_dict`), read by the Inkscape Inlay extension. A shape of its own, not the `gcodile package` result. Exit code 0 when `ok`, else 1. A pair that was not made has empty `files` or the files it timed, an empty `manifest` and `pictures`, `fit` null or filled, and `setup` \"\". Not versioned: a new key is additive and a reader ignores keys it does not know. This schema is strict (no unknown keys) so the engine's tests notice any change. Lengths are mm, times minutes rounded to 0.1.",
+  "type": "object",
+  "required": ["ok", "title", "problems", "machine", "depths", "files", "minutes", "fit", "notes", "pictures",
+               "zero_point", "manifest", "folder", "setup"],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {"type": "boolean"},
+    "title": {"type": "string", "description": "\"Inlay pair made and checked\" or \"Inlay pair not made\" (`inlay_package.MADE`, `NOT_MADE`)."},
+    "problems": {"type": "array", "items": {"$ref": "#/$defs/problem"}},
+    "machine": {"type": "string", "description": "The machine's title once the pair is planned, else the machine id from pair.json (\"\" if none)."},
+    "depths": {
+      "description": "{} when the pair could not be planned.",
+      "oneOf": [
+        {"type": "object", "maxProperties": 0},
+        {
+          "type": "object",
+          "required": ["pocket_mm", "insertion_mm", "plug_cut_mm", "glue_gap_mm", "backing_gap_mm", "automatic"],
+          "additionalProperties": false,
+          "properties": {
+            "pocket_mm": {"type": "number"},
+            "insertion_mm": {"type": "number"},
+            "plug_cut_mm": {"type": "number"},
+            "glue_gap_mm": {"type": "number"},
+            "backing_gap_mm": {"type": "number"},
+            "automatic": {"type": "boolean", "description": "The pocket depth was chosen by gcodile (pocket_depth 0 in pair.json)."}
+          }
+        }
+      ]
+    },
+    "files": {"type": "array", "description": "The router files in the order to cut them.", "items": {"$ref": "#/$defs/file"}},
+    "minutes": {
+      "type": "object",
+      "required": ["total", "pocket", "plug", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "total": {"type": "number"},
+        "pocket": {"type": "number"},
+        "plug": {"type": "number"},
+        "note": {"type": "string", "description": "What the times leave out (ESTIMATE)."}
+      }
+    },
+    "fit": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/fit"}]},
+    "notes": {"type": "array", "items": {"type": "string"}},
+    "pictures": {"type": "array", "items": {"type": "string"}, "description": "File names in the folder."},
+    "zero_point": {"type": "string"},
+    "manifest": {
+      "type": "object",
+      "description": "Every file of a made pair but result.json: file name -> sha256 (hex).",
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    },
+    "folder": {"type": "string", "description": "The output folder as given."},
+    "setup": {"type": "string", "description": "The SETUP.md text when ok, else \"\"."}
+  },
+  "$defs": {
+    "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "range": {"description": "[min, max]", "type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "problem": {
+      "type": "object",
+      "description": "`inlay_model.InlayProblem.as_dict`: a message key from `inlay_model.MESSAGES` (registered as a legacy alias under pair.* in findings.schema.json), its sentence, the shape's label and, where known, the point (mm) it is about.",
+      "required": ["code", "text", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"type": "string"},
+        "text": {"type": "string"},
+        "label": {"type": "string"},
+        "at": {"$ref": "#/$defs/point"}
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["name", "board", "cutter", "rpm", "minutes", "descent_minutes", "deepest_mm", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "board": {"enum": ["pocket", "plug"]},
+        "cutter": {"type": "string"},
+        "rpm": {"type": "integer"},
+        "minutes": {"type": "number"},
+        "descent_minutes": {"type": "number", "description": "Of `minutes`: going down at plunge feed through space already cut."},
+        "deepest_mm": {"type": "number", "description": "Below the board's top."},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "fit": {
+      "type": "object",
+      "description": "The pair's fit check (`inlay_fit.FitReport.as_dict` without `sections` and `problems`; checks.json holds it whole).",
+      "required": ["grid_mm", "finest_spacing_mm", "points", "exact_squares", "refined_cells", "insertion_mm",
+                   "max_overlap_mm", "max_overlap_at", "max_overlap_with_margins_mm", "max_overlap_with_margins_at",
+                   "decided_at_spacing_mm", "grid_margin_mm", "largest_grid_margin_mm", "numerical_budget_mm",
+                   "limit_mm", "flat_floor", "floor_gap_mm", "glue_gap_mm", "outline_change_mm", "seconds",
+                   "sentence", "floor_sentence"],
+      "additionalProperties": false,
+      "properties": {
+        "grid_mm": {"type": "number"},
+        "finest_spacing_mm": {"type": "number"},
+        "points": {"type": "integer"},
+        "exact_squares": {"type": "integer"},
+        "refined_cells": {"type": "integer"},
+        "insertion_mm": {"type": "number"},
+        "max_overlap_mm": {"type": "number"},
+        "max_overlap_at": {"$ref": "#/$defs/point"},
+        "max_overlap_with_margins_mm": {"type": "number"},
+        "max_overlap_with_margins_at": {"$ref": "#/$defs/point"},
+        "decided_at_spacing_mm": {"type": "number"},
+        "grid_margin_mm": {"type": "number"},
+        "largest_grid_margin_mm": {"type": "number"},
+        "numerical_budget_mm": {"type": "number"},
+        "limit_mm": {"type": "number"},
+        "flat_floor": {"type": "boolean"},
+        "floor_gap_mm": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/range"}]},
+        "glue_gap_mm": {"type": "number"},
+        "outline_change_mm": {"type": "number"},
+        "seconds": {"type": "number"},
+        "sentence": {"type": "string"},
+        "floor_sentence": {"type": "string"}
+      }
+    }
+  }
+}

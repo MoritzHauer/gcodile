@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/pair.schema.json",
+  "title": "gcodile pair.json (V-inlay), version 1",
+  "description": "The V-carve inlay pair: written by the Inkscape Inlay extension (`inkscape/gcodile_inlay_common._pair`), read by `gcodile inlay` and `gcodile inlay --outline` (`inlay_model.read_inlay`), and copied into a made pair's folder. The reader refuses any other format or version and any unknown key (`KEYS`, `REGION_KEYS`), so a new key needs a new version. Only the structure: whether a value makes sense (a board too thin, a V-bit that does not exist, a ring that crosses itself) the engine answers with a plain sentence. Units are mm; X0 Y0 is the front-left board corner, Y points to the back.",
+  "type": "object",
+  "required": ["format", "version", "name", "machine", "stock_xy", "vbit", "regions"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "gcodile-inlay"},
+    "version": {"const": 1},
+    "name": {"type": "string", "minLength": 1},
+    "machine": {"type": "string", "minLength": 1, "description": "A machine profile id."},
+    "stock_xy": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2,
+                 "description": "The board's width and height."},
+    "base_thickness": {"type": ["number", "null"], "description": "The base (pocket) board. Required above 0 to make the pair; `--outline` does not need it."},
+    "plug_thickness": {"type": ["number", "null"], "description": "The inlay (plug) board, as base_thickness."},
+    "vbit": {"type": "string", "minLength": 1, "description": "The V-bit's tool id."},
+    "clear_tool": {"type": ["string", "null"], "minLength": 1, "description": "The flat cutter that clears, or null for V-bit only."},
+    "cut_carrier": {"type": "boolean", "description": "Cut the plug out of its board (needs clear_tool). Default: clear_tool is set and clear_outside is not."},
+    "clear_outside": {"type": "boolean", "description": "Clear the whole plug board outside the drawing (needs clear_tool). Default false."},
+    "plug_face_depth": {"type": "number", "minimum": 0, "description": "Face the plug board this deep first; 0 = off (default)."},
+    "pocket_depth": {"type": "number", "minimum": 0, "description": "0 (default) = automatic."},
+    "glue_gap": {"type": "number", "description": "Default 0.2."},
+    "backing_gap": {"type": "number", "description": "Default 1.0."},
+    "regions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/region"}}
+  },
+  "$defs": {
+    "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "ring": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 3,
+             "description": "A closed ring; the last point may repeat the first."},
+    "region": {
+      "type": "object",
+      "description": "One filled shape of the drawing. All regions are united (even-odd within a region).",
+      "required": ["outer"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {"type": "string"},
+        "source_id": {"type": "string"},
+        "outer": {"$ref": "#/$defs/ring"},
+        "holes": {"type": "array", "items": {"$ref": "#/$defs/ring"}}
+      }
+    }
+  }
+}

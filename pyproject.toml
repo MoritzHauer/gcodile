@@ -9,7 +9,15 @@ dependencies = ["numpy>=2.0", "shapely>=2.0", "matplotlib>=3.8", "pillow>=10.0",
                 "contourpy>=1.2"]   # milled.py, trace.py: height grids to contour lines
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.6", "mypy==2.5.0", "types-shapely", "import-linter>=2.2", "jsonschema>=4.18"]
+# Dev tools are exact-pinned (the versions in use) to keep CI deterministic; bump them on purpose, in their own commit.
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+    "types-shapely==2.2.0.20261204",
+    "import-linter==2.18",
+    "jsonschema==4.26.0",
+]
 
 [project.scripts]
 gcodile = "gcodile.__main__:main"
@@ -53,15 +61,31 @@ forbidden_modules = ["gcodile.ops", "gcodile.passes", "gcodile.vcarve", "gcodile
                      "gcodile.plate"]
 
 [[tool.importlinter.contracts]]
+id = "generators-verifier"
+name = "The generators do not import the verifier: what they make is judged afterwards, as gcodile-plan -/-> gcodile-verify"
+type = "forbidden"
+source_modules = ["gcodile.ops", "gcodile.passes", "gcodile.vcarve", "gcodile.medial", "gcodile.inlay", "gcodile.inlay_outline",
+                  "gcodile.stack_model", "gcodile.pieces", "gcodile.nest", "gcodile.plan", "gcodile.laser"]
+forbidden_modules = ["gcodile.check", "gcodile.sweep", "gcodile.heightmap", "gcodile.sim", "gcodile.inlay_fit", "gcodile.milled"]
+allow_indirect_imports = true   # through job (job -> check, sim, milled) is the D18 knot: job is model and build at once
+
+[[tool.importlinter.contracts]]
 id = "layers"
-name = "Entry points > workflows > generators > model"
+name = "Entry points > services > build > generators > dialect and verifier > model"
 type = "layers"
 containers = ["gcodile"]
+exhaustive = true   # every module of the package is in a layer (D17); tests/test_import_rules.py checks it too
 layers = [
     "__main__ : app",
-    "workflow : code : plate_service : plate : plate_layers : stack : inlay_package : package",
-    "ops : passes : vcarve : medial : inlay : inlay_model : inlay_outline : stack_model : pieces : nest : plan : laser.build",
-    "model : formats : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect",
+    "workflow : code : plate_service : plate : plate_layers : project : inlay_package : package",
+    "stack : job : design : report : viewer : project_build : parallel",
+    "ops : passes : vcarve : medial : inlay : inlay_outline : stack_model : pieces : nest : plan : laser",
+    "gcode : post : check : sweep : heightmap : sim : inlay_fit : milled",
+    "model : formats : problems : config : params : settings : shapes : drawing : motifs : toolpath : trace : raster : dialect : inlay_model : mpl : _native",
+]
+ignored_imports = [
+    "gcodile.inlay -> gcodile.job",   # D18: the inlay planner builds and resolves its two Jobs
+    "gcodile.plan -> gcodile.job",    # D18: a sheet load holds its Job and Built
 ]
 
 [[tool.importlinter.contracts]]

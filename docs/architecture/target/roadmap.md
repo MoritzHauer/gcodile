@@ -85,7 +85,7 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
   - remaining seams S1-full, S2, S4, S7, S8, S10, S11 and S12 (none of these modules — `stack`, `plate`, `laser`,
     `milled`, `inlay_fit`, `workflow`, `viewer` — is called by or ported into the phase 4-5a Rust core);
   - remaining contracts frozen: JSON Schemas for the result, the progress line, `pair.json` and the settings answer,
-    and a version in `project.json`;
+    and a version in `project.json` (`gcodile/data/schemas/`, [contracts.md](../contracts.md), built);
   - the `layers` contract lists every module of the build, including the ones in no layer today (D17);
   - the `independence` and `acyclic` contracts lose their ignores (D3, D4, D16).
 - **Exit gate (1b)**:

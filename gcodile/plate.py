@@ -57,7 +57,19 @@ from .laser.layers import lines as line_parts
 from .ops import Pocket, Profile, Tabs, Trace
 from .problems import Finding
 from .raster import polygons
-from .workflow import OBJECTS, ROOTS, STATE, WorkflowError, _dump, _jsonable, _known, path_d, slug
+from .workflow import (
+    OBJECTS,
+    ROOTS,
+    STATE,
+    VERSION,
+    WorkflowError,
+    _dump,
+    _jsonable,
+    _known,
+    check_version,
+    path_d,
+    slug,
+)
 
 KIND = "plate"
 OPS = {  # operation -> machine kind, label, depth ("depth": set per colour, "through": computed, None: none)
@@ -224,7 +236,7 @@ class Plate:
     def save(self) -> Path:
         data = asdict(self)
         del data["folder"]
-        data = {"kind": KIND, **{k: v for k, v in data.items() if k != "kind"}}
+        data = {"kind": KIND, "version": VERSION, **{k: v for k, v in data.items() if k != "kind"}}
         data["history"] = data["history"][-200:]
         self.folder.mkdir(parents=True, exist_ok=True)
         (self.folder / STATE).write_text(_dump(data) + "\n", encoding="utf-8")
@@ -247,6 +259,7 @@ def load(folder: Path | str) -> Plate:
     if not is_plate(folder):
         raise WorkflowError(f"{folder} is not a plate project: start one with `gcodile plate new {folder}`")
     d = json.loads(path.read_text(encoding="utf-8"))
+    check_version(d, path)
     _known(Plate, d, STATE, skip={"folder"})
 
     def make(cls, v, where):
