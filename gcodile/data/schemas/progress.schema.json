@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/progress.schema.json",
+  "title": "gcodile progress line",
+  "description": "With `--progress`, `gcodile package` writes one line per step on stderr: the prefix `gcodile-progress ` (with its space; `package.PROGRESS`, `inkscape/gcodile_progress.PREFIX`) followed by one JSON object on the same line, described here (`package.reporter`). ADR 0006. Progress never goes to stdout. Offered only when the handshake (`gcodile engine`) says `\"progress\": true`. A reader ignores keys it does not know; this schema is strict so the engine's tests notice a change.",
+  "x-prefix": "gcodile-progress ",
+  "type": "object",
+  "required": ["step", "cutter", "seconds"],
+  "additionalProperties": false,
+  "properties": {
+    "step": {"type": "string", "description": "What the engine starts now, as words for the user."},
+    "cutter": {"type": ["string", "null"], "description": "The tool id the step works with, null for a step without one."},
+    "seconds": {"type": "number", "minimum": 0, "description": "Seconds since the run started, rounded to 0.1."}
+  }
+}

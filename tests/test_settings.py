@@ -11,11 +11,13 @@ import sys
 import time
 from pathlib import Path
 
+import jsonschema
 import pytest
 from test_package import ENV, EXT, FIX, ROOT, SIGN, _python, run
 
 from gcodile import config, settings
 from gcodile.__main__ import main
+from gcodile.model import load_schema
 from gcodile.package import handshake
 
 DATA = ROOT / "gcodile" / "data"
@@ -43,7 +45,9 @@ def cli(capsys, *args):
     code = main(["settings", *args])
     out = capsys.readouterr().out
     assert len(out.splitlines()) == 1   # one JSON line, as the window reads it
-    return code, json.loads(out)
+    answer = json.loads(out)   # every answer holds to gcodile/data/schemas/settings.schema.json
+    jsonschema.Draft202012Validator(load_schema("settings")).validate(answer)
+    return code, answer
 
 
 def fields(entries, entry_id):

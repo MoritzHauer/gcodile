@@ -25,6 +25,7 @@ from shapely.geometry import Polygon
 from gcodile import gcode, sim
 from gcodile.config import Stock, load_machine, load_tools, machine_ids, tools_data
 from gcodile.job import build
+from gcodile.model import load_schema
 from gcodile.package import main, package, to_job
 from gcodile.shapes import heart
 
@@ -56,6 +57,13 @@ def op(kind, outer=None, holes=(), depth=None, label="shape", lines=None, open_=
     if depth is not None:
         d["depth"] = depth
     return d
+
+
+def valid_result(out: dict) -> dict:
+    """The result as the engine prints it holds to gcodile/data/schemas/result.schema.json."""
+    import jsonschema
+    jsonschema.Draft202012Validator(load_schema("result")).validate(json.loads(json.dumps(out)))
+    return out
 
 
 def run(tmp_path, data):
@@ -198,15 +206,16 @@ def test_command_prints_machine_readable_result(tmp_path, capsys):
     f = tmp_path / "job.json"
     f.write_text(json.dumps(SIGN))
     assert main(f, tmp_path / "out") == 0
-    out = json.loads(capsys.readouterr().out)
+    out = valid_result(json.loads(capsys.readouterr().out))
     assert out["ok"] and out["errors"] == [] and "front-left" in out["zero_point"] and out["minutes"] > 0
     assert set(out["files"]) == {"nc", "milled", "preview", "setup"}
     f.write_text(json.dumps(job([op("pocket", rect(20, 20, 80, 80), depth=8, label="Deep")])))
     assert main(f, tmp_path / "out2") == 1
-    out = json.loads(capsys.readouterr().out)
+    out = valid_result(json.loads(capsys.readouterr().out))
     assert not out["ok"] and out["errors"][0]["label"] == "Deep"
     f.write_text("{}")
     assert main(f, tmp_path / "out3") == 1
+    valid_result(json.loads(capsys.readouterr().out))   # an unusable job.json: the same shape
 
 
 def test_make_dialog_tabs_and_menu_names():
@@ -740,6 +749,7 @@ def test_engine_handshake_names_versions_and_v_bits(tmp_path):
 def test_v_carve_makes_one_checked_file_per_cutter_flat_first(tmp_path):
     res = run(tmp_path, CARVED)
     assert res.ok, res.errors
+    assert {"router", "backends"} <= set(valid_result(res.as_dict()))
     out = tmp_path / "out"
     assert [(Path(r["nc"]).name, r["cutter"]) for r in res.router] == [
         ("test_1_flat-4mm-2f.nc", "flat-4mm-2f"), ("test_2_v-60deg-1f.nc", "v-60deg-1f")]
@@ -781,6 +791,12 @@ def test_v1_job_writes_the_same_bytes_with_and_without_progress(tmp_path):
     steps = [json.loads(line.removeprefix("gcodile-progress ")) for line in stream.getvalue().splitlines()]
     assert steps and all(line.startswith("gcodile-progress {") for line in stream.getvalue().splitlines())
     assert {"step", "cutter", "seconds"} <= set(steps[0]) and any(s["cutter"] == "flat-4mm-2f" for s in steps)
+    import jsonschema
+    progress = jsonschema.Draft202012Validator(load_schema("progress"))
+    assert load_schema("progress")["x-prefix"] == "gcodile-progress "
+    for step in steps:   # every line holds to gcodile/data/schemas/progress.schema.json
+        progress.validate(step)
+    valid_result(told.as_dict())
 
 
 @pytest.mark.parametrize("change, needle", [
@@ -797,7 +813,7 @@ def test_v_carve_refusals_are_finding_lines(tmp_path, change, needle, capsys):
     f = tmp_path / "job.json"
     f.write_text(json.dumps(data))
     assert main(f, tmp_path / "out") == 1
-    out = json.loads(capsys.readouterr().out)   # a result line, never a traceback
+    out = valid_result(json.loads(capsys.readouterr().out))   # a result line, never a traceback
     assert not out["ok"] and any(needle in e["text"] and e["label"] == "Bar" for e in out["errors"]), out["errors"]
     assert not list((tmp_path / "out").glob("*.nc"))
 

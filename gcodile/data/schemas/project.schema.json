@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/project.schema.json",
+  "title": "gcodile project.json, version 1",
+  "description": "The persisted state of a workflow project: an image project (`workflow/state.py`, `Project`) or a plate project (`plate.py`, `Plate`, told apart by \"kind\": \"plate\"). Edited by the app, `gcodile workflow`, `gcodile plate`, the skill `image-workflow` and by hand. `version` is written on save; a file without it is version 1 (written before the version existed), a newer version is refused with one sentence (`workflow.check_version`). The readers refuse unknown keys and fill missing ones with their defaults, so nothing but `kind` (plates) is required. Units are mm, angles degrees counter-clockwise.",
+  "oneOf": [{"$ref": "#/$defs/image"}, {"$ref": "#/$defs/plate"}],
+  "$defs": {
+    "version": {"const": 1},
+    "history": {
+      "type": "array",
+      "description": "The decisions, the last 200.",
+      "items": {
+        "type": "object",
+        "required": ["at", "by", "step", "change"],
+        "additionalProperties": false,
+        "properties": {
+          "at": {"type": "string", "description": "ISO 8601 local time, seconds."},
+          "by": {"type": "string", "description": "app, cli, python, ..."},
+          "step": {"type": "string"},
+          "change": {"type": "string"}
+        }
+      }
+    },
+    "xy": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "image": {
+      "type": "object",
+      "description": "An image project (`workflow.Project`).",
+      "additionalProperties": false,
+      "properties": {
+        "version": {"$ref": "#/$defs/version"},
+        "name": {"type": "string"},
+        "image": {"type": ["string", "null"], "description": "The image's file name in the folder."},
+        "trace": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "width": {"type": "number"},
+            "levels": {"type": "integer"},
+            "thresholds": {"type": ["array", "null"], "items": {"type": "number"}},
+            "invert": {"type": "boolean"},
+            "blur": {"type": "number"},
+            "simplify": {"type": "number"},
+            "min_area": {"type": "number"},
+            "board": {"type": "boolean"}
+          }
+        },
+        "layers": {"type": "array", "description": "Back to front.", "items": {"$ref": "#/$defs/image_layer"}},
+        "objects": {"type": "array", "items": {"$ref": "#/$defs/image_object"}},
+        "shapes": {
+          "type": "object",
+          "description": "Traced shape id -> where it was moved (`assign`, `suggest_layers`).",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["layer", "role"],
+            "additionalProperties": false,
+            "properties": {
+              "layer": {"type": ["string", "null"], "description": "A layer name, or null: left out."},
+              "role": {"type": "string", "description": "workflow.ROLES: sheet, top, pocket or engrave."},
+              "why": {"type": "string"}
+            }
+          }
+        },
+        "shapes_trace": {"type": "string", "description": "The trace signature the ids in `shapes` belong to."},
+        "mill": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cut_tool": {"type": "string"},
+            "stepdown": {"type": "number"},
+            "feed": {"type": "number"},
+            "plunge": {"type": "number"},
+            "rpm": {"type": ["integer", "null"]},
+            "overcut": {"type": "number"},
+            "margin": {"type": "number"},
+            "round": {"type": "boolean"},
+            "air_frame": {"type": "boolean"}
+          }
+        },
+        "laser": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {"type": "string"},
+            "beam": {"type": "number"},
+            "dpi": {"type": "number"},
+            "power": {"type": "number"},
+            "burn": {"type": "number"},
+            "min_gap": {"type": "number"},
+            "margin": {"type": "number"}
+          }
+        },
+        "history": {"$ref": "#/$defs/history"}
+      }
+    },
+    "image_layer": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "levels": {"type": "object", "description": "Role -> trace levels on this layer.",
+                   "additionalProperties": {"type": "array", "items": {"type": "integer"}}},
+        "color": {"type": "string"},
+        "material": {"type": "string"},
+        "thickness": {"type": "number"},
+        "machine": {"type": "string"},
+        "pocket_depth": {"type": "number"},
+        "engrave_depth": {"type": "number"},
+        "tool": {"type": "string"},
+        "offset": {"$ref": "#/$defs/xy"},
+        "drawn": {"type": "string"}
+      }
+    },
+    "image_object": {
+      "type": "object",
+      "required": ["id", "source", "layer"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "source": {"type": "string", "description": "shared/<motif>, private/<motif>, text:<words> or file:objects/<id>.svg."},
+        "layer": {"type": "string"},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "scale": {"type": "number"},
+        "rotate": {"type": "number"},
+        "mirror": {"type": "boolean"},
+        "sheet": {"type": "string", "description": "workflow.SHEET_EFFECTS: add, cut or \"\"."},
+        "face": {"type": "array", "items": {"type": "string"}, "description": "workflow.FACE_EFFECTS."},
+        "outline": {"type": "number"},
+        "size": {"type": "number"},
+        "color": {"type": "string"},
+        "shape": {"type": ["integer", "null"]}
+      }
+    },
+    "plate": {
+      "type": "object",
+      "description": "A plate project (`plate.Plate`).",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "plate"},
+        "version": {"$ref": "#/$defs/version"},
+        "name": {"type": "string"},
+        "mode": {"type": "string", "description": "plate.MODES: plate or layers."},
+        "machine": {"type": "string"},
+        "stock": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "width": {"type": "number"},
+            "length": {"type": "number"},
+            "material": {"type": "string"},
+            "thickness": {"type": "number"},
+            "measured": {"type": ["number", "null"]}
+          }
+        },
+        "colours": {"type": "array", "items": {"$ref": "#/$defs/plate_colour"}},
+        "objects": {"type": "array", "items": {"$ref": "#/$defs/plate_object"}},
+        "mill": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cut_tool": {"type": "string"},
+            "stepdown": {"type": ["number", "null"]},
+            "feed": {"type": ["number", "null"]},
+            "plunge": {"type": ["number", "null"]},
+            "rpm": {"type": ["integer", "null"]},
+            "overcut": {"type": "number"},
+            "tab_spacing": {"type": "number"},
+            "air_frame": {"type": "boolean"}
+          }
+        },
+        "laser": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "machine": {"type": "string"},
+            "order": {"type": "string", "description": "plate.ORDERS."},
+            "squared": {"type": "boolean"},
+            "marks": {"type": "boolean"}
+          }
+        },
+        "layers": {"type": "array", "description": "Back to front (mode layers).", "items": {"$ref": "#/$defs/plate_layer"}},
+        "history": {"$ref": "#/$defs/history"}
+      }
+    },
+    "plate_colour": {
+      "type": "object",
+      "required": ["id", "rgb"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "rgb": {"type": "string"},
+        "name": {"type": "string"},
+        "op": {"type": "string", "description": "plate.OPS."},
+        "depth": {"type": ["number", "null"]},
+        "tool": {"type": "string"},
+        "output": {"type": "boolean"},
+        "layer": {"type": "string"}
+      }
+    },
+    "plate_object": {
+      "type": "object",
+      "required": ["id", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "source": {"type": "string", "description": "shape:<kind>, text:<words>, file:objects/<name>.svg or a motif id."},
+        "colour": {"type": "string"},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "scale": {"type": "number"},
+        "rotate": {"type": "number"},
+        "mirror": {"type": "boolean"},
+        "size": {"type": "number"},
+        "width": {"type": "number"},
+        "height": {"type": "number"},
+        "radius": {"type": "number"},
+        "font": {"type": "string"},
+        "parts": {"type": "object", "description": "An SVG's other colours (#rrggbb) -> plate colour id.",
+                  "additionalProperties": {"type": "string"}},
+        "layer": {"type": "string"}
+      }
+    },
+    "plate_layer": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "thickness": {"type": "number"},
+        "measured": {"type": ["number", "null"]},
+        "material": {"type": "string"},
+        "laser": {"type": "boolean"},
+        "beside": {"type": "boolean"},
+        "motion": {"type": "object", "description": "{} or {\"kind\": rotary | linear | pintrack, ...} (gcodile.plate_layers)."}
+      }
+    }
+  }
+}

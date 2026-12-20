@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/result.schema.json",
+  "title": "gcodile package result",
+  "description": "The one JSON object `gcodile package <job.json> --out <dir>` prints on stdout (`package.Result.as_dict`), read by the Inkscape Make extension. ADR 0002 and 0006. Exit code 0 when `ok`, else 1; a job.json that cannot be read or made is an `errors` entry with this same shape, never another one. Not versioned: a new key is additive and a reader ignores keys it does not know. This schema is strict (no unknown keys) so the engine's tests notice any change to what it writes. Paths are absolute strings as the engine wrote them; times are minutes rounded to 0.1.",
+  "type": "object",
+  "required": ["ok", "errors", "warnings", "zero_point", "minutes", "files", "checker"],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {"type": "boolean", "description": "True when there is no error: the router files are made and checked."},
+    "errors": {"type": "array", "items": {"$ref": "#/$defs/problem"}},
+    "warnings": {"type": "array", "items": {"$ref": "#/$defs/problem"}},
+    "zero_point": {"type": "string", "description": "Where to set X0 Y0 and Z0, as a sentence."},
+    "minutes": {"type": ["number", "null"], "description": "Estimated cutting time of all files; null when nothing was built."},
+    "files": {
+      "type": "object",
+      "description": "What was written. `nc` (the first router file) and `setup` (SETUP.md) only when `ok`; the pictures whenever they exist.",
+      "additionalProperties": false,
+      "properties": {
+        "nc": {"type": "string"},
+        "setup": {"type": "string"},
+        "milled": {"type": "string", "description": "<name>_milled.png, the simulated result."},
+        "preview": {"type": "string", "description": "<name>.png, the toolpath preview."}
+      }
+    },
+    "checker": {"type": "string", "description": "The checker that judged the files (ADR 0015, `check.checker_names`), e.g. \"gcodile-verify 0.1.0\"; \"\" when none ran."},
+    "router": {
+      "type": "array",
+      "description": "job.json version 2 only: every router file in the order to run it, flat cutter first. `nc` is \"\" when the job is not ok (nothing is left to run by mistake).",
+      "items": {
+        "type": "object",
+        "required": ["nc", "cutter", "minutes", "preview"],
+        "additionalProperties": false,
+        "properties": {
+          "nc": {"type": "string"},
+          "cutter": {"type": "string", "description": "The tool id."},
+          "minutes": {"type": "number"},
+          "preview": {"type": "string", "description": "The file's picture, \"\" when there is none."}
+        }
+      }
+    },
+    "backends": {
+      "type": "object",
+      "description": "Only when the job holds a V-carving: the engines that drew it (ADR 0016, `medial.backends`).",
+      "required": ["geometry", "voronoi"],
+      "additionalProperties": false,
+      "properties": {
+        "geometry": {"type": "string"},
+        "voronoi": {"type": "string"}
+      }
+    }
+  },
+  "$defs": {
+    "problem": {
+      "type": "object",
+      "description": "`package.Problem`: a plain sentence and the label of the drawing object it is about (\"\" for none). It has no finding code.",
+      "required": ["text", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "text": {"type": "string"},
+        "label": {"type": "string"}
+      }
+    }
+  }
+}

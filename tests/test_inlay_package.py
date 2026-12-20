@@ -12,9 +12,17 @@ from test_inlay_paths import ELL, MACHINE
 from gcodile import gcode, inlay, inlay_package, medial
 from gcodile.inlay_model import read_inlay
 from gcodile.inlay_package import MADE, MEASURE, NOT_MADE, REZERO, changed_files, make_inlay_package
+from gcodile.model import load_schema
 from gcodile.problems import Finding
 
 BAR = [[12, 12], [20, 12], [20, 12.9], [12, 12.9]]
+
+
+def valid(name: str, doc: dict) -> dict:
+    """`doc` holds to gcodile/data/schemas/<name>.schema.json ("inlay-result" or "pair")."""
+    import jsonschema
+    jsonschema.Draft202012Validator(load_schema(name)).validate(doc)
+    return doc
 
 
 def data(regions=(ELL,), vbit="v-60deg-1f", clear="flat-4mm-2f", **more) -> dict:
@@ -60,7 +68,7 @@ def test_one_command_makes_the_checked_pair(made):
                  "maximum overlap including grid margin", "Space under the plug on the flat floor", MEASURE):
         assert text in run.stdout
     assert names(out) == sorted(FOUR + REST)
-    res = json.loads((out / "result.json").read_text())
+    res = valid("inlay-result", json.loads((out / "result.json").read_text()))
     assert res["ok"] and res["title"] == MADE and not res["problems"]
     assert [f["name"] for f in res["files"]] == FOUR                          # the order to cut them in
     assert [f["cutter"] for f in res["files"]] == ["flat-4mm-2f", "v-60deg-1f"] * 2
@@ -85,7 +93,7 @@ def test_one_command_makes_the_checked_pair(made):
                  "ESTIMATE", "**mirrored**", *FOUR):
         assert text in sheet
     assert sheet.index(FOUR[0]) < sheet.index(FOUR[1]) < sheet.index(FOUR[2]) < sheet.index(FOUR[3])
-    assert json.loads((out / "pair.json").read_text()) == data()
+    assert valid("pair", json.loads((out / "pair.json").read_text())) == data()
 
 
 def test_changed_or_missing_file_is_noticed(folder):
@@ -102,7 +110,7 @@ def test_rejected_half_leaves_no_file_of_the_pair(folder, monkeypatch):
     res = make_inlay_package(read_inlay(data()), folder)
     assert not res.ok and res.title == NOT_MADE and res.problems[0].code == "INLAY_COLLISION"
     assert names(folder) == ["notes.txt", "other.nc", "result.json"]
-    saved = json.loads((folder / "result.json").read_text())
+    saved = valid("inlay-result", json.loads((folder / "result.json").read_text()))
     assert not saved["ok"] and saved["problems"][0]["code"] == "INLAY_COLLISION" and saved["manifest"] == {}
     assert (folder / "notes.txt").read_text() == "mine"
     assert NOT_MADE in res.summary() and res.problems[0].text in res.summary()
@@ -171,7 +179,7 @@ def test_unreadable_pair_file(folder, tmp_path, capsys):
     assert names(folder) == ["notes.txt", "other.nc", "result.json"]
     (tmp_path / "pair.json").write_text(json.dumps({**data(), "vbit": "v-90deg-none"}))
     assert inlay_package.main(tmp_path / "pair.json", folder, as_json=True) == 1
-    assert json.loads(capsys.readouterr().out)["problems"][0]["code"] == "INLAY_FILE"
+    assert valid("inlay-result", json.loads(capsys.readouterr().out))["problems"][0]["code"] == "INLAY_FILE"
 
 
 def test_faced_board_cleared_all_over(tmp_path):

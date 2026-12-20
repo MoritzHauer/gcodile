@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MoritzHauer/cnc-gcodile/settings.schema.json",
+  "title": "gcodile settings answer",
+  "description": "The one JSON line `gcodile settings show | set | reset` prints (`__main__._settings`): the overview (`settings.overview`, also after a change) or one sentence why a change was refused (exit code 2, nothing written). The app's `GET/POST /api/settings` answers with the overview itself, the `settings` object below. ADR 0008. Versioned through the handshake key `settings` (1 today); a new key is additive and a reader ignores keys it does not know. This schema is strict (no unknown keys) so the engine's tests notice any change.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["ok", "settings"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {"const": true},
+        "settings": {"$ref": "#/$defs/overview"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["ok", "error", "scope", "name", "key"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {"const": false},
+        "error": {"type": "string", "description": "One plain sentence."},
+        "scope": {"type": ["string", "null"], "description": "machine, tool or material, as asked; null for `show`."},
+        "name": {"type": ["string", "null"]},
+        "key": {"type": ["string", "null"]}
+      }
+    }
+  ],
+  "$defs": {
+    "overview": {
+      "type": "object",
+      "required": ["machines", "tools", "materials", "presets", "folder"],
+      "additionalProperties": false,
+      "properties": {
+        "machines": {"type": "array", "items": {"$ref": "#/$defs/machine"}},
+        "tools": {"type": "object", "description": "Tool library id (`mill`) -> its cutters, for every library a machine names.",
+                  "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/tool"}}},
+        "materials": {"type": "array", "items": {"$ref": "#/$defs/material"}},
+        "presets": {"type": "array", "items": {"type": "string"}, "description": "Every speeds preset the cutter libraries name, in library order."},
+        "folder": {"type": "string", "description": "Where local changes are written (`config.settings_dir`)."}
+      }
+    },
+    "machine": {
+      "type": "object",
+      "required": ["id", "title", "kind", "docs", "fields", "tools"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "title": {"type": "string"},
+        "kind": {"enum": ["mill", "laser"]},
+        "docs": {"type": "string"},
+        "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
+        "tools": {"type": ["string", "null"], "description": "The mill's tool library id; null for a laser."},
+        "handoff": {"type": "array", "description": "Lasers only: the colours a hand-off file uses and the LightBurn layer of each.",
+                    "items": {"type": "object", "required": ["colour", "layer", "mode", "what"], "additionalProperties": false,
+                              "properties": {"colour": {"type": "string"}, "layer": {"type": "string"},
+                                             "mode": {"type": "string"}, "what": {"type": "string"}}}}
+      }
+    },
+    "tool": {
+      "type": "object",
+      "required": ["id", "fields", "type", "owned"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
+        "type": {"enum": ["flat", "ball", "vbit"]},
+        "owned": {"type": "boolean"},
+        "usable_depth": {"type": "number", "description": "V-bits only: the deepest it cuts with the current values, mm."}
+      }
+    },
+    "material": {
+      "type": "object",
+      "required": ["id", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}}
+      }
+    },
+    "value": {
+      "description": "A TOML value: text, number, true/false, or a list of numbers or texts.",
+      "oneOf": [
+        {"type": "string"},
+        {"type": "number"},
+        {"type": "boolean"},
+        {"type": "array", "items": {"type": ["number", "string"]}}
+      ]
+    },
+    "field": {
+      "type": "object",
+      "description": "One setting (`settings._field`), by its dotted key (`mill.safe_z`, `presets.wood.feed`).",
+      "required": ["key", "type", "base", "value", "local", "note", "label", "unit"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string"},
+        "type": {"enum": ["text", "number", "bool", "list"]},
+        "base": {"$ref": "#/$defs/value", "description": "The shipped value."},
+        "value": {"$ref": "#/$defs/value", "description": "The value in use: the local one if set, else the shipped one."},
+        "local": {"type": "boolean", "description": "A local change is set."},
+        "note": {"type": "string", "description": "The shipped file's provenance note, \"\" for none."},
+        "label": {"type": "string"},
+        "unit": {"type": "string"},
+        "range": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+        "allowed": {"type": "string", "description": "The range as words."},
+        "size": {"type": "integer", "description": "Lists that are a size: how many numbers they hold."},
+        "flag": {"enum": ["VERIFY", "ESTIMATE"]},
+        "raised": {"const": true, "description": "A local feed, plunge, stepdown or rpm above the shipped one."},
+        "warning": {"type": "string"}
+      }
+    }
+  }
+}

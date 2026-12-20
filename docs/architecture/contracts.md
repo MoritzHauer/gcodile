@@ -5,21 +5,23 @@ it, who reads it, where its schema lives, and what is versioned. The rule for ch
 [hard-to-change.md](hard-to-change.md) (entries 1 to 3 and 6) and [adr/README.md](adr/README.md): an additive
 field that older readers ignore needs no ADR; anything else does. The readers do not all ignore new fields:
 `package.to_job` does, `job.schema.json` forbids them (`additionalProperties: false`, 7 times) but is checked
-only by the tests, and `inlay_model.read_inlay` refuses them (D25).
+only by the tests, and `inlay_model.read_inlay` refuses them (D25). The contract schemas in
+`gcodile/data/schemas/` (results, progress line, `pair.json`, settings answer, `project.json`; roadmap phase 1b)
+are strict in the same way and checked the same way: by the writers' tests, on real output, never at run time.
 
 | Contract | Writer | Reader | Schema | Versioned |
 |---|---|---|---|---|
 | `job.json` | `inkscape/gcodile_common.py` `job_data` | `gcodile package` (`package.to_job`) | `gcodile/data/job.schema.json` | yes: `format`, `version` 1 or 2 |
 | Engine handshake | `gcodile engine` (`package.handshake`) | `inkscape/gcodile_common.py` `engine`, `reads` | in code | by capability keys |
-| Progress lines | `package --progress` (`package.reporter`) | `inkscape/gcodile_progress.py` | in code | no; gated by the handshake key `progress` |
-| Result JSON | `package` (`Result`), `inlay` (`InlayResult`, another shape) | the Make and Inlay extensions | in code | no |
+| Progress lines | `package --progress` (`package.reporter`) | `inkscape/gcodile_progress.py` | `gcodile/data/schemas/progress.schema.json` | no; gated by the handshake key `progress` |
+| Result JSON | `package` (`Result`), `inlay` (`InlayResult`, another shape) | the Make and Inlay extensions | `gcodile/data/schemas/result.schema.json`, `inlay-result.schema.json` | no |
 | Output file names | `package.outputs`, `PER_CUTTER`, `_name` | the Make extension | in code, twice | no |
-| `pair.json` | `inkscape/gcodile_inlay_common.py` | `gcodile inlay` (`inlay_model.read_inlay`) | in code (`KEYS`) | `format`, `version` 1, exact match; no handshake |
-| `gcodile settings` | `__main__.py` (`settings.overview`, `change`) | the Inkscape Settings window, the app | in code | handshake key `settings: 1` |
+| `pair.json` | `inkscape/gcodile_inlay_common.py` | `gcodile inlay` (`inlay_model.read_inlay`) | `gcodile/data/schemas/pair.schema.json` (the reader: `KEYS`) | `format`, `version` 1, exact match; no handshake |
+| `gcodile settings` | `__main__.py` (`settings.overview`, `change`) | the Inkscape Settings window, the app | `gcodile/data/schemas/settings.schema.json` | handshake key `settings: 1` |
 | G-code dialect | `post.to_gcode`, or any other software | `gcode.parse` (or the native `parse` kernel, `gcodile-dialect`) → `check`; the machine's sender | `gcodile/data/dialects/<id>.toml`, read by `gcodile/dialect.py` and `gcodile-dialect` | `schema = 1`; the machine's `mill.dialect` names it ([ADR 0013](adr/0013-posts-as-data.md)) |
 | Machine, tool and material TOMLs | package data, plus the local overlay | `config`, `settings`, the skill `mill-project-create` | `gcodile/model/types.py`, `gcodile/data/schemas/model.schema.json` | yes: `schema = 1` on shipped files ([ADR 0012](adr/0012-profile-schema-and-provenance.md)); overlays unversioned |
 | Plain-data model & finding codes | `gcodile/model/` (`to_dict`, `check.py`, `vcarve.py`) | `gcodile/model/` (`from_dict`), `inlay_package`, `bench/metrics` | `gcodile/data/schemas/model.schema.json`, `findings.schema.json` | additive finding codes ([ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)) |
-| `project.json` | `workflow/state.py`, `plate.py` | the same, the app, the skill `image-workflow` | the dataclasses | no (`"kind": "plate"` only tells the two apart) |
+| `project.json` | `workflow/state.py`, `plate.py` | the same, the app, the skill `image-workflow` | `gcodile/data/schemas/project.schema.json` (the dataclasses) | `version` 1 (missing = 1, newer refused); `"kind": "plate"` tells the two apart |
 | `job.py` projects | the owner, the skills | `project.build_project`, `code` | the public Python API | no |
 | `.inx` files | the extension | Inkscape | Inkscape's `.inx` format | no |
 
@@ -46,7 +48,7 @@ on the `PATH` (`gcodile_common.program`), and starts it as a process for four co
   the command is an old engine.
 - **Progress lines.** With `--progress`, `package` writes `gcodile-progress {"step", "cutter", "seconds"}` lines
   on stderr (`package.reporter`). The prefix is defined on both sides (`package.PROGRESS`,
-  `gcodile_progress.PREFIX`). There is no schema file (D10).
+  `gcodile_progress.PREFIX`). The JSON after the prefix: `gcodile/data/schemas/progress.schema.json`.
 - **Result.** One JSON object on stdout: `ok`, `errors` and `warnings` (each `{text, label}`), `zero_point`,
   `minutes`, `files`, `checker` (the checker that judged the files, `check.checker_names`: `gcodile-verify
   <version>` for a file the native kernel judged, `gcodile.check <version>` for one the Python rules judged, both
@@ -56,7 +58,7 @@ on the `PATH` (`gcodile_common.program`), and starts it as a process for four co
   "shapely/GEOS", "voronoi": "pyvoronoi" | "boostvoronoi (gcodile-vcarve)"}`, the engines that drew it
   (`medial.backends()`; an additive key, absent otherwise, [ADR 0016](adr/0016-geometry-backend-and-tolerance-policy.md)).
   The setup sheet names the same engines on its `**Engines:**` line. Exit code 0 when `ok`, else 1; input that cannot be made is an `errors` entry, not
-  exit code 2 (`package.main`). No schema file (D10).
+  exit code 2 (`package.main`). Schema: `gcodile/data/schemas/result.schema.json`.
 - **Output file names.** `<name>.nc`, `.png`, `.svg`, `_milled.png`, `_milled.jpg`, `SETUP.md`, and
   `<name>_<n>_<cutter>.nc|png` for each cutter of a multi-cutter job (`package.outputs`, `PER_CUTTER`, `_name`).
   The extension repeats all three rules in `gcodile_common.py:399-410` ("same rule as gcodile.package");
@@ -84,10 +86,10 @@ finding-code registry (`gcodile/model/findings.py`, `gcodile/data/schemas/findin
 
 Written by `inkscape/gcodile_inlay_common.py`, read by `inlay_model.read_inlay` through `gcodile inlay
 <pair.json>`. `format` is `"gcodile-inlay"`, `version` 1, and the reader refuses any other version and any unknown
-key (`KEYS`). There is no schema file and no handshake (D10). With `--json` the answer is one JSON object on
-stdout, a shape of its own (`inlay_package.InlayResult.as_dict`: `ok`, `title`, `problems`, `machine`, `depths`,
-`files`, `minutes`, `fit`, `notes`, `pictures`, `zero_point` and more), also written to `result.json`; exit code
-0 when `ok`, else 1.
+key (`KEYS`); schema `gcodile/data/schemas/pair.schema.json`. There is no handshake (D10). With `--json` the
+answer is one JSON object on stdout, a shape of its own (`inlay_package.InlayResult.as_dict`: `ok`, `title`,
+`problems`, `machine`, `depths`, `files`, `minutes`, `fit`, `notes`, `pictures`, `zero_point` and more), also
+written to `result.json`; exit code 0 when `ok`, else 1. Schema: `gcodile/data/schemas/inlay-result.schema.json`.
 
 ## gcodile settings and the local overlay
 
@@ -96,7 +98,8 @@ stdout, a shape of its own (`inlay_package.InlayResult.as_dict`: `ok`, `title`, 
 `GET/POST /api/settings` ([ADR 0008](adr/0008-settings-command-for-the-inkscape-settings-window.md)). A change is
 written as a TOML file holding only the changed keys under `config.settings_dir()` = `private/settings/`
 (`settings.write`) and merged over the shipped profile on load (`config.merge`). The location follows
-`config.ROOT`, the checkout (D15). No schema file.
+`config.ROOT`, the checkout (D15). The answer's schema: `gcodile/data/schemas/settings.schema.json`; the overlay
+files have none.
 
 ## G-code dialect and the checker
 
@@ -150,7 +153,10 @@ when absent. Local overlays under `private/settings/` stay unversioned (D22). A 
 
 The image workflow's state (`workflow/state.py`: `save`, `load`) and the plate's state (`plate.py`: `save`),
 edited by the owner in the app and by the skill `image-workflow`. `load` tells the two apart by
-`"kind": "plate"`; there is no `format` or `version` key (see `projects/waves/project.json`) (D22).
+`"kind": "plate"`. `save` writes `"version": 1` (`workflow.VERSION`); `workflow.check_version`, used by both
+loaders, reads a file without it as version 1 (like `projects/waves/project.json`) and refuses a newer or malformed
+version with one sentence. There is no `format` key. Schema: `gcodile/data/schemas/project.schema.json`, one branch
+per kind; `tests/test_contract_schemas.py` holds its fields to the dataclasses.
 
 ## job.py projects
 
