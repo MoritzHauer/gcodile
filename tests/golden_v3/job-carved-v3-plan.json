@@ -1,0 +1,248 @@
+{
+ "answer": {
+  "artefacts": [
+   {
+    "cutter": "flat-4mm-2f",
+    "minutes": 0.6,
+    "name": "carved_1_flat-4mm-2f.nc",
+    "order": 1,
+    "role": "router"
+   },
+   {
+    "cutter": "v-60deg-1f",
+    "minutes": 5.4,
+    "name": "carved_2_v-60deg-1f.nc",
+    "order": 2,
+    "role": "router"
+   },
+   {
+    "cutter": "flat-4mm-2f",
+    "name": "carved_1_flat-4mm-2f.png",
+    "order": 1,
+    "role": "preview"
+   },
+   {
+    "cutter": "v-60deg-1f",
+    "name": "carved_2_v-60deg-1f.png",
+    "order": 2,
+    "role": "preview"
+   },
+   {
+    "name": "carved_milled.png",
+    "role": "milled"
+   },
+   {
+    "name": "carved_milled.jpg",
+    "role": "milled"
+   },
+   {
+    "name": "carved.svg",
+    "role": "parts"
+   },
+   {
+    "name": "SETUP.md",
+    "role": "setup"
+   }
+  ],
+  "backends": {
+   "geometry": "shapely/GEOS",
+   "voronoi": "pyvoronoi"
+  },
+  "checker": "gcodile.check 0.1.0",
+  "engine": "<engine>",
+  "errors": [],
+  "files": {},
+  "findings": [
+   {
+    "code": "build.hold.tabs",
+    "severity": "warning",
+    "text": "The cut-outs are cut in file 1, before the V-bit (v-60deg-1f): while the V-bit carves, the part is held only by its holding tabs. Check that it sits firm after file 1, and do not knock it while you change the cutter."
+   },
+   {
+    "code": "check.info.extents",
+    "severity": "info",
+    "text": "Extents X 0.0..64.0  Y 0.0..44.0  Z -6.80..5.00 mm"
+   },
+   {
+    "code": "check.info.feeds",
+    "severity": "info",
+    "text": "Feeds 300..1000 mm/min"
+   },
+   {
+    "code": "check.info.cut_depth",
+    "severity": "info",
+    "text": "Deepest cut per pass 2.30 mm (recommended max 4 mm)"
+   },
+   {
+    "code": "check.info.runtime",
+    "severity": "info",
+    "text": "Estimated run time 0.6 min (ESTIMATE, with acceleration)"
+   },
+   {
+    "code": "check.info.extents",
+    "severity": "info",
+    "text": "Extents X 0.0..54.9  Y 0.0..20.9  Z -2.00..5.00 mm"
+   },
+   {
+    "code": "check.info.not_through",
+    "severity": "info",
+    "text": "not cut through: deepest point -2.00 mm, stock 6.0 mm"
+   },
+   {
+    "code": "check.info.feeds",
+    "severity": "info",
+    "text": "Feeds 50..180 mm/min"
+   },
+   {
+    "code": "check.info.vbit_cut_depth",
+    "severity": "info",
+    "text": "Deepest V-bit cut per pass 0.50 mm (max 0.5 mm)"
+   },
+   {
+    "code": "check.info.runtime",
+    "severity": "info",
+    "text": "Estimated run time 5.4 min (ESTIMATE, with acceleration)"
+   },
+   {
+    "code": "build.milled",
+    "severity": "info",
+    "text": "Milled result: 0 mm² of the design no cutter reaches (rounded inside corners and details narrower than the cutter)"
+   },
+   {
+    "code": "build.milled",
+    "severity": "info",
+    "text": "Outline comparison tolerance: 0.3 mm XY (1.5 simulation cells), 0.05 mm Z; drawn pocket edges include the cutter radius"
+   }
+  ],
+  "input_digest": "sha256:b46b9fb926a07cb52d9a4990e08f1e6f4593a2c511bd22e46d474ed23b050130",
+  "minutes": 5.9,
+  "ok": true,
+  "previews": {},
+  "router": [
+   {
+    "cutter": "flat-4mm-2f",
+    "minutes": 0.6,
+    "nc": "",
+    "preview": ""
+   },
+   {
+    "cutter": "v-60deg-1f",
+    "minutes": 5.4,
+    "nc": "",
+    "preview": ""
+   }
+  ],
+  "warnings": [
+   {
+    "label": "",
+    "text": "The cut-outs are cut in file 1, before the V-bit (v-60deg-1f): while the V-bit carves, the part is held only by its holding tabs. Check that it sits firm after file 1, and do not knock it while you change the cutter."
+   }
+  ],
+  "zero_point": "X0 Y0 on the front-left corner of the board (the bottom-left corner of the Inkscape page), Z0 on the top of the board"
+ },
+ "exit": 0,
+ "method": "job.plan",
+ "out_dir": false,
+ "params": {
+  "cutter": "flat-4mm-2f",
+  "format": "gcodile-job",
+  "machine": "shapeoko-3-xxl",
+  "name": "carved",
+  "operations": [
+   {
+    "cutter": "flat-4mm-2f",
+    "id": "outline",
+    "kind": "cut_out",
+    "label": "Outline",
+    "segments": [
+     [
+      {
+       "to": [
+        8,
+        8
+       ]
+      },
+      {
+       "to": [
+        62,
+        8
+       ]
+      },
+      {
+       "to": [
+        62,
+        42
+       ]
+      },
+      {
+       "to": [
+        8,
+        42
+       ]
+      },
+      {
+       "to": [
+        8,
+        8
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "bit": "v-60deg-1f",
+    "clear": true,
+    "cutter": "flat-4mm-2f",
+    "depth": 2.0,
+    "id": "bar",
+    "kind": "vcarve",
+    "label": "Bar",
+    "segments": [
+     [
+      {
+       "to": [
+        35,
+        15
+       ]
+      },
+      {
+       "to": [
+        55,
+        15
+       ]
+      },
+      {
+       "to": [
+        55,
+        21
+       ]
+      },
+      {
+       "to": [
+        35,
+        21
+       ]
+      },
+      {
+       "to": [
+        35,
+        15
+       ]
+      }
+     ]
+    ]
+   }
+  ],
+  "options": {
+   "air_frame": false,
+   "tabs": true
+  },
+  "stock": {
+   "height": 50,
+   "thickness": 6,
+   "width": 70
+  },
+  "units": "mm",
+  "version": 3
+ }
+}

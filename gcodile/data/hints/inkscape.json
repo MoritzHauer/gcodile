@@ -1,0 +1,16 @@
+{
+ "format": "gcodile-hints",
+ "version": 1,
+ "host": "inkscape",
+ "about": "The Inkscape adapter's remediation hints, keyed by finding code (protocol-v3.md \"Results and findings\": the engine's v3 findings name no host UI; an adapter adds its host's hint by code). Data for the extension to use once it reads v3 answers; today it shows the v2 sentences, which still hold these words.",
+ "hints": {
+  "job.stock.size": "The stock is the Inkscape page: set the page size in mm (File > Document Properties).",
+  "job.empty": "Select shapes and use Extensions > G-Codile > 1 Set machining for selection.",
+  "job.region.open": "Close it with Path > Join, or draw it closed; or use Engrave along the line.",
+  "job.region.invalid": "Path > Union can help.",
+  "job.region.off_stock": "The stock is the Inkscape page: move the shape onto the page, or make the page bigger (File > Document Properties).",
+  "job.vcarve.bit": "Set the machining again (Extensions > G-Codile > 1 Set machining for selection) and pick a V-bit.",
+  "pair.shape.text": "In Inkscape choose Path > Object to Path, then try again.",
+  "pair.long_job": "Turn on 'Make a job longer than 2 hours' in the V-inlay window to keep these settings."
+ }
+}

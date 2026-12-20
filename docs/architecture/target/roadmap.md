@@ -123,6 +123,25 @@ after phase 5a and before phase 2). Total: `8-13 + 10-17 = 18-30 pd`.
 - **Delivers on its own**: one documented contract for every host; cancel; findings that point at objects; no
   half-written files after a crash.
 - **Kill criterion**: none; v3 is useful to the Inkscape extension alone.
+- **Status (2026-12-20, branch `lab/phase-2`, not yet on `main`)**: built on the Python engine in `gcodile/engine/`
+  and `gcodile/opkinds.py` ([protocol-v3.md](protocol-v3.md#built-in-phase-2); [ADR 0011](../adr/0011-protocol-v3-on-the-python-engine.md)
+  stays Proposed until the review). Exit gate, item by item:
+  - the unchanged Inkscape extension passes its tests (`tests/test_package.py`, `test_inkscape_inlay.py`,
+    `test_settings.py`, with a Python that has inkex, `INKEX_PYTHON`) and B6 (`bench.run --cases B6`), both checked
+    with inkex 1.4.1 from PyPI. B6 runs the extension's legacy calls, `gcodile engine` and `gcodile package`, on the
+    same engine; a v3 round trip in B6 waits for the Inkscape adapter on v3 in phase 3 (D30 in
+    [11-risks-and-debt.md](../11-risks-and-debt.md));
+  - the v3 golden fixtures pass: `tests/golden_v3/` (13 cases: `engine.hello`, `job.validate`, `plan` and `package`
+    for v1 and v3 documents with arcs, cubics and a cutter per operation, a refusal, a bad request, an unknown
+    method, `pair.validate` with and without a refusal, `gcode.check`),
+    recorded by `scripts/record_v3_goldens.py`, replayed through `engine call` and one `engine serve` session by
+    `tests/test_golden_v3.py`; a v1 document makes the same file bytes as the legacy `gcodile package`;
+  - refusal, cancel and kill: `tests/test_engine_gate.py`, through the real `engine call` process;
+  - the host kit's tests on Linux, Windows and macOS: phase 2's host-kit slice ([adapters.md](adapters.md));
+  - the schemas are in `gcodile/data/schemas/` (`hello`, `opkind`, `job-v3`, `result-v3`, `pair-result-v3`,
+    `library`) and the Inkscape hints in `gcodile/data/hints/inkscape.json` ([contracts.md](../contracts.md#protocol-v3)).
+
+  New debt: D26-D30 in [11-risks-and-debt.md](../11-risks-and-debt.md).
 
 ## Phase 3: adapters on v3 (23-38 pd)
 

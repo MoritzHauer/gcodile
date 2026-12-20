@@ -1,0 +1,12 @@
+{
+ "answer": {
+  "error": {
+   "code": -32601,
+   "message": "unknown method 'job.nope' (this engine has: engine.hello, engine.shutdown, gcode.check, gcode.simulate, job.clear, job.package, job.plan, job.validate, library.get, library.list, pair.clear, pair.outline, pair.package, pair.validate, settings.get, settings.reset, settings.set)"
+  }
+ },
+ "exit": 2,
+ "method": "job.nope",
+ "out_dir": false,
+ "params": {}
+}

@@ -28,6 +28,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .config import Tool
+from .model.findings import LEGACY_ALIASES
 from .model.vprofile import DEPTH_RESERVE, MIN_BASE_FLOOR, mm
 from .model.vprofile import MAX_TIP as MAX_TIP
 from .model.vprofile import VProfile as _ModelVProfile
@@ -88,6 +89,25 @@ MESSAGES = {
                       "inlay may be faster. No router files were made.",
     "INLAY_CHECK_FAILED": "A router file did not pass the safety check: {why} No router files were made.",
 }
+
+# The words of a sentence above that belong to the Inkscape extension's UI, and what a protocol v3 finding says
+# instead (protocol-v3.md "Results and findings": no host UI text in engine findings). `MESSAGES` stays as it is:
+# `gcodile inlay`, its result.json and the extension show today's sentences. The Inkscape adapter's hint for the
+# code is data: `gcodile/data/hints/inkscape.json`.
+HOST_WORDS = {
+    "TEXT_NOT_PATH": ("In Inkscape choose Path → Object to Path, then try again.",
+                      "Convert it to a path, then try again."),
+    "INLAY_LONG_JOB": ("Turn on 'Make a job longer than 2 hours' to keep these settings",
+                       "Allow a job longer than 2 hours to keep these settings"),
+}
+
+
+def host_neutral(code: str, text: str) -> str:
+    """The sentence `text` of message `code` (a key of `MESSAGES`, or its v3 code) without the Inkscape extension's
+    words, for a protocol v3 finding. It works on a sentence another one wraps (`inlay_outline`'s "{why}")."""
+    key = next((k for k, v in LEGACY_ALIASES.items() if v == code), code)
+    words = HOST_WORDS.get(key)
+    return text.replace(*words) if words else text
 
 
 def duration(minutes: float) -> str:

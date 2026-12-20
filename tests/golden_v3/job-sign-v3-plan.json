@@ -1,0 +1,267 @@
+{
+ "answer": {
+  "artefacts": [
+   {
+    "cutter": "flat-4mm-2f",
+    "minutes": 1.2,
+    "name": "sign.nc",
+    "order": 1,
+    "role": "router"
+   },
+   {
+    "cutter": "flat-4mm-2f",
+    "name": "sign.png",
+    "order": 1,
+    "role": "preview"
+   },
+   {
+    "name": "sign_milled.png",
+    "role": "milled"
+   },
+   {
+    "name": "sign_milled.jpg",
+    "role": "milled"
+   },
+   {
+    "name": "sign.svg",
+    "role": "parts"
+   },
+   {
+    "name": "SETUP.md",
+    "role": "setup"
+   }
+  ],
+  "checker": "gcodile.check 0.1.0",
+  "engine": "<engine>",
+  "errors": [],
+  "files": {},
+  "findings": [
+   {
+    "code": "check.info.extents",
+    "severity": "info",
+    "text": "Extents X 0.0..64.0  Y 0.0..44.0  Z -6.80..5.00 mm"
+   },
+   {
+    "code": "check.info.feeds",
+    "severity": "info",
+    "text": "Feeds 300..1000 mm/min"
+   },
+   {
+    "code": "check.info.cut_depth",
+    "severity": "info",
+    "text": "Deepest cut per pass 2.30 mm (recommended max 4 mm)"
+   },
+   {
+    "code": "check.info.runtime",
+    "severity": "info",
+    "text": "Estimated run time 1.2 min (ESTIMATE, with acceleration)"
+   },
+   {
+    "code": "build.milled",
+    "severity": "info",
+    "text": "Milled result: 0 mm² of the design no cutter reaches (rounded inside corners and details narrower than the cutter)"
+   },
+   {
+    "code": "build.milled",
+    "severity": "info",
+    "text": "Outline comparison tolerance: 0.3 mm XY (1.5 simulation cells), 0.05 mm Z; drawn pocket edges include the cutter radius"
+   }
+  ],
+  "input_digest": "sha256:b4b9f434d613e99426501782e539815fed07a752bb48a0d34e7bcb858d023227",
+  "minutes": 1.2,
+  "ok": true,
+  "previews": {},
+  "router": [
+   {
+    "cutter": "flat-4mm-2f",
+    "minutes": 1.2,
+    "nc": "",
+    "preview": ""
+   }
+  ],
+  "warnings": [],
+  "zero_point": "X0 Y0 on the front-left corner of the board (the bottom-left corner of the Inkscape page), Z0 on the top of the board"
+ },
+ "exit": 0,
+ "method": "job.plan",
+ "out_dir": false,
+ "params": {
+  "cutter": "flat-4mm-2f",
+  "format": "gcodile-job",
+  "machine": "shapeoko-3-xxl",
+  "name": "sign",
+  "operations": [
+   {
+    "cutter": "flat-4mm-2f",
+    "id": "outline",
+    "kind": "cut_out",
+    "label": "Outline",
+    "segments": [
+     [
+      {
+       "to": [
+        8,
+        8
+       ]
+      },
+      {
+       "to": [
+        62,
+        8
+       ]
+      },
+      {
+       "to": [
+        62,
+        42
+       ]
+      },
+      {
+       "to": [
+        8,
+        42
+       ]
+      },
+      {
+       "to": [
+        8,
+        8
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "cutter": "flat-4mm-2f",
+    "depth": 2,
+    "id": "frame",
+    "kind": "pocket",
+    "label": "Frame",
+    "segments": [
+     [
+      {
+       "to": [
+        15,
+        15
+       ]
+      },
+      {
+       "to": [
+        55,
+        15
+       ]
+      },
+      {
+       "to": [
+        55,
+        32
+       ]
+      },
+      {
+       "to": [
+        15,
+        32
+       ]
+      },
+      {
+       "to": [
+        15,
+        15
+       ]
+      }
+     ],
+     [
+      {
+       "to": [
+        39,
+        23.5
+       ]
+      },
+      {
+       "to": [
+        37.8284,
+        26.3284
+       ]
+      },
+      {
+       "to": [
+        35,
+        27.5
+       ]
+      },
+      {
+       "to": [
+        32.1716,
+        26.3284
+       ]
+      },
+      {
+       "to": [
+        31,
+        23.5
+       ]
+      },
+      {
+       "to": [
+        32.1716,
+        20.6716
+       ]
+      },
+      {
+       "to": [
+        35,
+        19.5
+       ]
+      },
+      {
+       "to": [
+        37.8284,
+        20.6716
+       ]
+      },
+      {
+       "to": [
+        39,
+        23.5
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "cutter": "flat-4mm-2f",
+    "depth": 1,
+    "id": "line",
+    "kind": "engrave",
+    "label": "Line",
+    "segments": [
+     [
+      {
+       "to": [
+        15,
+        37
+       ]
+      },
+      {
+       "to": [
+        55,
+        37
+       ]
+      }
+     ]
+    ]
+   }
+  ],
+  "options": {
+   "air_frame": false,
+   "tabs": true
+  },
+  "stock": {
+   "height": 50,
+   "thickness": 6,
+   "width": 70
+  },
+  "units": "mm",
+  "version": 3
+ }
+}

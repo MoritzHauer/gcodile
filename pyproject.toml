@@ -34,7 +34,8 @@ packages = ["gcodile", "gcodile.model", "gcodile.formats", "gcodile.laser", "gco
 gcodile = ["app.html", "data/machines/*.toml", "data/dialects/*.toml", "data/tools/*.toml", "data/tools/fonts/*", "data/tools/motifs/*",
            "data/tools/icons/index.json", "data/tools/icons/*/*",
            "data/job.schema.json",   # the job.json contract (ADR 0006)
-           "data/schemas/*.json"]    # the plain-data model and finding-code schemas (ADR 0010)
+           "data/schemas/*.json",     # the plain-data model and finding-code schemas (ADR 0010)
+           "data/hints/*.json"]       # host adapters' remediation hints by finding code (protocol v3)
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "bench"]

@@ -1,0 +1,116 @@
+{
+ "answer": {
+  "artefacts": [],
+  "depths": {},
+  "engine": "<engine>",
+  "findings": [
+   {
+    "code": "pair.thickness.required",
+    "severity": "error",
+    "text": "Enter the measured thickness of both boards. No router files were made."
+   }
+  ],
+  "input_digest": "sha256:3438cc2553f26c51d460104026d028db310812f2bbe67135e8433d19302050b7",
+  "minutes": null,
+  "ok": false,
+  "previews": {},
+  "zero_point": null
+ },
+ "exit": 1,
+ "method": "pair.validate",
+ "out_dir": false,
+ "params": {
+  "backing_gap": 1.0,
+  "clear_outside": false,
+  "clear_tool": "flat-4mm-2f",
+  "cut_carrier": true,
+  "format": "gcodile-inlay",
+  "glue_gap": 0.2,
+  "machine": "shapeoko-3-xxl",
+  "name": "notch",
+  "plug_face_depth": 0,
+  "pocket_depth": 0,
+  "regions": [
+   {
+    "holes": [
+     [
+      [
+       28,
+       27
+      ],
+      [
+       34,
+       27
+      ],
+      [
+       34,
+       33
+      ],
+      [
+       28,
+       33
+      ]
+     ]
+    ],
+    "label": "Notch",
+    "outer": [
+     [
+      20,
+      20
+     ],
+     [
+      50,
+      20
+     ],
+     [
+      50,
+      28
+     ],
+     [
+      54,
+      28
+     ],
+     [
+      54,
+      29
+     ],
+     [
+      50,
+      29
+     ],
+     [
+      50,
+      42
+     ],
+     [
+      43,
+      42
+     ],
+     [
+      43,
+      36
+     ],
+     [
+      38,
+      36
+     ],
+     [
+      38,
+      42
+     ],
+     [
+      20,
+      42
+     ]
+    ],
+    "source_id": "notch"
+   }
+  ],
+  "stock_xy": [
+   80,
+   62
+  ],
+  "vbit": "v-30deg-1f",
+  "version": 1
+ }
+}

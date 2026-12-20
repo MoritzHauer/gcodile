@@ -73,6 +73,13 @@ SLOW = {
         "test_refusal_after_the_build_leaves_the_result_and_the_failure_previews",
         "test_arcs_go_in_and_a_cutter_per_operation_gives_one_file_each_cut_free_last",
     ],
+    # protocol v3 goldens: each case that builds (job.plan, job.package) through engine call, all of them in a session
+    "test_golden_v3.py": [
+        "test_golden_v3_through_one_serve_session[builds]",
+        *(f"test_golden_v3_through_engine_call[{n}]" for n in (
+            "job-sign-v1-package", "job-sign-v3-plan", "job-sign-v3-package", "job-curves-v3-package",
+            "job-carved-v3-plan", "job-refused-v3-package")),
+    ],
     "test_layers.py": [
         "test_stack_builds_every_layer", "test_previews_take_a_position_per_moving_layer",
         "test_laser_layer_is_cut_and_engraved_on_the_laser", "test_stack_air_frame_reaches_every_mill_file",
