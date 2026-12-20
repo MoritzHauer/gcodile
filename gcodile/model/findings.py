@@ -122,3 +122,12 @@ def canonical_code(code: str) -> str:
 def is_known_code(code: str) -> bool:
     """Whether `code` is a registered canonical finding code."""
     return code in FINDING_CODES
+
+
+def host_hints(host: str) -> dict[str, str]:
+    """A host adapter's remediation hints by finding code, `gcodile/data/hints/<host>.json` (e.g. "inkscape").
+    v3 findings name no host UI (protocol-v3.md "Results and findings"); the adapter adds its hint by code."""
+    import json
+    from importlib import resources
+    text = resources.files("gcodile").joinpath("data", "hints", f"{host}.json").read_text(encoding="utf-8")
+    return dict(json.loads(text)["hints"])

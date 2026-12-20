@@ -228,7 +228,8 @@ def test_every_refusal_has_a_code_and_points_at_its_operation(op, code, text):
     assert not res["ok"]
     [f] = res["findings"]
     assert (f["severity"], f["code"], f["op"], f["shape_id"]) == ("error", code, 1, op["id"]) and text in f["text"]
-    assert res["errors"] == [{"text": f["text"], "label": op["label"]}]   # the v2 field, today's text
+    legacy = package.to_job(read(data).data)[1]   # the v2 field keeps today's text, the finding has no host UI
+    assert res["errors"] == [{"text": legacy[0].text, "label": op["label"]}] and f["text"] == legacy[0].v3_text
 
 
 def test_separate_shapes_and_empty_shapes_are_refused_by_the_core():

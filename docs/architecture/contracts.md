@@ -11,6 +11,8 @@ are strict in the same way and checked the same way: by the writers' tests, on r
 
 | Contract | Writer | Reader | Schema | Versioned |
 |---|---|---|---|---|
+| Protocol v3 (`engine call`, `engine serve`) | `gcodile/engine/` | hosts through the host kit; none of the shipped extensions yet | `hello`, `opkind`, `job-v3`, `result-v3`, `pair-result-v3`, `library` in `gcodile/data/schemas/` (with `settings`, `progress`, `inlay-result`) | yes: `protocols: [3]` in `engine.hello`, document versions in `documents`, operation kinds in `capabilities.ops` ([ADR 0011](adr/0011-protocol-v3-on-the-python-engine.md), Proposed) |
+| Host hints | `gcodile/data/hints/<host>.json` | the host's adapter (`findings.host_hints`) | in code (`tests/test_engine_texts.py`) | `format` `"gcodile-hints"`, `version` 1 |
 | `job.json` | `inkscape/gcodile_common.py` `job_data` | `gcodile package` (`package.to_job`) | `gcodile/data/job.schema.json` | yes: `format`, `version` 1 or 2 |
 | Engine handshake | `gcodile engine` (`package.handshake`) | `inkscape/gcodile_common.py` `engine`, `reads` | in code | by capability keys |
 | Progress lines | `package --progress` (`package.reporter`) | `inkscape/gcodile_progress.py` | `gcodile/data/schemas/progress.schema.json` | no; gated by the handshake key `progress` |
@@ -66,7 +68,46 @@ on the `PATH` (`gcodile_common.program`), and starts it as a process for four co
   separately installed extension and engine, and a new host copying the rule again (D21, R8).
 
 - **Messages name Inkscape.** Engine errors and setup sheets point to Inkscape menus and "the Inkscape page"
-  (D23), so the text is part of this adapter's contract, not host-neutral.
+  (D23), so the text is part of this adapter's contract, not host-neutral. `gcodile package`, `gcodile inlay` and
+  the v2-shaped fields of a v3 answer keep these sentences word for word; a v3 finding's `text` does not (below).
+
+## Protocol v3
+
+The host protocol of phase 2 ([target/protocol-v3.md](target/protocol-v3.md); the built part:
+[Built in phase 2](target/protocol-v3.md#built-in-phase-2); [ADR 0011](adr/0011-protocol-v3-on-the-python-engine.md),
+Proposed). JSON-RPC 2.0, written by `gcodile/engine/`, in two modes of the same messages:
+`gcodile engine call <method> [--params file] [--out dir]` (one answer on stdout, `gcodile-progress` lines on
+stderr; exit 0 ok, 1 refused, 2 bad request, 3 fault, 4 cancelled; closing stdin cancels when it is a pipe or a
+socket) and `gcodile engine serve` (one JSON object per line both ways, `$/progress` and `$/cancel`). The legacy
+commands (`gcodile engine` with no arguments, `package`, `inlay`, `settings`) are unchanged beside it.
+
+| Method family | Params | Answer schema |
+|---|---|---|
+| `engine.hello`, `engine.shutdown` | `{client?, protocols?}`; none | `hello.schema.json`: today's handshake keys plus `protocols`, `documents` (job 1-3, pair 1, settings 1), `capabilities.ops` (each kind as `opkind.schema.json`), `capabilities.geometry` |
+| `job.validate`, `job.plan`, `job.package`, `job.clear` | the job document itself, version 1, 2 or 3 (`job-v3.schema.json`: segments with arcs and cubics, `shape_id`, a cutter per operation, `drill`) | `result-v3.schema.json`: `ok`, `findings`, `artefacts`, `minutes`, `zero_point`, `input_digest`, `engine`, and the derived v2 fields `errors`, `warnings`, `files`, `router` |
+| `pair.validate`, `pair.outline`, `pair.package`, `pair.clear` | the pair document (`pair.json` version 1), read leniently | `pair-result-v3.schema.json`; `result.json` beside the boards keeps `inlay-result.schema.json` |
+| `library.list`, `library.get` | `{kinds?}`; `{kind, id, library?}` | `library.schema.json` (with provenance) |
+| `settings.get`, `settings.set`, `settings.reset` | as `gcodile settings show`, `set`, `reset` | `settings.schema.json` |
+| `gcode.check`, `gcode.simulate` | `{text, machine, tool, stock, material?, origin?}` | the checker's findings; `removal` inline on request |
+
+Like the other contract schemas, the v3 schemas are strict (`additionalProperties: false`) for the producers' tests
+and checked on real output (`tests/test_engine_*.py`, `tests/test_golden_v3.py`), never at run time; the engine's
+readers ignore keys they do not know. The recorded answers are the golden fixtures `tests/golden_v3/`
+(`scripts/record_v3_goldens.py`, `--verify` replays them).
+
+- **Findings.** `{severity, code, text, shape_id?, op?, label?}`, `code` from the registry
+  (`gcodile/model/findings.py`). Codes are the contract; texts may change between releases. A v3 `text` names no
+  host menu or page: `package.Problem` carries a host-neutral sentence (`neutral`, read through `v3_text`) where its
+  legacy text speaks to Inkscape users, and `inlay_model.host_neutral` does the same for the pair's messages.
+- **Host hints as data.** `gcodile/data/hints/inkscape.json` (`format` `"gcodile-hints"`, `version` 1, `host`,
+  `hints`: finding code to the Inkscape remediation sentence, such as "Path > Union") is read by
+  `gcodile.model.findings.host_hints("inkscape")`; every key is a registered canonical code
+  (`tests/test_engine_texts.py`). The Inkscape adapter on v3 shows the hint beside the finding; the unchanged
+  extension does not read it yet.
+- **Output.** `job.package` stages in `out_dir/.gcodile-stage-<name>-*` and the pair in
+  `out_dir/.gcodile-stage-pair-*`; on success the files move in and the setup sheet comes last, after a refusal only
+  the result (`<name>.result.json`) and the failure previews remain, after a cancel nothing of the job.
+  `job.clear` / `pair.clear` remove the job's files and stale stages; the host kit calls them after a forced end.
 
 ## Three error shapes and the finding-code registry
 

@@ -1,0 +1,161 @@
+{
+ "answer": {
+  "artefacts": [
+   {
+    "name": "refused.result.json",
+    "role": "result"
+   }
+  ],
+  "checker": "",
+  "engine": "<engine>",
+  "errors": [
+   {
+    "label": "Edge",
+    "text": "The cutter would leave the page. Leave at least 2 mm between the shape and the page edge (more for clamps), or make the page bigger."
+   },
+   {
+    "label": "Open",
+    "text": "Pocket needs a closed shape, but this one is open. Close it (Path > Join or draw it closed), or use Engrave along the line."
+   },
+   {
+    "label": "Laser",
+    "text": "This engine cannot run 'laser_cut' in a job."
+   }
+  ],
+  "files": {},
+  "findings": [
+   {
+    "code": "job.region.off_stock",
+    "label": "Edge",
+    "op": 0,
+    "severity": "error",
+    "shape_id": "edge",
+    "text": "The cutter would leave the stock. Leave at least 2 mm between the shape and the stock edge (more for clamps), or make the stock bigger."
+   },
+   {
+    "code": "job.region.open",
+    "label": "Open",
+    "op": 1,
+    "severity": "error",
+    "shape_id": "open",
+    "text": "Pocket needs a closed shape, but this one is open. Close it, or engrave along the line instead."
+   },
+   {
+    "code": "job.op.unsupported",
+    "label": "Laser",
+    "op": 2,
+    "severity": "error",
+    "shape_id": "laser",
+    "text": "This engine cannot run 'laser_cut' in a job."
+   }
+  ],
+  "input_digest": "sha256:561a3a5170abc131034cc6ff219d39cd3ba073a67edff9c3ae56c9b4e22c81d5",
+  "minutes": null,
+  "ok": false,
+  "previews": {},
+  "router": [],
+  "warnings": [],
+  "zero_point": "X0 Y0 on the front-left corner of the board (the bottom-left corner of the Inkscape page), Z0 on the top of the board"
+ },
+ "exit": 1,
+ "files": {},
+ "method": "job.package",
+ "out_dir": true,
+ "params": {
+  "cutter": "flat-4mm-2f",
+  "format": "gcodile-job",
+  "machine": "shapeoko-3-xxl",
+  "name": "refused",
+  "operations": [
+   {
+    "id": "edge",
+    "kind": "cut_out",
+    "label": "Edge",
+    "segments": [
+     [
+      {
+       "to": [
+        1,
+        8
+       ]
+      },
+      {
+       "to": [
+        62,
+        8
+       ]
+      },
+      {
+       "to": [
+        62,
+        42
+       ]
+      },
+      {
+       "to": [
+        1,
+        42
+       ]
+      },
+      {
+       "to": [
+        1,
+        8
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "depth": 2,
+    "id": "open",
+    "kind": "pocket",
+    "label": "Open",
+    "segments": [
+     [
+      {
+       "to": [
+        15,
+        15
+       ]
+      },
+      {
+       "to": [
+        30,
+        15
+       ]
+      },
+      {
+       "to": [
+        30,
+        30
+       ]
+      },
+      {
+       "to": [
+        15,
+        30
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "id": "laser",
+    "kind": "laser_cut",
+    "label": "Laser"
+   }
+  ],
+  "options": {
+   "air_frame": false,
+   "tabs": true
+  },
+  "stock": {
+   "height": 50,
+   "thickness": 6,
+   "width": 70
+  },
+  "units": "mm",
+  "version": 3
+ }
+}

@@ -24,7 +24,7 @@ from typing import Any
 
 from .. import inlay_package as pkg
 from ..inlay import check_pair
-from ..inlay_model import FORMAT, VERSION, InlayProblem, is_pair, read_inlay, region_label
+from ..inlay_model import FORMAT, VERSION, InlayProblem, host_neutral, is_pair, read_inlay, region_label
 from ..inlay_outline import make_outline
 from ..problems import InputError
 from . import BadRequest, Context, method
@@ -73,7 +73,8 @@ def _finding(problem: dict, ids: dict[str, str], severity: str = "error") -> dic
     """An inlay problem or outline note (`{"code", "text", "label", "at"?}`) as a v3 finding. `at`, the point in mm
     on the base board it is about, is kept as an additional key."""
     label = problem.get("label") or None
-    out = finding(severity, problem["code"], problem["text"], shape_id=ids.get(label) if label else None, label=label)
+    text = host_neutral(problem["code"], problem["text"])   # v3: no Inkscape menus; result.json keeps them
+    out = finding(severity, problem["code"], text, shape_id=ids.get(label) if label else None, label=label)
     if "at" in problem:
         out["at"] = problem["at"]
     return out

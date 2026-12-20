@@ -1,0 +1,199 @@
+{
+ "answer": {
+  "error": {
+   "code": -32602,
+   "data": {
+    "findings": [
+     {
+      "code": "job.document",
+      "severity": "error",
+      "text": "job version 4 is not one this engine reads (1, 2, 3)"
+     }
+    ]
+   },
+   "message": "job version 4 is not one this engine reads (1, 2, 3)"
+  }
+ },
+ "exit": 2,
+ "method": "job.validate",
+ "out_dir": false,
+ "params": {
+  "cutter": "flat-4mm-2f",
+  "format": "gcodile-job",
+  "machine": "shapeoko-3-xxl",
+  "name": "sign",
+  "operations": [
+   {
+    "cutter": "flat-4mm-2f",
+    "id": "outline",
+    "kind": "cut_out",
+    "label": "Outline",
+    "segments": [
+     [
+      {
+       "to": [
+        8,
+        8
+       ]
+      },
+      {
+       "to": [
+        62,
+        8
+       ]
+      },
+      {
+       "to": [
+        62,
+        42
+       ]
+      },
+      {
+       "to": [
+        8,
+        42
+       ]
+      },
+      {
+       "to": [
+        8,
+        8
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "cutter": "flat-4mm-2f",
+    "depth": 2,
+    "id": "frame",
+    "kind": "pocket",
+    "label": "Frame",
+    "segments": [
+     [
+      {
+       "to": [
+        15,
+        15
+       ]
+      },
+      {
+       "to": [
+        55,
+        15
+       ]
+      },
+      {
+       "to": [
+        55,
+        32
+       ]
+      },
+      {
+       "to": [
+        15,
+        32
+       ]
+      },
+      {
+       "to": [
+        15,
+        15
+       ]
+      }
+     ],
+     [
+      {
+       "to": [
+        39,
+        23.5
+       ]
+      },
+      {
+       "to": [
+        37.8284,
+        26.3284
+       ]
+      },
+      {
+       "to": [
+        35,
+        27.5
+       ]
+      },
+      {
+       "to": [
+        32.1716,
+        26.3284
+       ]
+      },
+      {
+       "to": [
+        31,
+        23.5
+       ]
+      },
+      {
+       "to": [
+        32.1716,
+        20.6716
+       ]
+      },
+      {
+       "to": [
+        35,
+        19.5
+       ]
+      },
+      {
+       "to": [
+        37.8284,
+        20.6716
+       ]
+      },
+      {
+       "to": [
+        39,
+        23.5
+       ]
+      }
+     ]
+    ]
+   },
+   {
+    "cutter": "flat-4mm-2f",
+    "depth": 1,
+    "id": "line",
+    "kind": "engrave",
+    "label": "Line",
+    "segments": [
+     [
+      {
+       "to": [
+        15,
+        37
+       ]
+      },
+      {
+       "to": [
+        55,
+        37
+       ]
+      }
+     ]
+    ]
+   }
+  ],
+  "options": {
+   "air_frame": false,
+   "tabs": true
+  },
+  "stock": {
+   "height": 50,
+   "thickness": 6,
+   "width": 70
+  },
+  "units": "mm",
+  "version": 4
+ }
+}

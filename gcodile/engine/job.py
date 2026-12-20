@@ -3,7 +3,8 @@
 They read the job document of versions 1, 2 and 3 (`jobdoc.read`) and share the build with the legacy
 `gcodile package` (`package.to_job`, `package.make`), so a v2 job makes the same files through either. The answer is
 the v3 result (`results.result`) with the v2 fields (`errors`, `warnings`, `files`, `router`, `checker`) derived
-from it while hosts read v2.
+from it while hosts read v2. The findings' texts name no host UI (`package.Problem.v3_text`); `errors` and
+`warnings` keep today's sentences, Inkscape's menus and page included, for the unchanged extension.
 
 `job.package` follows "Output on refusal, cancel and crash": it clears the job's files, builds into a hidden staging
 folder inside `out_dir` (`.gcodile-stage-<name>-*`), and only on success moves the files in, removes the job's files
@@ -23,6 +24,7 @@ import re
 import shutil
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -69,7 +71,7 @@ def _reindex(p: Problem, doc: JobDoc) -> Problem:
     """A to_job problem (index into the read operations) with the request's operation index."""
     if p.op is None:
         return p
-    return Problem(p.text, p.label, p.code, doc.index[p.op])
+    return replace(p, op=doc.index[p.op])
 
 
 def _where(p: Problem, doc: JobDoc) -> dict:
@@ -90,8 +92,8 @@ def _where(p: Problem, doc: JobDoc) -> dict:
 
 
 def _findings(doc: JobDoc, res: Result) -> list[dict]:
-    out = [finding("error", p.code or "job.input", p.text, **_where(p, doc)) for p in res.errors]
-    out += [finding("warning", p.code or "build.toolpath", p.text, **_where(p, doc)) for p in res.warnings]
+    out = [finding("error", p.code or "job.input", p.v3_text, **_where(p, doc)) for p in res.errors]
+    out += [finding("warning", p.code or "build.toolpath", p.v3_text, **_where(p, doc)) for p in res.warnings]
     built = res.built
     if built is not None:   # what the v2 fields leave out: the checker's and the milled result's notes
         for o in built.outputs:

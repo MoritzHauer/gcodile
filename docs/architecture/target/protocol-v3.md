@@ -5,7 +5,8 @@ handshake, the progress lines and `gcodile settings` ([ADR 0002](../adr/0002-ink
 [ADR 0006](../adr/0006-job-json-v2-handshake-and-progress.md), [ADR 0008](../adr/0008-settings-command-for-the-inkscape-settings-window.md)).
 Under the owner's Rust-first order (OD5), phase 2 follows phase 5a: it builds protocol v3 on the Python engine only
 ([roadmap.md](roadmap.md)) and gets its own ADR then (planned ADR 0011). The Rust protocol crate (`gcodile-protocol`)
-and Rust transports are built once, in phase 5b, after phase 2 freezes v3. Nothing here exists yet.
+and Rust transports are built once, in phase 5b, after phase 2 freezes v3. What phase 2 built on the Python engine, and
+where it settles a detail left open below, is in [Built in phase 2](#built-in-phase-2).
 
 ## Shape
 
@@ -21,19 +22,82 @@ and Rust transports are built once, in phase 5b, after phase 2 freezes v3. Nothi
 - **In-process transports** (WebAssembly component, WebAssembly with JS, PyO3) carry the same JSON. Their framing is
   the function call `call(method, json) -> json`.
 
-### Built in phase 2: the transports (ADR 0011)
+## Built in phase 2
 
-[ADR 0011](../adr/0011-protocol-v3-on-the-python-engine.md) records what `gcodile/engine/` settles here:
-`engine call` reads blank params as `{}` and watches stdin for EOF only when it is a pipe or a socket; an
-unknown method is `-32601` and unreadable params `-32700`, both exit 2; an `InputError` escaping a handler is a bad
-request; a fault's traceback goes to `<temp>/gcodile/engine-<trace_id>.log` (`data.log` names it). In a session a
-request may carry `out_dir` beside `method` and `params`, notifications other than `$/cancel` are ignored, batches
-are refused, and `engine.shutdown` lets running requests finish. `engine.hello` takes `capabilities.ops` from the
-operation registry (`gcodile.opkinds`) and carries `findings` (WARNING, `job.ops.plugin_*`) only when an operation
-plugin did not load. `library.*` answers are defined by
-`library.schema.json`; `gcode.check` and `gcode.simulate` take `{text, machine, tool, stock: {width, height,
-thickness}, material?, origin?}`, and `gcode.simulate` gives the `removal` heightmap inline on request
-(`cell`, `nx`, `ny`, `origin`, `z` as little-endian float32 in base64).
+Phase 2 built v3 on the Python engine, in `gcodile/engine/` (the `engine` layer of the import rules,
+[05-building-blocks.md](../05-building-blocks.md)); [ADR 0011](../adr/0011-protocol-v3-on-the-python-engine.md)
+(Proposed) records it. The strict schemas are in `gcodile/data/schemas/` (`hello`, `opkind`, `job-v3`, `result-v3`,
+`pair-result-v3`, `library`, with today's `settings`, `progress` and `inlay-result`), checked by the writers' tests on
+real output, never at run time ([contracts.md](../contracts.md#protocol-v3)). The recorded answers of
+`scripts/record_v3_goldens.py` are the v3 golden fixtures, `tests/golden_v3/` (`tests/test_golden_v3.py`; the
+recorder's `--verify` replays them). What it settles here:
+
+- **Transports.** `engine call` reads blank params as `{}` and watches stdin for EOF only when it is a pipe or a
+  socket; an unknown method is `-32601` and unreadable params `-32700`, both exit 2; an `InputError` escaping a
+  handler is a bad request; a fault's traceback goes to `<temp>/gcodile/engine-<trace_id>.log` (`data.log` names
+  it). In a session a request may carry `out_dir` beside `method` and `params`, notifications other than `$/cancel`
+  are ignored, batches are refused, and `engine.shutdown` lets running requests finish. `gcode.check` and
+  `gcode.simulate` take `{text, machine, tool, stock: {width, height, thickness}, material?, origin?}`, and
+  `gcode.simulate` gives the `removal` heightmap inline on request (`cell`, `nx`, `ny`, `origin`, `z` as
+  little-endian float32 in base64). `library.*` answers hold to `library.schema.json`.
+- **`engine.hello` and the operation registry.** `capabilities.ops` comes from `gcodile/opkinds.py`
+  (`capabilities(machine_kind=None)`); one kind's entry holds to `opkind.schema.json`: `title`, `machine`,
+  `geometry` (which operation keys carry the shape: `polygon`, `lines`, `rings`, `points`), `since` (the first job
+  version with the kind), `source` (`builtin` or `plugin:<distribution>`) and `params` (type, unit,
+  `minimum`/`exclusiveMinimum`/`maximum`, `step`, default, `enum`, `tool_type`, `required`, `nullable`). The Python
+  engine lists `drill` (new, `ops.Drill`) but not yet `laser_cut` and `laser_engrave`: the laser pipeline builds from
+  SVG and `LaserJob`, not from a job document's operations. `engine.hello` carries `findings` (WARNING,
+  `job.ops.plugin_*`) only when an operation plugin did not load. Third-party kinds: [docs/plugins.md](../../plugins.md).
+- **The job family** (`gcodile/engine/job.py`, `jobdoc.py`). The params of `job.*` are the job document itself
+  (version 1, 2 or 3); `job-v3.schema.json` is its strict schema. A subpath in `segments` is a list whose first item
+  `{"to": p}` is its start, then lines `{"to"}`, arcs `{"to", "bulge"}` (bulge = tan(sweep/4), positive
+  counter-clockwise) and cubics `{"to", "c1", "c2"}`; it is closed when its end lies within `close` of its start
+  (`gcodile/model/segments.py`). `tolerance` and `close` may be set on the job and on an operation. A cut or pocket
+  whose rings lie apart is refused (`job.region.separate`), as the extension refuses it. `dialect` must be the
+  machine's dialect id (`grbl`); there is no override yet. Several flat cutters: the cutter whose last operation
+  comes latest runs last, so the cut-outs free the part in the last flat file. `drill` runs in v3 jobs (through
+  `opkinds`); `laser_cut`, `laser_engrave` and plugin kinds are refused with `job.op.unsupported`, other kinds with
+  `job.op.unknown`. `job.package` writes its result to `<name>.result.json` (role `result` in `artefacts`; further
+  roles `parts` for the SVG and `milled`); `job.clear` takes the job document or `{"name"}` and answers `removed`.
+  `job.plan` builds in a private temporary folder for real minutes, so it costs as much as a build (D27). A v1 or
+  v2 document through `job.package` makes the same file bytes as `gcodile package` (`tests/test_golden_v3.py`).
+  Result: `result-v3.schema.json`.
+- **The pair family** (`gcodile/engine/pair.py`). The params of `pair.*` are the pair document (`pair.json`
+  version 1) itself, read leniently (unknown keys dropped, so the `pair.json` written beside the boards stays one the
+  strict `gcodile inlay` reads); `pair.package` also takes `allow_long_job`. A document of another format or version
+  is a bad request; every other problem of the drawing or the boards is a refusal. A refusal leaves only
+  `result.json`, which keeps today's inlay result shape (`inlay-result.schema.json`); the v3 answer is the method's
+  result (`pair-result-v3.schema.json`), with artefact roles `router`, `setup`, `preview`, `trim`, `input`, `report`
+  and `result`. `pair.validate` runs the pair's quick checks (cutters, depths, room, the outline the tip can cut)
+  without planning a path, so its `ok` does not promise the pair.
+- **Cancel.** The entry points take `cancel: CancelToken = NEVER` (`job.build_job`, `toolpaths_of`,
+  `package.package`, `inlay_package.make_inlay_package`, `inlay.plan_pair`, `nest.nest`, `check.check`/`checked`,
+  `parallel.start`/`call`) and run under `gcodile.model.cancel.using(token)`, a `ContextVar` of the thread; the loops
+  below call `cancel.check()`. So no `generate(job)`, geometry helper or verifier function got a new parameter, and a
+  `Job` carries no thread-bound object into worker processes. Checks sit after each progress step, per
+  offset/depth level, per row path and ladder level, every 1024 Voronoi edges, per quadtree level and engagement
+  batch, and before and after every native kernel call: about 1300 for the bench's b2-vcarve-clear. A cancel then
+  takes effect within the longest step that cannot be interrupted: one GEOS call or one preview, about 1.5 s on that
+  case in pure Python. A cancelled `build_job` removes the job's `.nc` files and previews, `package` clears the
+  job's files, a pair leaves nothing. `parallel` workers cannot see the token: once it is set, nothing more is
+  submitted and the futures not yet started are cancelled; a build already running in a worker finishes there.
+- **Staging** ([below](#output-on-refusal-cancel-and-crash)). `job.package` stages in
+  `out_dir/.gcodile-stage-<name>-*`, the pair in `out_dir/.gcodile-stage-pair-*`; `job.clear`, `pair.clear` and the
+  next run remove the stale ones (for the pair also `.inlay-*` of earlier versions). `tests/test_engine_gate.py`
+  holds the rule through the real `engine call` process: a refusal leaves only its result, a cancel (stdin closed
+  while a file is written) and a SIGKILL while the files are staged leave no router file or setup sheet of the job
+  name, and after the kill `job.clear` removes the stage, as does the next run.
+- **Findings without host UI.** A v3 finding's `text` names no host menu or page: a `package.Problem` worded for
+  the Inkscape extension carries a host-neutral sentence too (`Problem.neutral`, read through `v3_text`), and
+  `inlay_model.host_neutral` swaps the host words of `TEXT_NOT_PATH` and `INLAY_LONG_JOB`. The v2-shaped
+  `errors`/`warnings`, `gcodile package`, `gcodile inlay` and its `result.json` keep today's sentences word for word,
+  because the unchanged extension shows them. The Inkscape words are data, keyed by finding code:
+  `gcodile/data/hints/inkscape.json` (`format` `"gcodile-hints"`, `version` 1, read by
+  `gcodile.model.findings.host_hints("inkscape")`), for the Inkscape adapter on v3 to show beside a finding.
+  `tests/test_engine_texts.py` holds both sides. Still Inkscape-worded: the setup sheet and `zero_point` (D23).
+- **Exit gate.** The unchanged Inkscape extension passes its tests and B6 against this engine (B6 still runs the
+  legacy `gcodile engine` and `gcodile package`, D30); the v3 golden fixtures, the refusal, cancel and kill tests and
+  the published schemas are listed above. The host kit is phase 2's other slice ([adapters.md](adapters.md)).
 
 ## Message families
 
@@ -94,13 +158,6 @@ documents is a new key that old extensions ignore.
   default. Adapters build their forms from it instead of hard-coding them. An engine lists only what it runs: a
   WebAssembly build without the inlay does not list `pair` in `documents`, and one without the laser lists no laser
   kinds.
-  *Built in phase 2:* the registry is `gcodile/opkinds.py` (`capabilities(machine_kind=None)`); one kind's entry
-  holds to `gcodile/data/schemas/opkind.schema.json`: `title`, `machine`, `geometry` (which operation keys carry
-  the shape: `polygon`, `lines`, `rings`, `points`), `since` (the first job version with the kind), `source`
-  (`builtin` or `plugin:<distribution>`) and `params` (type, unit, `minimum`/`exclusiveMinimum`/`maximum`, `step`,
-  default, `enum`, `tool_type`, `required`, `nullable`). The Python engine lists `drill` (new, `ops.Drill`) but not
-  yet `laser_cut` and `laser_engrave`: the laser pipeline builds from SVG and `LaserJob`, not from a job
-  document's operations. Third-party kinds: [docs/plugins.md](../../plugins.md).
 - `capabilities.geometry` names the geometry backend ([geometry-and-tolerances.md](geometry-and-tolerances.md)). The
   setup sheet names it too. A host never picks it.
 
@@ -116,20 +173,6 @@ documents is a new key that old extensions ignore.
 | result `ok, errors[{text,label}], warnings[...], zero_point, minutes, files{}, router[]` (`gcodile/package.py`, `Result.as_dict`) | `ok, findings[], artefacts[], previews, minutes, zero_point, input_digest, engine`. `errors`, `warnings`, `files` and `router` stay as derived fields while any host reads v2 | adapters stop computing output names themselves |
 | progress line `gcodile-progress {"step","cutter","seconds"}` on stderr | the same line in one-shot mode; `$/progress {"token","step","cutter","seconds","fraction"?}` in session mode | one payload, two framings |
 | the handshake object | the `engine.hello` result, a superset | the old extension keeps working |
-
-*Built in phase 2 (job family, `gcodile/engine/job.py`, `jobdoc.py`):* the params of `job.*` are the job document
-itself; `job-v3.schema.json` is its strict schema. A subpath in `segments` is a list whose first item `{"to": p}` is
-its start, then lines `{"to"}`, arcs `{"to", "bulge"}` (bulge = tan(sweep/4), positive counter-clockwise) and cubics
-`{"to", "c1", "c2"}`; it is closed when its end lies within `close` of its start (`gcodile/model/segments.py`).
-`tolerance` and `close` may be set on the job and on an operation. A cut or pocket whose rings lie apart is refused
-(`job.region.separate`), as the extension refuses it. `dialect` must be the machine's dialect id (`grbl`); there is
-no override yet. Several flat cutters: the cutter whose last operation comes latest runs last, so the cut-outs free
-the part in the last flat file. `drill` runs in v3 jobs (through `opkinds`); `laser_cut`, `laser_engrave` and plugin
-kinds are refused with `job.op.unsupported`, other kinds with `job.op.unknown`. `job.package` writes its result to
-`<name>.result.json` (role `result` in `artefacts`; further roles `parts` for the SVG and `milled`); `job.clear`
-takes the job document or `{"name"}` and answers `removed`. `job.plan` builds in a private temporary folder for
-real minutes, so it costs as much as a build. The findings keep today's texts, with their Inkscape hints: moving
-those hints to the adapters by code is still to do. Result: `result-v3.schema.json`.
 
 ADR 0002's rule becomes the general one: **an adapter that can start a process uses the engine over stdio.** The
 in-process transports are for hosts that cannot start one (SolidCraft plugins, browsers) or that are Python already
@@ -148,17 +191,6 @@ in-process transports are for hosts that cannot start one (SolidCraft plugins, b
 - **The cancel token is core data.** Every long loop (offset levels, the medial walk, the sweep) checks it between
   steps. WebAssembly has no signals, so cooperative cancel is the only kind that works everywhere.
 - **EOF on stdin is the watchdog.** An engine whose host died stops by itself, on every system, without signals.
-- **Built in phase 2 (cancel token).** The entry points take `cancel: CancelToken = NEVER` (`job.build_job`,
-  `toolpaths_of`, `package.package`, `inlay_package.make_inlay_package`, `inlay.plan_pair`, `nest.nest`,
-  `check.check`/`checked`, `parallel.start`/`call`) and run under `gcodile.model.cancel.using(token)`, a
-  `ContextVar` of the thread; the loops below call `cancel.check()`. So no `generate(job)`, geometry helper or verifier
-  function got a new parameter, and a `Job` carries no thread-bound object into worker processes. Checks sit after
-  each progress step, per offset/depth level, per row path and ladder level, every 1024 Voronoi edges, per quadtree
-  level and engagement batch, and before and after every native kernel call: about 1300 for the bench's
-  b2-vcarve-clear. A cancel then takes effect within the longest step that cannot be interrupted: one GEOS call
-  or one preview, about 1.5 s on that case in pure Python. A cancelled `build_job` removes the job's `.nc` files and previews, `package` clears the
-  job's files, a pair leaves nothing. `parallel` workers cannot see the token: once it is set, nothing more is
-  submitted and the futures not yet started are cancelled; a build already running in a worker finishes there.
 
 ### Output on refusal, cancel and crash
 
@@ -179,16 +211,6 @@ In v3, for the file transports:
 
 Keeping the old output on a cancel would be a change to this safety rule. It needs its own ADR and is not planned.
 
-**Built in phase 2 (pair family, `gcodile/engine/pair.py`).** The params of `pair.*` are the pair document
-(`pair.json` version 1) itself, read leniently (unknown keys dropped, so the `pair.json` written beside the boards
-stays one the strict `gcodile inlay` reads); `pair.package` also takes `allow_long_job`. A document of another format
-or version is a bad request; every other problem of the drawing or the boards is a refusal. The pair stages in
-`out_dir/.gcodile-stage-pair-*` (and `pair.clear` and the next run remove the stale ones, also `.inlay-*` of earlier
-versions). A refusal leaves only `result.json`, which keeps today's inlay result shape (`inlay-result.schema.json`);
-the v3 answer is the method's result (`pair-result-v3.schema.json`), with artefact roles `router`, `setup`,
-`preview`, `trim`, `input`, `report` and `result`. `pair.validate` runs the pair's quick checks (cutters, depths,
-room, the outline the tip can cut) without planning a path, so its `ok` does not promise the pair.
-
 ## Results and findings
 
 ```json
@@ -207,10 +229,11 @@ room, the outline the tip can cut) without planning a path, so its `ok` does not
 - **Three error types become one finding.** Today there are three: `problems.Finding` with a level and an optional
   code (`gcodile/problems.py:23-27`), `inlay_model.InlayProblem` with a code from its message table
   (`gcodile/inlay_model.py:105`), and `package.Problem`, text and label with no code (`gcodile/package.py:65-70`).
-- **No host UI text in engine findings.** Today's engine messages name Inkscape's menus and page
-  (`gcodile/package.py:56, 136, 154, 191, 196, 265, 295, 402, 410, 504, 512`; `gcodile/inlay_model.py:63`;
-  `gcodile/drawing.py:159`). In v3 a finding says what is wrong and where; the adapter adds its host's remediation
-  hint by code, such as Inkscape's "Path > Join".
+- **No host UI text in engine findings.** The legacy messages name Inkscape's menus and page (the
+  `package.Problem` texts in `gcodile/package.py`, `TEXT_NOT_PATH` and `INLAY_LONG_JOB` in
+  `gcodile/inlay_model.py`, `gcodile/drawing.py:159`; D23 in [11-risks-and-debt.md](../11-risks-and-debt.md)). In
+  v3 a finding says what is wrong and where; the adapter adds its host's remediation hint by code, such as
+  Inkscape's "Path > Join" (built: [Built in phase 2](#built-in-phase-2), findings).
 - `shape_id` and `label` let an adapter point at the object: the path's id in Inkscape, the sketch feature in
   FreeCAD, the feature id in SolidCraft.
 
@@ -231,7 +254,7 @@ and uppercase levels map like this:
 | `OUTLINE_LOSS` | `gcodile/inlay_outline.py:41, 102` | `pair.outline.loss` |
 | every other key of the inlay message table (`gcodile/inlay_model.py`, `MESSAGES`) | | `pair.` plus the key in lower case |
 
-The finding-code registry (phase 1a) holds this table; the v3 names above are proposals until it is written.
+The finding-code registry (`gcodile/model/findings.py`, `LEGACY_ALIASES` and `canonical_code`) holds this table.
 - `artefacts` name every file with its role (`router`, `preview`, `setup`, …), cutter, order and minutes. Adapters
   read names from here and never compute them.
 - `input_digest` lets a host tell whether its files are stale.

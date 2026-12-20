@@ -72,9 +72,17 @@ class Problem:
     label: str = ""
     code: str = ""          # its canonical finding code (`gcodile.model.findings`); v1/v2 answers do not print it
     op: int | None = None   # the index of the operation it is about, in the job's `operations`
+    neutral: str = ""       # the sentence without the Inkscape extension's words, when `text` has them (see below)
 
     def as_dict(self) -> dict:
         return {"text": self.text, "label": self.label}
+
+    @property
+    def v3_text(self) -> str:
+        """The sentence for a protocol v3 finding: no host UI (protocol-v3.md "Results and findings"). `text` stays
+        today's sentence, menu paths and "page" included, for `gcodile package` and the v2 fields the unchanged
+        extension shows; the Inkscape adapter's hint for the code is data (`gcodile/data/hints/inkscape.json`)."""
+        return self.neutral or self.text
 
 
 @dataclass
@@ -148,7 +156,8 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
     problems: list[Problem] = []
     if w <= 0 or h <= 0:
         return None, [Problem("The page has no size. Set the page size in mm (File > Document Properties).",
-                              code="job.stock.size")]
+                              code="job.stock.size", neutral="The stock has no size: its width and height must be "
+                                                             "above 0 mm.")]
     if t <= 0:
         return None, [Problem("Enter the material thickness in mm (measure the board).", code="job.stock.thickness")]
     opts = data.get("options", {})
@@ -181,7 +190,8 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
     ops = data.get("operations", [])
     if not ops:
         return None, [Problem("Nothing is set to be machined. Select shapes and use "
-                              "Extensions > G-Codile > 1 Set machining for selection.", code="job.empty")]
+                              "Extensions > G-Codile > 1 Set machining for selection.", code="job.empty",
+                              neutral="Nothing is set to be machined: the job has no operations.")]
 
     engrave: list[Trace] = []
     pockets: list[Pocket] = []
@@ -228,19 +238,24 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
                                         "job.depth.too_deep", i))
             elif not page.covers(unary_union(lines).buffer(r)):
                 problems.append(Problem("The line runs off the page, or the cutter would. Keep it at least "
-                                        f"{r:g} mm inside the page.", label, "job.region.off_stock", i))
+                                        f"{r:g} mm inside the page.", label, "job.region.off_stock", i,
+                                        f"The line runs off the stock, or the cutter would. Keep it at least {r:g} "
+                                        "mm inside the stock."))
             else:
                 engrave.append(Trace(lines, own, depth, label=label))
             continue
         if op.get("open"):
             problems.append(Problem(f"{what} needs a closed shape, but this one is open. Close it "
                                     "(Path > Join or draw it closed), or use Engrave along the line.", label,
-                                    "job.region.open", i))
+                                    "job.region.open", i, f"{what} needs a closed shape, but this one is open. "
+                                    "Close it, or engrave along the line instead."))
             continue
         shape = Polygon(op["outer"], op.get("holes", []))
         if not shape.is_valid or shape.area <= 0:
             problems.append(Problem("The shape crosses itself or its parts overlap. Redraw it so the outline "
-                                    "never crosses itself (Path > Union can help).", label, "job.region.invalid", i))
+                                    "never crosses itself (Path > Union can help).", label, "job.region.invalid", i,
+                                    "The shape crosses itself or its parts overlap. Redraw it so the outline never "
+                                    "crosses itself."))
             continue
         if kind == "pocket":
             depth = float(op.get("depth") or 0)
@@ -252,7 +267,7 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
                                         "job.depth.too_deep", i))
             elif not page.covers(shape):
                 problems.append(Problem("The pocket lies partly outside the page. Move it onto the page.", label,
-                                        "job.region.off_stock", i))
+                                        "job.region.off_stock", i, "The pocket lies partly outside the stock."))
             elif (p := _narrow(shape, r)):
                 problems.append(Problem(p, label, "job.region.narrow", i))
             else:
@@ -262,11 +277,13 @@ def to_job(data: dict) -> tuple[Job | None, list[Problem]]:
         if kind == "cut_out" and not page.covers(shape.buffer(r)):
             problems.append(Problem(f"The cutter would leave the page. Leave at least {r:g} mm between the shape "
                                     "and the page edge (more for clamps), or make the page bigger.", label,
-                                    "job.region.off_stock", i))
+                                    "job.region.off_stock", i, f"The cutter would leave the stock. Leave at least "
+                                    f"{r:g} mm between the shape and the stock edge (more for clamps), or make the "
+                                    "stock bigger."))
             continue
         if kind == "cut_hole" and not page.covers(shape):
             problems.append(Problem("The hole lies partly outside the page. Move it onto the page.", label,
-                                    "job.region.off_stock", i))
+                                    "job.region.off_stock", i, "The hole lies partly outside the stock."))
             continue
         lane = shape.buffer(r) if side == "outside" else shape.buffer(-r)
         if lane.is_empty or lane.geom_type != "Polygon":
@@ -336,7 +353,8 @@ def _drill(op: dict, label: str, cutter: str, r: float, t: float, page: BaseGeom
                                 "through to drill through.", label, "job.depth.too_deep", i))
     elif not all(page.covers(Point(p).buffer(r)) for p in points):
         problems.append(Problem(f"A hole runs off the page. Keep every point at least {r:g} mm inside the page.",
-                                label, "job.region.off_stock", i))
+                                label, "job.region.off_stock", i,
+                                f"A hole runs off the stock. Keep every point at least {r:g} mm inside the stock."))
     else:
         try:
             [drill] = opkinds.build({**op, "label": label}, opkinds.OpInput(cutter, t, overcut=OVERCUT))
@@ -353,13 +371,16 @@ def _vcarve(op: dict, label: str, job: Job, cutter: str, page: BaseGeometry, pro
     t = job.stock.thickness
     if op.get("open"):
         problems.append(Problem("V-carve needs a closed shape, but this one is open. Close it (Path > Join or draw it "
-                                "closed), or use Engrave along the line.", label, "job.region.open", i))
+                                "closed), or use Engrave along the line.", label, "job.region.open", i,
+                                "V-carve needs a closed shape, but this one is open. Close it, or engrave along the "
+                                "line instead."))
         return None
     bit = op.get("bit") or ""
     tool = (job.tools or {}).get(bit)
     if tool is None or tool.type != "vbit":
         problems.append(Problem(f"V-carve needs a V-bit of the cutter library; '{bit}' is none. Set the machining "
-                                "again and pick a V-bit.", label, "job.vcarve.bit", i))
+                                "again and pick a V-bit.", label, "job.vcarve.bit", i,
+                                f"V-carve needs a V-bit of the cutter library; '{bit}' is none."))
         return None
     depth = float(op.get("depth") or 0)
     usable = VProfile.from_tool(tool).usable_depth
@@ -382,10 +403,11 @@ def _vcarve(op: dict, label: str, job: Job, cutter: str, page: BaseGeometry, pro
                                 "Make it shallower or pick a V-bit that cuts deeper.", label, "job.depth.vbit", i))
     elif not region.is_valid or region.area <= 0:
         problems.append(Problem("The shape crosses itself or has no area. Redraw it so no outline crosses "
-                                "itself (Path > Union can help).", label, "job.region.invalid", i))
+                                "itself (Path > Union can help).", label, "job.region.invalid", i,
+                                "The shape crosses itself or has no area. Redraw it so no outline crosses itself."))
     elif not page.covers(region):
         problems.append(Problem("The V-carving lies partly outside the page. Move it onto the page.", label,
-                                "job.region.off_stock", i))
+                                "job.region.off_stock", i, "The V-carving lies partly outside the stock."))
     else:
         clear = bool(op.get("clear", True))
         return VCarve(region, bit, depth, label=label, clearing=(cutter,) if clear else (), clear_floor=clear)
