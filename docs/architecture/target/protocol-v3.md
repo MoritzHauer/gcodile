@@ -80,6 +80,13 @@ documents is a new key that old extensions ignore.
   default. Adapters build their forms from it instead of hard-coding them. An engine lists only what it runs: a
   WebAssembly build without the inlay does not list `pair` in `documents`, and one without the laser lists no laser
   kinds.
+  *Built in phase 2:* the registry is `gcodile/opkinds.py` (`capabilities(machine_kind=None)`); one kind's entry
+  holds to `gcodile/data/schemas/opkind.schema.json`: `title`, `machine`, `geometry` (which operation keys carry
+  the shape: `polygon`, `lines`, `rings`, `points`), `since` (the first job version with the kind), `source`
+  (`builtin` or `plugin:<distribution>`) and `params` (type, unit, `minimum`/`exclusiveMinimum`/`maximum`, `step`,
+  default, `enum`, `tool_type`, `required`, `nullable`). The Python engine lists `drill` (new, `ops.Drill`) but not
+  yet `laser_cut` and `laser_engrave`: the laser pipeline builds from SVG and `LaserJob`, not from a job
+  document's operations. Third-party kinds: [docs/plugins.md](../../plugins.md).
 - `capabilities.geometry` names the geometry backend ([geometry-and-tolerances.md](geometry-and-tolerances.md)). The
   setup sheet names it too. A host never picks it.
 
