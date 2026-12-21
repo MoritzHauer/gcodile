@@ -308,7 +308,8 @@ pub fn vengrave_region(spec: &VEngraveSpec) -> Result<Region, OpError> {
     let half = width / 2.0;
     let groove = buffer_paths(&PathSet { lines }, half, &round(QUAD), Cap::Round)?;
     let mut region = union(&spec.region, &groove)?;
-    if spec.region.polygons.is_empty() {
+    // one line's groove has no crossing node, so only two or more lines can need a new start
+    if spec.region.polygons.is_empty() && spec_lines(spec).nth(1).is_some() {
         // Python's `unary_union([groove])` hands the buffer back as GEOS made it
         let own: Vec<Point2> = spec_lines(spec)
             .map(|l| buffer_paths(&PathSet { lines: vec![l] }, half, &round(QUAD), Cap::Round))

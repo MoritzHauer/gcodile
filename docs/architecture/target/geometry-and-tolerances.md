@@ -163,13 +163,12 @@ no Python metric, no `bench/baseline.json` row, no guard; the ADR's decision tex
 
 - **Where:** `native/crates/gcodile-vcarve/tests/removed_material.rs`. It includes the flat gate's code
   (`gcodile-ops/tests/removed_material/mod.rs`, by `#[path]`: grid, exact sweep, metrics, rule) and adds the V-bit's
-  ideal surface. `removed_material_no_worse_than_python` covers 16 of the 17 non-refusal recorded cases of
-  `tests/fixtures/carve.json` that are no B2 case (the 17th is below): the golden `medial-and-geos-edge` and `sign-vengrave` (letters and
+  ideal surface. `removed_material_no_worse_than_python` covers all 17 non-refusal recorded cases of
+  `tests/fixtures/carve.json` that are no B2 case: the golden `medial-and-geos-edge` and `sign-vengrave` (letters and
   border) and the synthetic V-carvings and V-engravings. `removed_material_no_worse_than_python_b2` (`#[ignore]`)
   covers `b2-vcarve-plain`, and `b2-vcarve-clear` and `star-clear` with their floor clearing (the Python result is the
   golden `toolpaths.json.gz`, the Rust one is `plan`). `removed_material_gate_catches_a_shallow_cut` shows the gate
-  fails on a Rust toolpath cut 0.5 mm too shallow or too deep. `removed_material_worse_cases` (`#[ignore]`) holds the
-  case below that fails the rule.
+  fails on a Rust toolpath cut 0.5 mm too shallow or too deep.
 - **How:** as for flat cutters, with the V-bit's own sweep (`gcodile-verify` supports a V-bit with an angle). For
   floor clearing every cutter of the case (the end mills and the V-bit) is swept and the lowest height of any is the
   case's surface. The grid is 0.1 mm cells (0.12 mm on the B2 text, where the 500,000-cell limit makes it larger).

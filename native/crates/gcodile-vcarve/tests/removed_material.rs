@@ -300,9 +300,8 @@ impl Segments {
         (i.min(self.nx - 1), j.min(self.ny - 1))
     }
 
-    /// The distance to the nearest segment and the nearest point, when within `reach`.
     /// The distance to the nearest segment, the nearest point on it, and the segment's unit normal (for a point on
-    /// the line itself, where the direction to it is undefined).
+    /// the line itself, where the direction to it is undefined), when within `reach`.
     fn nearest(&self, p: Point2) -> Option<(f64, Point2, (f64, f64))> {
         let (bi, bj) = self.bucket_of(p.x, p.y);
         let mut best: Option<(f64, Point2, (f64, f64))> = None;
