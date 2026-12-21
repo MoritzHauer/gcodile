@@ -197,7 +197,7 @@ no Python metric, no `bench/baseline.json` row, no guard; the ADR's decision tex
   cells, and `worst_bite` is taken over the V-bit's files only, as in `bench/metrics.py:worst_bite` (a clearing end
   mill's normal 2.5 mm bite would mask a V-bit cutting far deeper than its stepdown). Rust <= Python + max(1e-3, 1 % of
   Python) per metric. A case the gate cannot measure fails it, and a gate run that judges no case fails.
-- **Measured (2026-12-21, ESTIMATE for any other host):** 19 of the 20 cases hold the rule. Rust and Python are equal
+- **Measured (2026-12-21, ESTIMATE for any other host):** All 20 cases hold the rule (19 at first; `vengrave-zigzag-stepdown` after the one fix round below). Rust and Python are equal
   to four digits on most metrics, and the plain V-carvings are within 0.016 mm of the ideal (`max_gouge`), with
   `max_left` 0 and `height_rms` at most 0.0035 mm (`no-floor`; B2 plain 0.0021). The V-engravings have `max_left` at
   most 0.017 and `height_rms` at most 0.012, and 0.020 on the zigzag. `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2` and `parts_lost` are 0 on every case. The ideal
@@ -205,11 +205,13 @@ no Python metric, no `bench/baseline.json` row, no guard; the ADR's decision tex
   and 0.049 (`star-clear`); `max_gouge` 0.071 (`groove-engrave`), 0.137 (`vengrave-mixed`) and 0.170
   (`vengrave-zigzag-stepdown`), at crossings of grooves the closed form above does not judge exactly; the outline
   simplification (up to `OUTLINE` = 0.02 mm inward) shows in the rest.
-- **Open: Rust is worse than Python on one case.** `vengrave-zigzag-stepdown`, `max_left`: Rust 0.0153 mm against
-  Python 0.0132 mm (limit 0.0142), at the round end of a groove (X 10.0 Y 69.9), where the simplified outline of the
-  groove's region is `gcodile-geom`'s and not GEOS's (this case is in `REGION_DIFFERS` of `op_parity.rs`). No gate was
-  loosened: the case is held out of the passing test and fails in `removed_material_worse_cases`, for the owner and
-  the kernel to decide.
+- **Fix round (2026-12-21): `vengrave-zigzag-stepdown` now holds the rule.** `max_left` was Rust 0.0153 mm against
+  Python 0.0132 mm (limit 0.0142); it is 0.0132 / 0.0132 now, every other metric equal as before. Cause: the region
+  (two crossing grooves) is the same ring of 561 vertices as GEOS's, but runs the other way round from another start,
+  and the outline simplification keeps a ring's first two points, so it took other vertices at the groove's round end.
+  `vengrave_region` now starts the shell of a lines-only region where GEOS's buffer does (the lowest-leftmost
+  crossing of the offset curves, shell clockwise); the case's moves equal Python's and it left `REGION_DIFFERS`. No
+  gate, tolerance or golden changed.
 - **Run time** (ESTIMATE; Intel Core i5-6200U, Linux, 2026-12-21): about 53 s for `removed_material_no_worse_than_python`
   in a debug test build (13 s in release), and about 54 s in release for the B2 test, which is why that one is
   `#[ignore]` (run it with `cargo test --release -p gcodile-vcarve --test removed_material

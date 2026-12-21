@@ -363,9 +363,8 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     with the checker on is over the 100 G fuel ceiling, with `check: false` it is under; open point for the owner;
   - the tolerance gates re-run on the pure-Rust backend. **Done** for the removed-material gate (both interim
     Rust-only gates above) and the checker verdict and G-code text (the parity tests); one V-engrave case,
-    `vengrave-zigzag-stepdown`, is over the rule on `max_left` by 1.1 µm (Rust 0.0153 mm, Python 0.0132 mm, limit
-    0.0142 mm) at a groove's round end where `gcodile-geom`'s simplified outline differs from GEOS's
-    (`REGION_DIFFERS`); it is held out of the passing test (`removed_material_worse_cases`, ignored) for the owner.
+    `vengrave-zigzag-stepdown`, was over the rule on `max_left` (Rust 0.0153 mm, Python 0.0132 mm); it passes after the
+    one fix round (the ring start of a lines-only V-engraving region, now GEOS's), so all 20 cases hold the rule.
 - **Exit gate (5a)**:
   - the tolerance gates on every golden case that uses profile, pocket, trace, V-engrave or V-carve;
   - whole-job times within Q3 in the WebAssembly build;
