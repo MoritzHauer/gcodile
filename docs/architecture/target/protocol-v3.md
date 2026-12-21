@@ -5,7 +5,7 @@ handshake, the progress lines and `gcodile settings` ([ADR 0002](../adr/0002-ink
 [ADR 0006](../adr/0006-job-json-v2-handshake-and-progress.md), [ADR 0008](../adr/0008-settings-command-for-the-inkscape-settings-window.md)).
 Under the owner's Rust-first order (OD5), phase 2 follows phase 5a: it builds protocol v3 on the Python engine only
 ([roadmap.md](roadmap.md)) and gets its own ADR then (planned ADR 0011). The Rust protocol crate (`gcodile-protocol`)
-and Rust transports are built once, in phase 5b, after phase 2 freezes v3. What phase 2 built on the Python engine, and
+and Rust transports are built once, in phase 5b, after phase 2 freezes v3 ([built](#built-in-phase-5b-rust-engine)). What phase 2 built on the Python engine, and
 where it settles a detail left open below, is in [Built in phase 2](#built-in-phase-2).
 
 ## Shape
@@ -99,6 +99,52 @@ recorder's `--verify` replays them). What it settles here:
   legacy `gcodile engine` and `gcodile package`, D30); the v3 golden fixtures, the refusal, cancel and kill tests and
   the published schemas are listed above. The host kit (`hostkit/gcodile_host.py`, [docs/hostkit.md](../../hostkit.md))
   calls `job.clear` / `pair.clear` after a forced end or a crash; its tests run on Linux only for now (D31).
+
+## Built in phase 5b (Rust engine)
+
+Phase 5b builds the Rust side of v3: the core crate `gcodile-protocol` (messages, strict JSON, ids, codes, the method
+registry, result shapes) and the leaf binary `gcodile-engine` (`native/crates/gcodile-engine`), which runs the two stdio
+transports above on the Rust milling core. The Python engine stays the reference; the same goldens run on both.
+
+**How to run it.** `cargo build --release -p gcodile-engine` in `native/`, then
+`gcodile-engine call job.package --params job.json --out dir` or `gcodile-engine serve`; the host kit starts it as
+`Engine(["<path>/gcodile-engine"])` (it takes a leading `engine` word, `gcodile-engine engine call ...`). The library is
+read from `gcodile/data`: `--data <dir>`, else `$GCODILE_DATA`, else the repository the binary was built from. The
+test-only methods `test.fault`, `test.slow` and `test.refuse` exist with `GCODILE_ENGINE_TEST_METHODS=1`.
+
+**Method coverage** (a method the Rust core cannot do yet is not registered: it answers `-32601` and is not in
+`engine.hello`):
+
+| Method | Rust | Why not |
+|---|---|---|
+| `engine.hello`, `engine.shutdown` | yes | `capabilities` lists only what runs: `cut_out`, `cut_hole`, `pocket`, `engrave`, `vcarve`; `documents` has `job` 1-3 only |
+| `library.list`, `library.get` | yes | the shipped values; the local settings of the Python engine are not laid over them |
+| `gcode.check` | yes | `gcodile-verify` |
+| `job.validate`, `job.plan`, `job.package`, `job.clear` | yes | jobs of versions 1-3 with profile, pocket, trace (engrave) and V-carve |
+| `gcode.simulate` | no | the removal heightmap and picture inside the method family are not wired |
+| `pair.*` | no | the V-inlay is Python (README "What stays Python") |
+| `settings.*` | no | the settings window is Python's `gcodile settings` |
+
+**Deviations from the Python engine.**
+- `drill` is not run: a v3 job with it is refused with `job.op.unsupported` ("This engine cannot run 'drill' in a job.");
+  `capabilities.ops` lacks it. `laser_cut` and `laser_engrave` are refused as in Python.
+- `engine.hello` has no `settings` and no `documents.settings` (the strict `hello.schema.json` still lists them as
+  required; the Rust answer holds to it without those two), and no `documents.pair`. `capabilities.geometry` is
+  `gcodile-geom`, `backends` (V-carve jobs) names `gcodile-geom` and `boostvoronoi`, `checker` is
+  `gcodile-verify <version>`.
+- No milled-result analysis (`milled.analyse`): no `build.milled` findings and no `<name>_milled.jpg`; `<name>_milled.png`
+  is the shaded result of `gcodile-render`, and the per-file `<stem>.png` is the toolpath top view only. Pictures are
+  not a contract. `SETUP.md` is `gcodile-plan`'s sheet, not the Inkscape-flavoured one of `package.py`.
+- Cancel is cooperative between steps (each progress step, after the pocket relief, before the move into `out_dir`):
+  the Rust generators have no cancel token yet, so one operation's generator, one checker run or the simulation is not
+  interrupted. A cancelled `job.package` removes the job's files and its staging folder, as in Python.
+- A V-bit's `.nc` is not vertex for vertex the Python one (ADR 0016: GEOS vs `gcodile-geom`, pyvoronoi vs boostvoronoi,
+  bounded by [geometry-and-tolerances.md](geometry-and-tolerances.md)); every flat-cutter file, the `.svg` and the
+  answers (findings, minutes, router list) are byte for byte or equal to Python's on the golden jobs
+  (`tests/test_golden_v3_rust.py`).
+- A fault's log goes to `<temp>/gcodile/engine-<trace_id>.log` (`$GCODILE_ENGINE_LOG_DIR`), as in Python; a Rust panic is
+  caught by `dispatch` and answers as the fault. A Rust `f64::NAN` serialises to `null`, so an answer cannot hold a bare
+  `NaN`.
 
 ## Message families
 

@@ -1,0 +1,97 @@
+{
+ "cut_hole": {
+  "description": "Cut out the inside of the outline, the cutter inside the line. Cut through: to the board's thickness plus 0.8 mm into the spoilboard, with holding tabs when the job's option `tabs` is on (about one per 60 mm of outline).",
+  "geometry": "polygon",
+  "machine": "mill",
+  "params": {},
+  "since": 1,
+  "source": "builtin",
+  "title": "Cut hole"
+ },
+ "cut_out": {
+  "description": "Cut the shape free along the outside of its outline. Cut through: to the board's thickness plus 0.8 mm into the spoilboard, with holding tabs when the job's option `tabs` is on (about one per 60 mm of outline). Holes in the shape are cut as holes first.",
+  "geometry": "polygon",
+  "machine": "mill",
+  "params": {},
+  "since": 1,
+  "source": "builtin",
+  "title": "Cut out"
+ },
+ "engrave": {
+  "description": "Follow the lines with the cutter's centre to a depth: a groove as wide as the cutter.",
+  "geometry": "lines",
+  "machine": "mill",
+  "params": {
+   "depth": {
+    "default": 3.0,
+    "description": "How deep the groove goes, less than the board's thickness.",
+    "exclusiveMinimum": 0,
+    "maximum": 100,
+    "nullable": false,
+    "required": true,
+    "step": 0.1,
+    "type": "number",
+    "unit": "mm"
+   }
+  },
+  "since": 1,
+  "source": "builtin",
+  "title": "Engrave along the line"
+ },
+ "pocket": {
+  "description": "Clear the inside of the shape to a flat depth; holes in the shape stay standing as islands.",
+  "geometry": "polygon",
+  "machine": "mill",
+  "params": {
+   "depth": {
+    "default": 3.0,
+    "description": "How deep the floor lies below the board's top, less than the board's thickness.",
+    "exclusiveMinimum": 0,
+    "maximum": 100,
+    "nullable": false,
+    "required": true,
+    "step": 0.1,
+    "type": "number",
+    "unit": "mm"
+   }
+  },
+  "since": 1,
+  "source": "builtin",
+  "title": "Pocket"
+ },
+ "vcarve": {
+  "description": "A V-bit carves the filled area of the rings (even-odd: a ring inside another is a hole), deeper where the area is wider, at most `depth`.",
+  "geometry": "rings",
+  "machine": "mill",
+  "params": {
+   "bit": {
+    "description": "The V-bit of the cutter library.",
+    "nullable": false,
+    "required": true,
+    "tool_type": "vbit",
+    "type": "tool"
+   },
+   "clear": {
+    "default": true,
+    "description": "The job's flat cutter clears the floor where the area is wider than the V-bit reaches.",
+    "nullable": false,
+    "required": false,
+    "type": "boolean"
+   },
+   "depth": {
+    "default": 3.0,
+    "description": "The deepest the V-bit goes, at most what it cuts (the handshake's `usable_depth`) and less than the board's thickness.",
+    "exclusiveMinimum": 0,
+    "maximum": 100,
+    "nullable": false,
+    "required": true,
+    "step": 0.1,
+    "type": "number",
+    "unit": "mm"
+   }
+  },
+  "since": 2,
+  "source": "builtin",
+  "title": "V-carve"
+ }
+}

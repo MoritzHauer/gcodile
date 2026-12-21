@@ -13,7 +13,8 @@ exactly the WebAssembly build's graph and features. Rules 1-4 run in both passes
 2. Layer rules (ADR 0014 crate table): `gcodile-model` reaches no workspace crate, `gcodile-dialect` only
    `gcodile-model` (so never `gcodile-post`), `gcodile-post` and `gcodile-verify` only those two, `gcodile-render`
    only `gcodile-model` (no verifier, no generator: it draws preview data);
-   `gcodile-plan` has no path to `gcodile-verify`; `gcodile-formats` reaches only `gcodile-model` (target/README.md).
+   `gcodile-plan` has no path to `gcodile-verify`; `gcodile-formats` reaches only `gcodile-model` (target/README.md);
+   `gcodile-protocol` (protocol v3 as data) reaches only `gcodile-model`: no generator, no checker, no writer.
 3. No path dependency outside the workspace: every package without a `source` is a workspace member (all crates,
    core and leaf alike; `cargo deny` does not check this).
 4. Core crates (ADR 0014): every workspace crate not in `LEAF_CRATES` is a core crate, so a new crate is fenced the
@@ -61,6 +62,7 @@ MODEL = "gcodile-model"
 POST = "gcodile-post"
 FORMATS = "gcodile-formats"
 RENDER = "gcodile-render"
+PROTOCOL = "gcodile-protocol"
 GEOM = "gcodile-geom"
 SHARED_BASE_CRATES = frozenset({MODEL, DIALECT})
 
@@ -72,6 +74,7 @@ ALLOWED_WORKSPACE_DEPS: dict[str, frozenset[str]] = {
     VERIFY: frozenset({MODEL, DIALECT}),   # ADR 0015: the checker reads parsed files against model data, nothing else
     FORMATS: frozenset({MODEL}),           # target/README.md: SVG and DXF bytes to model data, no generator, no checker
     RENDER: frozenset({MODEL}),            # target/README.md: draws model preview data; heights come in as data
+    PROTOCOL: frozenset({MODEL}),          # protocol-v3.md: messages, registry and result shapes; the methods are the leaf's
 }
 
 GENERATOR_CRATES = frozenset({

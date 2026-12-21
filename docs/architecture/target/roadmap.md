@@ -384,13 +384,18 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
   - for publishing outside the repo: OD7 (beginner engine distribution); the licence is MIT (OD6, ADR 0018), and a
     binary that links `gcodile-geom` meets LGPL-2.1 for its GEOS ports first (D32).
 - **Work**:
-  - `gcodile-protocol` (protocol v3 messages, dispatch, cancel token — booked once here, not in phase 2);
+  - `gcodile-protocol` (protocol v3 messages, dispatch, cancel token — booked once here, not in phase 2); **built**
+    (core crate: messages, strict JSON, ids, error and exit codes, registry with cancel and fault handling, result
+    shapes; Rust tests; not yet wired into `gcodile-component` or `gcodile-py::call`);
   - `gcodile-formats` (SVG and DXF bytes to model data, zero I/O); the SVG reader is built ahead of phase 2 (it needs no
     protocol v3), as the twin of `gcodile/formats/svg.py`; the ASCII DXF reader is Rust-only by owner decision of 2026-12-19 ([OD9](README.md#open-decisions)): no
     Python twin, no parity test, hand-derived tests; it reads LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC and ELLIPSE, warns
     about every other entity type, and leaves joining entities into loops to the caller;
   - `gcodile-render` (PNG previews with tiny-skia, removal heightmap export);
-  - `gcodile-engine` (native stdio CLI binary);
+  - `gcodile-engine` (native stdio CLI binary); **built** for plain milling jobs: `call` and `serve`, `engine.hello`,
+    `engine.shutdown`, `library.*`, `gcode.check` and `job.validate`/`plan`/`package`/`clear` for profile, pocket, trace
+    and V-carve; the v3 goldens for these methods pass on it ([protocol-v3.md](protocol-v3.md#built-in-phase-5b-rust-engine)
+    lists what is still Python: `pair.*`, `settings.*`, `gcode.simulate`, `drill`, the milled-result analysis);
   - `gcodile-component` (SolidCraft in-app plugin targeting `craft:plugin`, planned ADR 0019); a job whose one call
     would pass the fuel ceiling runs as `build` with `check: false` and then `check` (owner decision 2026-12-21);
   - cheaper generators (owner decision 2026-12-21): B2-clear's `build` without the checker takes 95.6 G fuel in the
