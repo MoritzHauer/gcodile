@@ -192,11 +192,11 @@ def package_(params: dict, ctx: Context) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     _remove_stale_stages(out, name)
     clear_job(out, name)   # nothing of an earlier run may look current next to this one's answer
+    ctx.cancel.check()     # a cancel during the reading wins over a refusal: no result file for a cancelled request
     if job is None:
         answer = _answer(doc, Result(False, errors=problems), _artefacts(Result(False), name, None, written=True))
         _write_result(out, name, answer)
         return answer
-    ctx.cancel.check()
     stage = Path(tempfile.mkdtemp(prefix=f"{STAGE}{name}-", dir=out))
     try:
         res = _build(doc, job, stage, ctx)

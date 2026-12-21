@@ -1,0 +1,15 @@
+[package]
+name = "gcodile-protocol"
+description = "Protocol v3 as plain data (phase 5b): messages, strict JSON, ids, error codes and exit codes, the method registry with cancel and fault handling, the result and finding shapes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# A core crate (ADR 0014): no I/O, no threads, no clock, no processes. The transports (`gcodile-engine`) own those.
+# JSON text goes in and out; serde_json's types stay inside.
+[dependencies]
+gcodile-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true

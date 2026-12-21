@@ -7,11 +7,13 @@
 //! Python gets its areas from GEOS; this builds them on `gcodile-geom`, so the rows and rings can differ from
 //! GEOS's by what the two offsets differ by (`tests/plan_parity.rs`).
 
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
 use gcodile_geom::{
     Cap, area, buffer, buffer_paths, difference, interior_point, intersection, union,
 };
+use gcodile_model::numeric::Hypot;
 use gcodile_model::{
     Finding, LibraryData, Move, PathSet, PocketSpec, Point2, Polygon2D, Region, Stock, Toolpath,
     VProfile, format_g,
@@ -84,7 +86,7 @@ fn floor_swept(moves: &[Move], depth: f64, radius: f64) -> Result<Region, OpErro
     for w in moves.windows(2) {
         let (a, b) = (w[0], w[1]);
         if b.feed.is_some() && a.z.max(b.z) <= -depth + 1e-4 {
-            if (b.x - a.x).hypot(b.y - a.y) > 1e-9 {
+            if (b.x - a.x).hypot_exact(b.y - a.y) > 1e-9 {
                 lines.push(vec![[a.x, a.y], [b.x, b.y]]);
             } else {
                 dots.push(vec![[b.x, b.y]]);
@@ -155,7 +157,7 @@ fn reached(moves: &[Move], z: f64, r0: f64, tan: f64) -> Result<Region, OpError>
         let mut lines: Vec<Poly> = Vec::new();
         let mut dots: Vec<Poly> = Vec::new();
         for (s, e) in segs {
-            if (s[0] - e[0]).hypot(s[1] - e[1]) > 1e-9 {
+            if (s[0] - e[0]).hypot_exact(s[1] - e[1]) > 1e-9 {
                 lines.push(vec![s, e]);
             } else {
                 dots.push(vec![s]);
@@ -356,16 +358,29 @@ fn corners(
         .iter()
         .map(|room| polylines(&near.clip(&boundary_lines(room), true)))
         .collect();
-    let mut allowed: Vec<Rings> = Vec::new();
-    for room in &rooms {
-        allowed.push(rings_of(&buffer(room, 1e-6, &round(16))?));
-    }
+    // a level's rings are built when `ladder` first asks whether a move at that level is clear (the deepest never is)
+    let allowed: Vec<OnceCell<Rings>> = rooms.iter().map(|_| OnceCell::new()).collect();
+    let failed: RefCell<Option<OpError>> = RefCell::new(None);
     let chains = ladder(
         &depths,
         &levels,
-        &|k, a, b| allowed[k].covers_link(a, b),
+        &|k, a, b| {
+            if let Some(rings) = allowed[k].get() {
+                return rings.covers_link(a, b);
+            }
+            match buffer(&rooms[k], 1e-6, &round(16)) {
+                Ok(g) => allowed[k].get_or_init(|| rings_of(&g)).covers_link(a, b),
+                Err(e) => {
+                    failed.borrow_mut().get_or_insert(OpError::from(e));
+                    false
+                }
+            }
+        },
         NEAR,
     );
+    if let Some(e) = failed.into_inner() {
+        return Err(e);
+    }
     let start = cut.pos.map_or([0.0, 0.0], |p| [p[0], p[1]]);
     cut_chains(cut, chains, start);
     Ok(())

@@ -29,3 +29,6 @@ getrandom = { version = "0.3", default-features = false }
 
 [profile.release]
 opt-level = 3
+# one codegen unit and whole-program inlining: 1.7 % less fuel on B2-clear, 5.6 % less on star-clear (phase 5b, cheaper generators)
+lto = "fat"
+codegen-units = 1

@@ -11,6 +11,7 @@
 use std::collections::BTreeSet;
 
 use gcodile_dialect::{Dialect, Program};
+use gcodile_model::numeric::Hypot;
 use gcodile_model::{
     Finding, Machine, MillSpec, Preset, Severity, SpindleControl, Stock, Tool, ToolType, format_g,
     vbit_usable_depth,
@@ -768,7 +769,7 @@ pub fn check(
             .filter_map(|s| {
                 let v = s.feed.filter(|&v| v != 0.0)?;
                 let down = s.end[2] < s.start[2] - 1e-6
-                    && (s.end[0] - s.start[0]).hypot(s.end[1] - s.start[1]) < 1e-6
+                    && (s.end[0] - s.start[0]).hypot_exact(s.end[1] - s.start[1]) < 1e-6
                     && s.end[2] < 0.0;
                 down.then_some(v)
             })
