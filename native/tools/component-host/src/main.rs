@@ -646,6 +646,61 @@ fn main() -> Result<()> {
         &format!("check b2-vcarve-plain/{nc} ({} findings)", got.len()),
         &m,
     );
+    // the checker on the V-bit file of B2-clear, with the end mill's file as `before`
+    let case = golden.join("b2-vcarve-clear");
+    let doc = read_json(&case.join("toolpaths.json.gz"))?;
+    let (first, entry) = (&doc["files"][0], &doc["files"][1]);
+    let nc = entry["nc_file"].as_str().context("nc_file")?;
+    let want = &read_json(&case.join("findings.json"))?["files"][nc];
+    let tool = tools
+        .get(entry["tool_id"].as_str().context("tool_id")?)
+        .context("tool")?;
+    let first_tool = tools
+        .get(first["tool_id"].as_str().context("tool_id")?)
+        .context("tool")?;
+    let material = want["preset_material"]
+        .as_str()
+        .context("preset_material")?;
+    let request = json!({
+        "text": read_text(&case.join(nc))?,
+        "strict": false,
+        "dialect_toml": read_text(&data.join("dialects/grbl.toml"))?,
+        "machine": machine,
+        "stock": entry["stock"],
+        "tool": tool,
+        "preset": tool.presets.get(material),
+        "before": [{
+            "text": read_text(&case.join(first["nc_file"].as_str().context("nc_file")?))?,
+            "tool": first_tool,
+        }],
+        "faced": want["faced"],
+        "rpm": entry["toolpaths"][0]["rpm"],
+    });
+    let m = host.call("check", &[Val::String(request.to_string())])?;
+    let got: Value = serde_json::from_str(&ok_string(m.result.clone())?)?;
+    let (got, want) = (
+        got["findings"].as_array().context("findings")?,
+        want["findings"].as_array().context("want")?,
+    );
+    ensure!(
+        got.len() == want.len(),
+        "check b2-vcarve-clear: {} findings, recorded {}",
+        got.len(),
+        want.len()
+    );
+    for (g, w) in got.iter().zip(want) {
+        ensure!(
+            g["code"] == w["code"] && g["level"] == w["level"] && g["text"] == w["text"],
+            "check b2-vcarve-clear: {g} != {w}"
+        );
+    }
+    report(
+        &format!(
+            "check b2-vcarve-clear/{nc} with before ({} findings)",
+            got.len()
+        ),
+        &m,
+    );
     println!("component smoke ok: no imports, answers match the goldens");
     if args.iter().any(|a| a == "--no-jobs") {
         return Ok(());

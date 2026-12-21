@@ -249,6 +249,97 @@ fn eval<const WANT_D: bool>(
     (z, d)
 }
 
+/// One move's constants for [`FastMove::z`]: `eval::<false>` with everything that does not depend on the point
+/// computed once, and the cone's end terms left out when they cannot be the lowest. For finite moves only.
+struct FastMove {
+    a: [f64; 3],
+    b: [f64; 3],
+    v: [f64; 2],
+    vz: f64,
+    ls: f64,
+    still: bool,
+    r: f64,
+    rr: f64,
+    inv_t: f64,
+    k: f64,
+    den_sqrt: Option<f64>,
+}
+
+impl FastMove {
+    fn new(a: [f64; 3], b: [f64; 3], r: f64, inv_t: f64) -> Self {
+        let v = [b[0] - a[0], b[1] - a[1]];
+        let vz = b[2] - a[2];
+        let length = v[0].hypot(v[1]);
+        let still = length < 1e-10;
+        let k = vz / inv_t;
+        let den = length * length - k * k;
+        Self {
+            a,
+            b,
+            v,
+            vz,
+            ls: if still { 1.0 } else { length },
+            still,
+            r,
+            rr: r * r,
+            inv_t,
+            k,
+            den_sqrt: (!still && den > 1e-18).then(|| den.sqrt()),
+        }
+    }
+
+    /// `eval::<false>(a, b, r, inv_t, px, py).0` for `inv_t > 0`, the same float.
+    #[inline]
+    fn z(&self, px: f64, py: f64) -> f64 {
+        let (az, bz, ls, r, inv_t) = (self.a[2], self.b[2], self.ls, self.r, self.inv_t);
+        let xx = px - self.a[0];
+        let yy = py - self.a[1];
+        let along = if self.still {
+            0.0
+        } else {
+            (xx * self.v[0] + yy * self.v[1]) / ls
+        };
+        let orth = if self.still {
+            xx.hypot(yy)
+        } else {
+            (xx * self.v[1] - yy * self.v[0]).abs() / ls
+        };
+        let span = (self.rr - orth * orth).max(0.0).sqrt();
+        let u0 = ((along - span) / ls).max(0.0);
+        let u1 = ((along + span) / ls).min(1.0);
+        let mut z = if orth <= r && u0 <= u1 {
+            if self.still {
+                az.min(bz)
+            } else {
+                az + (if self.vz < 0.0 { u1 } else { u0 }) * self.vz
+            }
+        } else {
+            f64::INFINITY
+        };
+        if let Some(den_sqrt) = self.den_sqrt {
+            let s = self.k * orth / den_sqrt;
+            let us = ((along - s) / ls).clamp(0.0, 1.0);
+            let zs = az + us * self.vz + ((along - us * ls).hypot(orth) - r).max(0.0) * inv_t;
+            z = z.min(zs);
+        }
+        // a segment end is only worked out exactly when a cheap lower bound of it (the distance by `sqrt`, 1e-9
+        // short) does not already rule it out: the lowest of the three candidates is the same float
+        let (dxa, dya) = (xx, yy);
+        let lo = (dxa * dxa + dya * dya).sqrt() - 1e-9;
+        if az + (lo - r).max(0.0) * inv_t <= z {
+            let da = xx.hypot(yy);
+            z = z.min(az + (da - r).max(0.0) * inv_t);
+        }
+        let (dxb, dyb) = (px - self.b[0], py - self.b[1]);
+        let lo = (dxb * dxb + dyb * dyb).sqrt() - 1e-9;
+        if bz + (lo - r).max(0.0) * inv_t <= z {
+            let db = dxb.hypot(dyb);
+            z = z.min(bz + (db - r).max(0.0) * inv_t);
+        }
+        z
+    }
+}
+
 /// Exact surface at arbitrary points: every move against every point, the lowest of them and `top`
 /// (`sweep.heights_at`). For a few points.
 #[must_use]
@@ -462,6 +553,9 @@ fn surface_limited(
     Ok(h)
 }
 
+/// mm added to the pruning radius of [`engagement`], far above the rounding of the distance test.
+const PRUNE_MARGIN: f64 = 1e-6;
+
 /// The grid window `[i0, i1) x [j0, j1)` a move can reach.
 #[derive(Clone, Copy)]
 struct Window {
@@ -499,6 +593,8 @@ struct Engage<'a, 'h> {
     limit: f64,
     windows: Vec<Window>,
     scratch: Vec<f64>,
+    cells: Vec<u32>,
+    prune: bool,
     worst: f64,
     worst_line: usize,
 }
@@ -521,10 +617,14 @@ impl Engage<'_, '_> {
             return;
         }
         self.scratch.clear();
+        self.cells.clear();
         let mut top = f64::NEG_INFINITY;
         let mut top_line = 0;
         let mut first = true;
         let mut nan = false;
+        // Pairs that cannot lower their cell are not evaluated: neither the bite (<= 0, and `top` only matters above
+        // `worst` >= 0 and `limit`) nor the minimum changes for them. Needs finite moves and a limit of at least 0.
+        let prune = self.prune && self.limit >= 0.0;
         for s in k0..k1 {
             let w = self.windows[s];
             let (a, b, r, inv_t) = (
@@ -533,13 +633,41 @@ impl Engage<'_, '_> {
                 self.cuts.r[s],
                 self.cuts.inv_t[s],
             );
+            let prune = prune && inv_t > 0.0;
+            let fast = prune.then(|| FastMove::new(a, b, r, inv_t));
+            // the cone's lowest surface at a point is at least `zlow + max(d - r, 0) / inv_t`, d = the distance to the
+            // move's centre line segment: a point beyond `r + (h - zlow) / inv_t` (and a margin) stays above h
+            let (vx, vy) = (b[0] - a[0], b[1] - a[1]);
+            let vv = vx * vx + vy * vy;
+            let zlow = a[2].min(b[2]);
+            let rt = 1.0 / inv_t;
             for jj in w.j0..w.j1 {
                 let py = self.y0 + (jj as f64 + 0.5) * self.cell;
-                let row = &self.h[jj * self.nx..(jj + 1) * self.nx];
+                let yy = py - a[1];
+                let base = jj * self.nx;
+                let row = &self.h[base..base + self.nx];
                 for (ii, &hv) in row.iter().enumerate().take(w.i1).skip(w.i0) {
                     let px = self.x0 + (ii as f64 + 0.5) * self.cell;
-                    let z = eval::<false>(a, b, r, inv_t, px, py).0;
+                    if prune {
+                        let rm = r + (hv - zlow) * rt + PRUNE_MARGIN;
+                        let xx = px - a[0];
+                        let t = if vv > 0.0 {
+                            ((xx * vx + yy * vy) / vv).clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        };
+                        let (dx, dy) = (xx - t * vx, yy - t * vy);
+                        // NaN compares false: the pair is evaluated
+                        if rm < 0.0 || dx * dx + dy * dy > rm * rm {
+                            continue;
+                        }
+                    }
+                    let z = match &fast {
+                        Some(f) => f.z(px, py),
+                        None => eval::<false>(a, b, r, inv_t, px, py).0,
+                    };
                     self.scratch.push(z);
+                    self.cells.push((base + ii) as u32);
                     let bite = hv - z;
                     if bite.is_nan() {
                         nan = true;
@@ -566,18 +694,10 @@ impl Engage<'_, '_> {
             self.worst_line = top_line;
         }
         // np.minimum.at(h, cells, z): the batch's heights, in the order they were computed
-        let mut zi = 0;
-        for s in k0..k1 {
-            let w = self.windows[s];
-            for jj in w.j0..w.j1 {
-                let row = &mut self.h[jj * self.nx + w.i0..jj * self.nx + w.i1];
-                let zs = &self.scratch[zi..zi + row.len()];
-                zi += row.len();
-                for (hv, &v) in row.iter_mut().zip(zs) {
-                    if v < *hv || v.is_nan() {
-                        *hv = v;
-                    }
-                }
+        for (&c, &v) in self.cells.iter().zip(&self.scratch) {
+            let hv = &mut self.h[c as usize];
+            if v < *hv || v.is_nan() {
+                *hv = v;
             }
         }
     }
@@ -639,6 +759,14 @@ pub fn engagement(
             }
         })
         .collect();
+    let prune = u32::try_from(before.len()).is_ok()
+        && (0..cuts.len()).all(|s| {
+            let (a, b) = (cuts.a[s], cuts.b[s]);
+            a.iter().chain(&b).all(|v| v.is_finite())
+                && cuts.r[s].is_finite()
+                && cuts.r[s] >= 0.0
+                && cuts.inv_t[s].is_finite()
+        });
     let mut run = Engage {
         cuts,
         h: before,
@@ -649,6 +777,8 @@ pub fn engagement(
         limit,
         windows,
         scratch: Vec::new(),
+        cells: Vec::new(),
+        prune,
         worst: 0.0,
         worst_line: 0,
     };
@@ -667,6 +797,34 @@ pub fn engagement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_move_gives_the_floats_of_eval() {
+        // a sloped, a level, a vertical and a zero-length move, a V-bit with and without a flat tip
+        let moves = [
+            ([1.0, 2.0, -0.3], [7.5, 4.0, -1.1]),
+            ([1.0, 2.0, -0.7], [7.5, 4.0, -0.7]),
+            ([3.0, 3.0, -0.2], [3.0, 3.0, -1.4]),
+            ([3.0, 3.0, -0.9], [3.0, 3.0, -0.9]),
+            ([8.0, 1.0, 0.5], [2.0, 6.0, -2.0]),
+        ];
+        for (a, b) in moves {
+            for (r, inv_t) in [(0.1, 1.7), (0.0, 0.58), (0.05, 11.4)] {
+                let f = FastMove::new(a, b, r, inv_t);
+                for i in 0..120 {
+                    for j in 0..90 {
+                        let (px, py) = (f64::from(i) * 0.093 - 0.4, f64::from(j) * 0.081 - 0.3);
+                        let want = eval::<false>(a, b, r, inv_t, px, py).0;
+                        assert_eq!(
+                            f.z(px, py).to_bits(),
+                            want.to_bits(),
+                            "{a:?} {b:?} {px} {py}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn surface_stops_when_the_work_list_grows_past_its_limit() {
