@@ -267,8 +267,8 @@ impl Session {
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .clone(),
                     };
-                    match me.registry.dispatch(&req.method, req.params.as_ref(), &ctx) {
-                        Outcome::Error(e) => me.send(&encode_error(&req.id, &e)),
+                    let line = match me.registry.dispatch(&req.method, req.params.as_ref(), &ctx) {
+                        Outcome::Error(e) => encode_error(&req.id, &e),
                         Outcome::Result { json, .. } => {
                             if req.method == HELLO
                                 && let Some(p) = &req.params
@@ -280,10 +280,13 @@ impl Session {
                                     .unwrap_or_else(std::sync::PoisonError::into_inner) =
                                     Some(c.to_string());
                             }
-                            me.send(&encode_result(&req.id, &json));
+                            encode_result(&req.id, &json)
                         }
-                    }
-                    me.running().remove(&req.id);
+                    };
+                    // answer and free the id under one lock: a client may reuse the id as soon as it reads the answer
+                    let mut running = me.running();
+                    me.send(&line);
+                    running.remove(&req.id);
                 }
             });
         match spawned {

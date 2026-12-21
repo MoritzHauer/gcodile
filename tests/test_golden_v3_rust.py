@@ -264,12 +264,10 @@ def test_rust_answers_hold_to_the_strict_result_schema(tmp_path, methods):
             Draft202012Validator(schema).validate(got)
 
 
-def test_rust_hello_holds_to_the_hello_schema_without_settings(tmp_path):
-    """The strict hello schema requires `settings` (the version of `gcodile settings`); the Rust engine has no such
-    command and says nothing about it. Everything else holds."""
-    schema = json.loads(json.dumps(load_schema("hello")))
-    schema["required"].remove("settings")
-    schema["properties"]["documents"]["required"].remove("settings")
+def test_rust_hello_holds_to_the_hello_schema(tmp_path):
+    """The Rust engine has no `gcodile settings`, so its answer has no `settings` and no `documents.settings`; the hello
+    schema makes both optional (owner decision 2026-12-21)."""
+    schema = load_schema("hello")
     got = raw("engine.hello", {"client": {"name": "t", "version": "0"}, "protocols": [3]}, tmp_path)
     Draft202012Validator(schema).validate(got)
     assert set(got["documents"]) == {"job"} and "drill" not in got["capabilities"]["ops"]

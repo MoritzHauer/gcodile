@@ -128,8 +128,8 @@ test-only methods `test.fault`, `test.slow` and `test.refuse` exist with `GCODIL
 **Deviations from the Python engine.**
 - `drill` is not run: a v3 job with it is refused with `job.op.unsupported` ("This engine cannot run 'drill' in a job.");
   `capabilities.ops` lacks it. `laser_cut` and `laser_engrave` are refused as in Python.
-- `engine.hello` has no `settings` and no `documents.settings` (the strict `hello.schema.json` still lists them as
-  required; the Rust answer holds to it without those two), and no `documents.pair`. `capabilities.geometry` is
+- `engine.hello` has no `settings` and no `documents.settings` (`hello.schema.json` makes both optional, owner decision
+  2026-12-21; the Inkscape Settings window already refuses an engine without them), and no `documents.pair`. `capabilities.geometry` is
   `gcodile-geom`, `backends` (V-carve jobs) names `gcodile-geom` and `boostvoronoi`, `checker` is
   `gcodile-verify <version>`.
 - No milled-result analysis (`milled.analyse`): no `build.milled` findings and no `<name>_milled.jpg`; `<name>_milled.png`
