@@ -119,12 +119,13 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "gcodile-component-smoke"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gcodile-dialect",
  "gcodile-model",
  "gcodile-vcarve",
  "gcodile-verify",
+ "gcodile-wasm",
  "getrandom",
  "serde",
  "serde_json",
@@ -166,6 +167,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcodile-plan"
+version = "0.1.0"
+dependencies = [
+ "gcodile-model",
+ "serde",
+]
+
+[[package]]
+name = "gcodile-post"
+version = "0.1.0"
+dependencies = [
+ "gcodile-dialect",
+ "gcodile-model",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "gcodile-vcarve"
 version = "0.1.0"
 dependencies = [
@@ -182,6 +200,22 @@ dependencies = [
  "gcodile-dialect",
  "gcodile-model",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "gcodile-wasm"
+version = "0.1.0"
+dependencies = [
+ "gcodile-dialect",
+ "gcodile-model",
+ "gcodile-ops",
+ "gcodile-plan",
+ "gcodile-post",
+ "gcodile-vcarve",
+ "gcodile-verify",
+ "getrandom",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

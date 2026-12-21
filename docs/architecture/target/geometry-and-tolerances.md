@@ -97,7 +97,7 @@ difference across `TIE` itself still does, and that is what the `CURVE_TOL` rule
 
 | Gate | Kind | Applies to | Limit | Measured by |
 |---|---|---|---|---|
-| removed material | hard | A, B | the accuracy against the engine-free ideal surface no worse than the Python engine's: `wall_rms`, `max_gouge`, `max_left`, `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2`, `parts_lost` (`bench/metrics.py:148-160`) and `worst_bite`, within the bench's existing tolerance per guard. V-carve only today; flat and ball operations need their own ideal surface before phase 5a | `pytest -m bench` |
+| removed material | hard | A, B | the accuracy against the engine-free ideal surface no worse than the Python engine's: `wall_rms`, `max_gouge`, `max_left`, `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2`, `parts_lost` (`bench/metrics.py:148-160`) and `worst_bite`, within the bench's existing tolerance per guard. the bench's ideal surface covers V-carve only; phase 5a holds the Rust milling core to Python with interim Rust-only gates for flat cutters and V-bits (below); a ball end mill has no ideal surface yet | `pytest -m bench` |
 | checker verdict | hard | A, B | the same findings (codes, severities, values) from the Python checker on the Rust output | golden fixtures, bench cases |
 | G-code text | hard | A, B | the dialect writer byte-identical for the same toolpath with arcs off; with arcs on, each writer's parsed path within `ARC_TOL` + 10^-precision of the arcs-off golden, and the same verdict ([ADR 0013](../adr/0013-posts-as-data.md)) | golden `.nc` |
 | time | hard | A | each B1-B7 case no more than 5 % slower with the native kernel than with the Python one, in the same bench run | bench |
@@ -156,6 +156,67 @@ A looser hard gate or a looser diagnostic bound is a new ADR, never a test edit.
 one fix round (one follow-up PR that changes the kernel, never a gate) stays Python, and the decision is written down
 ([roadmap.md](roadmap.md), phase 4's kill criterion).
 
+### Removed material for V-bits: the interim Rust-only gate
+
+The same owner decision (2026-12-14, option B) and the same form as the flat-cutter gate above, for `gcodile-vcarve`:
+no Python metric, no `bench/baseline.json` row, no guard; the ADR's decision text is unchanged.
+
+- **Where:** `native/crates/gcodile-vcarve/tests/removed_material.rs`. It includes the flat gate's code
+  (`gcodile-ops/tests/removed_material/mod.rs`, by `#[path]`: grid, exact sweep, metrics, rule) and adds the V-bit's
+  ideal surface. `removed_material_no_worse_than_python` covers all 17 non-refusal recorded cases of
+  `tests/fixtures/carve.json` that are no B2 case: the golden `medial-and-geos-edge` and `sign-vengrave` (letters and
+  border) and the synthetic V-carvings and V-engravings. `removed_material_no_worse_than_python_b2` (`#[ignore]`)
+  covers `b2-vcarve-plain`, and `b2-vcarve-clear` and `star-clear` with their floor clearing (the Python result is the
+  golden `toolpaths.json.gz`, the Rust one is `plan`). `removed_material_gate_catches_a_shallow_cut` shows the gate
+  fails on a Rust toolpath cut 0.5 mm too shallow or too deep.
+- **How:** as for flat cutters, with the V-bit's own sweep (`gcodile-verify` supports a V-bit with an angle). For
+  floor clearing every cutter of the case (the end mills and the V-bit) is swept and the lowest height of any is the
+  case's surface. The grid is 0.1 mm cells (0.12 mm on the B2 text, where the 500,000-cell limit makes it larger).
+- **Ideal surface** (from the drawing and the cutter alone: exact distances to the drawn outline, no offset and no
+  medial axis of either engine): a V-bit of half angle `a` (`t = tan a`) and flat tip radius `r0` meets the outline at
+  `reference_z` and cuts `z(p) = clamp(reference_z + (r0 - M(p)) / t, -depth, 0)`; `M(p)` is the largest signed
+  distance to the outline (inside > 0) within `r0` of `p`. Where the distance grows at unit rate from `p` for `r0` (a
+  straight wall), `M = s(p) + r0` and `z = reference_z - s(p) / t`, the sharp cone's surface; along the medial axis
+  the flat tip is a ridge of up to `r0 / t` that no sharp-cone formula has (without it every case shows 0.10 to 0.64
+  mm `max_left` in both engines). A centre outside the region is no cut position, but the formula holds for the
+  cells outside it that a `reference_z` below 0 cuts.
+  - V-carving: the drawn polygons with their holes; `depth` is `max_depth`. With floor clearing the surface is the
+    same, the floor at `-depth` included. Without `clear_floor` the V-bit cuts the walls and the cap contour only, so
+    the floor inside the cap contour is the stock top and the groove's flank, and the gate does not judge it (nor a
+    margin around the floor's edge).
+  - V-engrave: `VEngrave.region` as `gcodile/vcarve.py` defines it: the drawn polygons together with each open line
+    widened to a groove of `width / 2` each side (`s = width / 2 - distance`, an exact distance field of the lines);
+    `depth` is `VEngrave.depth_limit` (`max_depth`, else the bit's usable depth less `DEPTH_RESERVE` and the stock
+    less `MIN_BASE_FLOOR`).
+  - Not judged: a cell within two cells of the region's edge (where the surface reaches 0); in a union of shapes, a
+    cell whose winning shape's nearest outline point lies inside another shape or, for a groove, within its half
+    width of another of its lines (two grooves that cross at an acute angle: the union is wider there than either
+    says, and no closed form is used).
+- **Metrics and rule:** the flat gate's; `floor_rms` is `height_rms` here, the RMS height error over the judged cut
+  cells, and `worst_bite` is taken over the V-bit's files only, as in `bench/metrics.py:worst_bite` (a clearing end
+  mill's normal 2.5 mm bite would mask a V-bit cutting far deeper than its stepdown). Rust <= Python + max(1e-3, 1 % of
+  Python) per metric. A case the gate cannot measure fails it, and a gate run that judges no case fails.
+- **Measured (2026-12-21, ESTIMATE for any other host):** All 20 cases hold the rule (19 at first; `vengrave-zigzag-stepdown` after the one fix round below). Rust and Python are equal
+  to four digits on most metrics, and the plain V-carvings are within 0.016 mm of the ideal (`max_gouge`), with
+  `max_left` 0 and `height_rms` at most 0.0035 mm (`no-floor`; B2 plain 0.0021). The V-engravings have `max_left` at
+  most 0.017 and `height_rms` at most 0.012, and 0.020 on the zigzag. `floor_uncut_mm2`, `outside_cut_mm2`, `area_symdiff_mm2` and `parts_lost` are 0 on every case. The ideal
+  leaves residuals, equal in both engines and not diagnosed: `max_left` 0.025 (B2 plain), 0.049 (`b2-vcarve-clear`)
+  and 0.049 (`star-clear`); `max_gouge` 0.071 (`groove-engrave`), 0.137 (`vengrave-mixed`) and 0.170
+  (`vengrave-zigzag-stepdown`), at crossings of grooves the closed form above does not judge exactly; the outline
+  simplification (up to `OUTLINE` = 0.02 mm inward) shows in the rest.
+- **Fix round (2026-12-21): `vengrave-zigzag-stepdown` now holds the rule.** `max_left` was Rust 0.0153 mm against
+  Python 0.0132 mm (limit 0.0142); it is 0.0132 / 0.0132 now, every other metric equal as before. Cause: the region
+  (two crossing grooves) is the same ring of 561 vertices as GEOS's, but runs the other way round from another start,
+  and the outline simplification keeps a ring's first two points, so it took other vertices at the groove's round end.
+  `vengrave_region` now starts the shell of a lines-only region where GEOS's buffer does (the lowest-leftmost
+  crossing of the offset curves, shell clockwise); the case's moves equal Python's and it left `REGION_DIFFERS`. No
+  gate, tolerance or golden changed.
+- **Run time** (ESTIMATE; Intel Core i5-6200U, Linux, 2026-12-21): about 53 s for `removed_material_no_worse_than_python`
+  in a debug test build (13 s in release), and about 54 s in release for the B2 test, which is why that one is
+  `#[ignore]` (run it with `cargo test --release -p gcodile-vcarve --test removed_material
+  removed_material_no_worse_than_python_b2 -- --ignored`). CI does not run the ignored tests (owner decision
+  2026-12-21: they stay manual).
+
 ### Whole-job times in WebAssembly
 
 Time gate B of the table above, measured in the release `gcodile_wasm.wasm` (2,591,422 bytes, zero imports) under
@@ -167,23 +228,25 @@ A case is one call of the `build` kernel from the recorded `input.json` (a `JobS
 checker on every file after the earlier ones (`gcodile-verify`), including the request's and the answer's JSON. It
 leaves out what `build_job` also does and the bench's whole job therefore includes: the simulation previews (PNG),
 the milled-result analysis, the SVG and `SETUP.md`. One warm instance, the best of three runs (the instance has
-cut the case before), measured **2026-12-14** on an Intel Core i5-6200U (2.3 GHz, 4 threads, one used), Linux, Node
+cut the case before), measured **2026-12-14** (the B2, star-clear rows re-measured **2026-12-21**, `--runs 3`, after the checker was made cheaper) on an Intel Core i5-6200U (2.3 GHz, 4 threads, one used), Linux, Node
 v20.19.2. **ESTIMATE** for any other host: CI's runners differ and a case near its budget can fail there.
 
 | Case | Kind | Moves | Whole job | Of it without the checker | Budget (Q3) | Verdict |
 |---|---|---:|---:|---:|---:|---|
 | B1, `heart-profile` | profile | 2,251 | 0.06 s | 0.03 s | 5 s | within |
 | `pocket-and-trace` | 5 pockets, profile, trace | 4,374 | 0.12 s | 0.12 s | 5 s | within |
-| `star-clear` | V-carve with floor clearing | 8,257 | 6.81 s | 4.06 s | 30 s | within |
-| B2-plain, `b2-vcarve-plain` | V-carved text | 44,934 | 12.79 s | 1.25 s | 30 s | within |
-| B2-clear, `b2-vcarve-clear` | V-carved text, floor clearing | 49,719 | 24.15 s | 9.76 s | 30 s | within, 80 % of the budget |
+| `star-clear` | V-carve with floor clearing | 8,257 | 4.30 s | 4.02 s | 30 s | within |
+| B2-plain, `b2-vcarve-plain` | V-carved text | 44,934 | 3.64 s | 1.30 s | 30 s | within |
+| B2-clear, `b2-vcarve-clear` | V-carved text, floor clearing | 49,719 | 11.30 s | 9.43 s | 30 s | within, 38 % of the budget |
 
 - **The budget is 5 s for profiles and pockets and 30 s for V-carved text** (01-introduction-and-goals.md, Q3;
   ADR 0016's gate B), not 5 s for every job. Read as a flat 5 s, B2-plain and B2-clear and `star-clear` would miss it.
-- **Where the time goes in B2-clear:** 14.4 s of 24.2 s is the checker (the exact V-bit sweep behind
-  `check.cut.too_deep` and the engagement, on the V-bit's 48,753 moves, with the end mill's file as `before`), 9.8 s is
+- **Where the time goes in B2-clear:** 1.9 s of 11.3 s is the checker (the exact V-bit sweep behind
+  `check.cut.too_deep` and the engagement, on the V-bit's 48,753 moves, with the end mill's file as `before`), 9.4 s is
   the generators and the writer; the floor clearing and the medial walk are in the latter. A host that shows the toolpath
-  first and checks after it (`check: false` on the kernel) has the toolpaths and G-code after 9.8 s.
+  first and checks after it (`check: false` on the kernel) has the toolpaths and G-code after 9.4 s. The checker was
+  14.4 s of 24.2 s until 2026-12-21, when the engagement was made cheaper (pairs that cannot lower a cell are skipped,
+  findings identical).
 - Linear memory after the five cases, one instance: 190.6 MiB (the peak: it never shrinks).
 - For comparison, bench B2-plain takes 11.1 s through `gcodile build` in Python
   ([01-introduction-and-goals.md](../01-introduction-and-goals.md)), and that includes the previews and the sheet the

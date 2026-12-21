@@ -340,13 +340,15 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     since gate A needs the flat-cutter ideal surface in the bench first (ADR 0016); an interim Rust-only
     removed-material gate holds the three operations to the Python engine
     ([geometry-and-tolerances.md](geometry-and-tolerances.md#removed-material-for-flat-cutters-the-interim-rust-only-gate));
+    the same interim gate exists for V-carve and V-engrave
+    ([geometry-and-tolerances.md](geometry-and-tolerances.md#removed-material-for-v-bits-the-interim-rust-only-gate));
   - `gcodile-vcarve` (the full V-carve with levels, multi-cutter floor clearing, corner ladders and V-engrave).
-    **Started**: the carving without floor clearing from its two GEOS areas (the simplified outline and the cap
-    region, recorded): the medial lines clipped to the depth, the cap contour joined to their loose ends, the walk in
-    levels with the Python set order of its start, and the slowed plunges, within `1e-6` mm and the same G-code bytes
-    on all 12 of its golden and recorded cases and the same findings (`tests/carve_parity.rs`); next the outline
-    simplifier and the cap offset on `gcodile-geom` (the cap contour's start is GEOS's: no extreme-point rule keeps
-    both `medial-and-geos-edge` and `b2-vcarve-plain`), then floor clearing, then the `gcodile-wasm` wiring;
+    **Done**: the carving within `1e-6` mm and the same G-code bytes on all 12 golden and recorded cases
+    (`tests/carve_parity.rs`); `VCarve` and `VEngrave` from their specs on `gcodile-geom`, with the outline
+    simplifier, the maximum inscribed circle and the interior point as exact GEOS 3.14.1 ports (`tests/op_parity.rs`);
+    the floor clearing (end mills through `gcodile-ops`' pocket, the V-bit's floor rows and inside-corner passes),
+    a few 1e-4 mm from GEOS's offsets (`tests/plan_parity.rs`); wired into `gcodile-wasm`'s whole-job `build`
+    kernel;
   - `gcodile-plan` (pure-data job orchestration: order, minutes, setup-sheet data, draft preview data; zero I/O, zero
     dependency on `gcodile-verify`). **Started**: one file per cutter in `build_job`'s order and names, the run-time
     total (CPython's compensated `sum`), tool changes and the checker line, a plain job's `SETUP.md` rendered from
@@ -356,8 +358,16 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     nesting, the plan sheet and phase 6's stacks, plates and inlays not yet;
   - full-pipeline headless `gcodile-wasm` Node.js smoke tests and full `B1`/`B2-clear` zero-WASI component linear
     memory, metered fuel and wall-time measurements against SolidCraft's plugin limits
-    ([adapters.md](adapters.md#solidcraft-new-external-in-phase-3-in-app-in-phase-5b));
-  - the tolerance gates re-run on the pure-Rust backend.
+    ([adapters.md](adapters.md#solidcraft-new-external-in-phase-3-in-app-in-phase-5b)). **Measured** (2026-12-21,
+    [07-deployment.md](../07-deployment.md#whole-jobs-in-the-component-phase-5a)): memory fits the 128 MiB ceiling; after the cheaper
+    V-bit engagement check (the checker call 21.8 G on B2-plain, 17.1 G on B2-clear's V-bit file, was 104.6 G and
+    133.3 G) B2-plain's whole job is 32.3 G in one call. B2-clear's is 111.8 G, over the 100 G ceiling because its
+    generators take 95.6 G. **Owner decision 2026-12-21:** the in-app route runs such a job in two calls (`build`
+    with `check: false`, then `check`), each within the ceiling; cheaper generators are phase 5b work;
+  - the tolerance gates re-run on the pure-Rust backend. **Done** for the removed-material gate (both interim
+    Rust-only gates above) and the checker verdict and G-code text (the parity tests); one V-engrave case,
+    `vengrave-zigzag-stepdown`, was over the rule on `max_left` (Rust 0.0153 mm, Python 0.0132 mm); it passes after the
+    one fix round (the ring start of a lines-only V-engraving region, now GEOS's), so all 20 cases hold the rule.
 - **Exit gate (5a)**:
   - the tolerance gates on every golden case that uses profile, pocket, trace, V-engrave or V-carve;
   - whole-job times within Q3 in the WebAssembly build;
@@ -381,7 +391,12 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     about every other entity type, and leaves joining entities into loops to the caller;
   - `gcodile-render` (PNG previews with tiny-skia, removal heightmap export);
   - `gcodile-engine` (native stdio CLI binary);
-  - `gcodile-component` (SolidCraft in-app plugin targeting `craft:plugin`, planned ADR 0019);
+  - `gcodile-component` (SolidCraft in-app plugin targeting `craft:plugin`, planned ADR 0019); a job whose one call
+    would pass the fuel ceiling runs as `build` with `check: false` and then `check` (owner decision 2026-12-21);
+  - cheaper generators (owner decision 2026-12-21): B2-clear's `build` without the checker takes 95.6 G fuel in the
+    component, about 4 % under SolidCraft's 100 G ceiling; profile the floor clearing, the medial walk and the writer,
+    and cut their cost with the same results byte for byte (the parity tests and goldens), so B2-clear fits in one call
+    with headroom;
   - `gcodile-py`'s second surface `call(method, json)` for external Python hosts (kept for now under OD8);
   - public JS API in `gcodile-wasm` and a browser app engine only if browser hosts are confirmed under OD1.
 - **Exit gate (5b)**:

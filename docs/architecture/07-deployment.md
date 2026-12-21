@@ -89,8 +89,8 @@ both `wasm32-unknown-unknown` with zero imports (`scripts/check_wasm_imports.py`
 | Artefact | Size (release) | What runs it |
 |---|---|---|
 | `gcodile_wasm.wasm` (`native/crates/gcodile-wasm`) | 2,591,422 bytes (1,418,089 before the milling core was wired in, phase 5a) | Node 20, empty import object: `run_goldens.mjs` (kernels) and `run_jobs.mjs` (whole jobs, spec to posted G-code and findings, with the Q3 time gate) |
-| `gcodile_component_smoke.wasm` core module (`native/tools/component-smoke`) | 1,029,485 bytes | `wasm-tools component new` (1.264.0) |
-| its component (`gcodile:smoke/smoke`) | 1,029,706 bytes | Wasmtime 51.0.1 with an empty linker: `native/tools/component-host` |
+| `gcodile_component_smoke.wasm` core module (`native/tools/component-smoke`) | 2,442,552 bytes (1,029,485 before `build` was exported, phase 5a) | `wasm-tools component new` (1.264.0) |
+| its component (`gcodile:smoke/smoke`) | 2,442,863 bytes | Wasmtime 51.0.1 with an empty linker: `native/tools/component-host` |
 
 The early B2 baseline of the component, measured with `gcodile-component-host` (`cargo build --release` in
 `native/tools/component-host`, then `target/release/gcodile-component-host <component> <repo root>`). Method: one
@@ -103,7 +103,17 @@ times are one machine's (**ESTIMATE** for any other host).
 | Call (B2 input) | Answer | Fuel | Peak linear memory | Time |
 |---|---|---|---|---|
 | `medial-paths` on `medial.json`'s `b2-simplified` shape (xy_error 1e-4) | 2,374 lines, 8,681 points (the recorded counts) | 1,750.2 M | 3.2 MiB (52 pages) | 0.27 s |
-| `check` on `b2-vcarve-plain/expected.nc.gz` (v-60deg-1f, wood preset, 18000 rpm) | the 5 recorded findings | 104,594.2 M | 21.4 MiB (342 pages) | 14.9 s |
+| `check` on `b2-vcarve-plain/expected.nc.gz` (v-60deg-1f, wood preset, 18000 rpm) | the 5 recorded findings | 104,594.2 M (**21,770.4 M** since the engagement prunes, 2026-12-21) | 21.4 MiB (342 pages) (20.3 MiB, 325 pages) | 14.9 s (3.4 s) |
+| `check` on `b2-vcarve-clear/expected_02_v-60deg-1f.nc.gz`, the end mill's file as `before` (added 2026-12-21) | the 5 recorded findings | 133,332.6 M (**17,055.4 M** since the engagement prunes) | 24.1 MiB (386 pages) | 2.8 s |
+
+The figures in brackets are after the checker was made cheaper (2026-12-21, the same machine and method; the fuel
+repeated exactly in two runs, the times of the first runs were taken on a loaded machine and are not comparable). The
+engagement (`sweep::engagement`) skips a (move, cell) pair when a bound proves the cell stays above the move's
+lowest surface (the cone's lowest height is at least `min(az, bz) + max(distance to the move's segment - r, 0) /
+tan`, with 1e-6 mm of margin) and evaluates the others with the move's constants hoisted and the cone's end terms
+skipped when a `sqrt` bound rules them out; every float that reaches a finding is the one the Python operations give
+(`tests/test_verify_parity.py` and the Rust kernel tests unchanged). Natively, B2-plain's file went from 4.5 s to 0.9 s
+(22.8 M pairs evaluated, 8.0 M after the pruning; 95 % of those lower their cell, so the pruning is close to tight).
 
 The checker's cost is the exact V-bit sweep (`check.cut.too_deep` and the engagement), not the reading. The Node
 run on the same machine: the default golden set in 7.1 s wall, `--all` in 111 s, ending with 8.3 MiB and 65.3 MiB of
@@ -111,9 +121,47 @@ linear memory in its one long-lived instance (linear memory never shrinks, so th
 not of one case).
 
 Whole jobs in the headless `gcodile_wasm.wasm` under Node (`run_jobs.mjs`, phase 5a): B1 0.06 s, B2-plain 12.8 s and
-B2-clear 24.2 s, the last of them 14.4 s of it the checker; the table, method and machine are in
-[geometry-and-tolerances.md](target/geometry-and-tolerances.md#whole-job-times-in-webassembly). The component's fuel
-and memory for B1 and B2-clear are not measured yet (the component smoke exports `check` and `medial-paths` only).
+B2-clear 24.2 s, the last of them 14.4 s of it the checker (before the checker was made cheaper, see the table; the figures after it are in geometry-and-tolerances.md); the table, method and machine are in
+[geometry-and-tolerances.md](target/geometry-and-tolerances.md#whole-job-times-in-webassembly).
+
+### Whole jobs in the component (phase 5a)
+
+The component also exports `build` (`gcodile-wasm`'s whole-job kernel, the request `run_jobs.mjs` sends: a `JobSpec`,
+the library as TOML, `check?`). `gcodile-component-host` runs it on the five golden whole jobs of `run_jobs.mjs`, each
+twice (the checker on, as recorded, and `check: false`), with **no fuel or memory cap**, and holds every answer to the
+golden before it reports (same files, tools and rpm; the posted G-code byte for byte for every file of strict
+toolpaths, the checker's findings and run time as recorded; the carved result within the gates for the V carvings
+and the findings for the pocket exception, as `run_jobs.mjs` pins them). Method as above (fresh instance per call,
+`get_fuel` difference, `ResourceLimiter` peak with the initial memory, wall time with fuel metering on). Measured
+2026-12-21 in release builds on an Intel Core i5-6200U (2.3 GHz, 4 threads), Linux 6.12, rustc 1.100.1, Wasmtime
+51.0.1, wasm-tools 1.264.0; fuel and peak memory were identical in three runs (the times differ a little between
+runs; **ESTIMATE** for any other host). The last two columns are SolidCraft's plugin limits
+([adapters.md](target/adapters.md#solidcraft-new-external-in-phase-3-in-app-in-phase-5b)): default 10 M fuel and
+64 MiB, ceiling 100 G fuel and 128 MiB.
+
+| Case (`build`) | Checker | Fuel | Peak linear memory | Time | Within default | Within ceiling |
+|---|---|---:|---:|---:|---|---|
+| `heart-profile` (B1) | on | 148.5 M | 2.9 MiB | 0.02 s | no (fuel) | yes |
+| | off | 121.0 M | 2.2 MiB | 0.02 s | no (fuel) | yes |
+| `pocket-and-trace` | on | 1,184.9 M | 4.5 MiB | 0.14 s | no (fuel) | yes |
+| | off | 1,046.2 M | 2.8 MiB | 0.13 s | no (fuel) | yes |
+| `star-clear` (V carving with floor clearing) | on | 45,254.3 M | 97.9 MiB | 5.11 s | no | yes |
+| | off | 42,990.6 M | 88.1 MiB | 4.87 s | no | yes |
+| `b2-vcarve-plain` (B2-plain) | on | **32,305.0 M** | 24.5 MiB | 4.78 s | no | yes |
+| | off | 11,312.1 M | 24.5 MiB | 1.62 s | no | yes |
+| `b2-vcarve-clear` (B2-clear) | on | **111,820.7 M** | 52.4 MiB | 13.94 s | no | **no (fuel, over 100 G)** |
+| | off | 95,567.5 M | 47.8 MiB | 11.60 s | no | yes (95.6 % of the fuel ceiling) |
+
+Read this way: with the checker on, **B2-plain is within the fuel ceiling (32.3 G) and B2-clear is not (111.8 G, 1.12
+times)**; B2-clear's 13.94 s is within SolidCraft's 30 s command ceiling on this CPU. Measured on 2026-12-21 after the
+checker was made cheaper; before it, B2-plain took 115.1 G / 17.0 s and B2-clear 228.0 G / 30.7 s with the checker on
+(same machine and method), the checker being 103.8 G and 132.4 G of them. It is now 21.0 G of B2-plain and 16.3 G of
+B2-clear (the difference of the two runs). B2-clear is over the ceiling by its generators: with `check: false` it is
+95.6 G of fuel, close to the ceiling, and 11.6 s, so the checker's 16.3 G tips it over. Memory is within the 128 MiB
+ceiling in every case; only star-clear (97.9 MiB with the checker, 88.1 MiB without) is over the 64 MiB default, and no
+case is within the 10 M default fuel (B1 itself takes 148.5 M). The in-app route runs B2-clear in two calls (`build` with
+`check: false`, then `check`), and phase 5b makes the generators cheaper (owner decision 2026-12-21,
+[adapters.md](target/adapters.md#solidcraft-new-external-in-phase-3-in-app-in-phase-5b)).
 
 ## Platform matrix
 

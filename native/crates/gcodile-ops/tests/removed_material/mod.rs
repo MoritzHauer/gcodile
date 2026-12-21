@@ -31,10 +31,10 @@ use gcodile_model::{Finding, Point2, Tool, Toolpath, canonical_code};
 use gcodile_verify::sweep::{cuts_from_segments, surface};
 
 /// A cell counts as cut outside or as uncut beyond this (`bench/metrics.py` `CUT_TOL`).
-const CUT_TOL: f64 = 0.05;
+pub const CUT_TOL: f64 = 0.05;
 /// A part whose deepest cut is under this share of its ideal depth is lost (`bench/metrics.py` `LOST`).
 const LOST: f64 = 0.5;
-const CELL: f64 = 0.1;
+pub const CELL: f64 = 0.1;
 /// Most cells of a grid; a larger area gets larger cells.
 const MAX_CELLS: f64 = 500_000.0;
 
@@ -93,9 +93,9 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    fn rows(&self) -> [(&'static str, f64); 7] {
+    fn rows(&self, rms: &'static str) -> [(&'static str, f64); 7] {
         [
-            ("floor_rms", self.floor_rms),
+            (rms, self.floor_rms),
             ("max_gouge", self.max_gouge),
             ("max_left", self.max_left),
             ("floor_uncut_mm2", self.floor_uncut_mm2),
@@ -107,22 +107,22 @@ impl Metrics {
 }
 
 /// The ideal surface on a grid: the cells where it cuts, those not judged, and the height of each cell.
-struct Ideal2D {
-    cut: Vec<bool>,
-    skip: Vec<bool>,
-    z: Vec<f64>,
+pub struct Ideal2D {
+    pub cut: Vec<bool>,
+    pub skip: Vec<bool>,
+    pub z: Vec<f64>,
 }
 
-struct Grid {
-    x0: f64,
-    y0: f64,
-    cell: f64,
-    nx: usize,
-    ny: usize,
+pub struct Grid {
+    pub x0: f64,
+    pub y0: f64,
+    pub cell: f64,
+    pub nx: usize,
+    pub ny: usize,
 }
 
 impl Grid {
-    fn around(pts: impl Iterator<Item = Point2>, pad: f64) -> Self {
+    pub fn around(pts: impl Iterator<Item = Point2>, pad: f64) -> Self {
         let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for p in pts {
             x0 = x0.min(p.x);
@@ -141,11 +141,11 @@ impl Grid {
         }
     }
 
-    fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.nx * self.ny
     }
 
-    fn index_of(&self, p: Point2) -> Option<usize> {
+    pub fn index_of(&self, p: Point2) -> Option<usize> {
         let i = ((p.x - self.x0) / self.cell).floor();
         let j = ((p.y - self.y0) / self.cell).floor();
         if i < 0.0 || j < 0.0 || i >= self.nx as f64 || j >= self.ny as f64 {
@@ -172,7 +172,7 @@ impl Grid {
     }
 
     /// Even-odd fill of closed rings (their first point need not repeat) into `mask`.
-    fn fill(&self, rings: &[&[Point2]], mask: &mut [bool]) {
+    pub fn fill(&self, rings: &[&[Point2]], mask: &mut [bool]) {
         for j in 0..self.ny {
             let y = self.y0 + (j as f64 + 0.5) * self.cell;
             let mut xs: Vec<f64> = Vec::new();
@@ -250,7 +250,7 @@ impl Grid {
     }
 
     /// The cells of `mask` connected (4-neighbours) to cell `start`.
-    fn component(&self, mask: &[bool], start: usize) -> Vec<bool> {
+    pub fn component(&self, mask: &[bool], start: usize) -> Vec<bool> {
         let mut seen = vec![false; self.len()];
         if !mask[start] {
             return seen;
@@ -441,7 +441,7 @@ fn segments(tp: &Toolpath) -> Vec<Segment> {
         .collect()
 }
 
-fn swept(tp: &Toolpath, tool: &Tool, grid: &Grid) -> Result<Vec<f64>, String> {
+pub fn swept(tp: &Toolpath, tool: &Tool, grid: &Grid) -> Result<Vec<f64>, String> {
     let cuts = cuts_from_segments(&segments(tp), tool, None, 0.0).map_err(|e| e.to_string())?;
     if cuts.is_empty() {
         return Ok(vec![0.0; grid.len()]);
@@ -450,7 +450,7 @@ fn swept(tp: &Toolpath, tool: &Tool, grid: &Grid) -> Result<Vec<f64>, String> {
     surface(view, grid.x0, grid.y0, grid.cell, grid.nx, grid.ny).map_err(|e| e.to_string())
 }
 
-fn metrics(grid: &Grid, ideal: &Ideal2D, h: &[f64], bite: Option<f64>) -> Metrics {
+pub fn metrics(grid: &Grid, ideal: &Ideal2D, h: &[f64], bite: Option<f64>) -> Metrics {
     let a = grid.cell * grid.cell;
     let (mut sq, mut n_cut) = (0.0, 0_usize);
     let (mut gouge, mut left): (f64, f64) = (0.0, 0.0);
@@ -552,10 +552,16 @@ pub fn measure(
 
 /// Rust <= Python + max(1e-3, 1 % of Python) for every metric; the failures, as text.
 pub fn violations(python: &Metrics, rust: &Metrics) -> Vec<String> {
+    violations_as(python, rust, "floor_rms")
+}
+
+/// [`violations`] with the RMS error metric under another name: `floor_rms` is the RMS error over the cells that
+/// should be cut, and a sloped cut (the V-bit gate) calls it `height_rms`.
+pub fn violations_as(python: &Metrics, rust: &Metrics, rms: &'static str) -> Vec<String> {
     let mut bad: Vec<String> = python
-        .rows()
+        .rows(rms)
         .iter()
-        .zip(rust.rows())
+        .zip(rust.rows(rms))
         .filter(|((_, p), (_, r))| *r > *p + (1e-3_f64).max(0.01 * p.abs()) + 1e-12)
         .map(|((name, p), (_, r))| format!("{name}: Rust {r} > Python {p}"))
         .collect();
@@ -569,8 +575,19 @@ pub fn violations(python: &Metrics, rust: &Metrics) -> Vec<String> {
 
 /// One line of the table the gate prints (and the doc quotes).
 pub fn row(name: &str, cell: f64, python: &Metrics, rust: &Metrics) -> String {
+    row_as(name, cell, python, rust, "floor_rms")
+}
+
+/// [`row`] with the RMS error metric under another name ([`violations_as`]).
+pub fn row_as(
+    name: &str,
+    cell: f64,
+    python: &Metrics,
+    rust: &Metrics,
+    rms: &'static str,
+) -> String {
     let mut s = format!("{name:44} cell {cell:.2}");
-    for ((k, p), (_, r)) in python.rows().iter().zip(rust.rows()) {
+    for ((k, p), (_, r)) in python.rows(rms).iter().zip(rust.rows(rms)) {
         s += &format!("  {k} {p:.4}/{r:.4}");
     }
     s += &format!(
