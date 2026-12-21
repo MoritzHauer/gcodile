@@ -9,7 +9,7 @@
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/`: 10 modules and 4 `.inx` files |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
 | Machine, dialect and tool data | Package data, read with `importlib.resources` by `gcodile/config.py` (profiles, tools) and `gcodile/dialect.py` (controller dialects, ADR 0013) | `gcodile/data/machines/`, `gcodile/data/dialects/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
-| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-formats`, `gcodile-post`, `gcodile-geom`, `gcodile-ops`, `gcodile-vcarve`, `gcodile-plan`, `gcodile-render` and `gcodile-verify` (WASM-clean; `gcodile-post` is the G-code writer, `gcodile-geom` the geometry primitives on i_overlay, `gcodile-ops` the milling operations (so far profile, pocket and trace), `gcodile-vcarve` the `simplify` and `medial_paths` kernels, `gcodile-plan` the pure-data job orchestration (so far file plan, run-time totals, setup sheet and draft previews), `gcodile-formats` the SVG reader and the Rust-only ASCII DXF reader, `gcodile-render` phase 5b's PNG previews with tiny-skia and the removal heightmap export, for hosts without Python, `gcodile-verify` the independent checker's rules (ADR 0015) and the heightmap and exact-sweep kernels) and the leaf crates: optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) and the headless WebAssembly harness `gcodile-wasm` (`extern "C"` exports, run in Node by CI); outside the workspace the zero-WASI component smoke `gcodile-component-smoke` and its Wasmtime host | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-formats/`, `native/crates/gcodile-post/`, `native/crates/gcodile-geom/`, `native/crates/gcodile-ops/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-plan/`, `native/crates/gcodile-render/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-py/`, `native/crates/gcodile-wasm/`, `native/tools/component-smoke/`, `native/tools/component-host/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
+| Native workspace (optional) | Rust workspace (edition 2024, MSRV 1.90); core crates `gcodile-model`, `gcodile-dialect`, `gcodile-formats`, `gcodile-post`, `gcodile-geom`, `gcodile-ops`, `gcodile-vcarve`, `gcodile-plan`, `gcodile-render`, `gcodile-protocol` and `gcodile-verify` (WASM-clean; `gcodile-post` is the G-code writer, `gcodile-geom` the geometry primitives on i_overlay, `gcodile-ops` the milling operations (so far profile, pocket and trace), `gcodile-vcarve` the `simplify` and `medial_paths` kernels, `gcodile-plan` the pure-data job orchestration (so far file plan, run-time totals, setup sheet and draft previews), `gcodile-formats` the SVG reader and the Rust-only ASCII DXF reader, `gcodile-render` phase 5b's PNG previews with tiny-skia and the removal heightmap export, for hosts without Python, `gcodile-verify` the independent checker's rules (ADR 0015) and the heightmap and exact-sweep kernels) and the leaf crates: the Rust engine process `gcodile-engine` (phase 5b: protocol v3 over stdio, `call` and `serve`), optional PyO3 `abi3` wheel `gcodile-py` (`_gcodile_native`, with rust-numpy) and the headless WebAssembly harness `gcodile-wasm` (`extern "C"` exports, run in Node by CI); outside the workspace the zero-WASI component smoke `gcodile-component-smoke` and its Wasmtime host | `native/crates/gcodile-model/`, `native/crates/gcodile-dialect/`, `native/crates/gcodile-formats/`, `native/crates/gcodile-post/`, `native/crates/gcodile-geom/`, `native/crates/gcodile-ops/`, `native/crates/gcodile-vcarve/`, `native/crates/gcodile-plan/`, `native/crates/gcodile-render/`, `native/crates/gcodile-verify/`, `native/crates/gcodile-protocol/`, `native/crates/gcodile-engine/`, `native/crates/gcodile-py/`, `native/crates/gcodile-wasm/`, `native/tools/component-smoke/`, `native/tools/component-host/` ([ADR 0014](adr/0014-rust-workspace-and-optional-native-wheel.md)) |
 | Benchmark | Its own processes, one per case | `bench/` |
 
 The engine's external contracts (file formats, the process protocol, the G-code dialect, the profiles) are in
@@ -246,7 +246,7 @@ rings and gets the lines back (no Voronoi diagram crosses the boundary; pyvorono
 refusals as `InputError`, and `medial.backends()` names the engines in use for the setup sheets and
 `package.Result.backends` (ADR 0016); `heightmap._carve`, `sweep.engagement` and
 `sweep.surface` reach the verify kernels the same way under their own names. Each keeps the Python/numpy code as the
-reference (`GCODILE_NATIVE=0`). Of the other crates named below, `gcodile-formats`, `gcodile-plan`, `gcodile-wasm` and `gcodile-component-smoke` exist (see "The headless WebAssembly harness" below); the rest do not exist yet. Its rules are checked in CI, every cargo
+reference (`GCODILE_NATIVE=0`). Of the other crates named below, `gcodile-formats`, `gcodile-plan`, `gcodile-protocol`, `gcodile-engine`, `gcodile-wasm` and `gcodile-component-smoke` exist (see "The headless WebAssembly harness" below); the rest do not exist yet. Its rules are checked in CI, every cargo
 step running in `native/`:
 
 - `scripts/check_rust_layers.py` (`rust-layers`) reads `cargo metadata` twice, unfiltered (every target) and with
@@ -278,6 +278,29 @@ step running in `native/`:
   and runs `cargo deny` on the smoke's own `Cargo.lock` under the same `native/deny.toml`. Tool versions are
   pinned (`wasm-tools@1.264.0`, `cargo-deny@0.22.3`, the smoke's `wit-bindgen` in its lock). Every cargo, `cargo deny` and maturin step that resolves the
   graph passes `--locked`, so CI builds exactly `native/Cargo.lock`.
+
+### The Rust engine process (phase 5b)
+
+`gcodile-protocol` (core, depends only on `gcodile-model`, `serde` and `serde_json`, which stay inside it; checked by
+`scripts/check_rust_layers.py` like the other core crates) is protocol v3 as data: the request, result, error,
+progress and `$/cancel` messages and how a line becomes one (`parse_line`: the id rules of `serve.py`, a batch or a
+float id is `-32600`), the strict JSON reader (no `NaN`, no `Infinity`), the JSON-RPC error codes and the `engine call`
+exit codes, the method `Registry` and its `dispatch` (a handler gets the params, a `Context` with the out folder, the
+progress callback and a `CancelFlag`; a panic, an answer that is not one JSON object or one that holds `NaN` is an
+engine fault with a trace id; a cancel is `-32800`), the result and finding shapes (`ResultBuilder`, `ResultFinding`,
+`Artefact`, `input_digest`: the sha256 of the params' canonical JSON, with a small SHA-256 of its own). It does no I/O,
+starts no thread and reads no clock: the transports bring those in through `Context` and `Registry::on_fault`.
+`gcodile-engine` (leaf, a library and the binary `gcodile-engine`) is the transports and the methods: `call` and `serve`
+(`transport.rs`; a thread per request in a session), the data folder `gcodile/data` (`--data`, `GCODILE_DATA`, else the
+repository the binary was built from; `data.rs`), `engine.hello`, `engine.shutdown`, `library.list`, `library.get`,
+`gcode.check` and the job family (`job/`): the job document of versions 1 to 3 read as `gcodile/engine/jobdoc.py` reads
+it (`doc.rs`, `segments.rs`), the checks of `package.to_job` on `gcodile-geom` (`tojob.rs`, `geo.rs`), the relief of
+`prepare_pockets` (`pockets.rs`), the build on `gcodile-ops`, `gcodile-vcarve`, `gcodile-plan`, `gcodile-post`,
+`gcodile-verify` and `gcodile-render` (`build.rs`), and the staging and `out_dir` rules of `gcodile/engine/job.py`
+(`run.rs`). What it does not have is in [protocol-v3.md](target/protocol-v3.md#built-in-phase-5b-rust-engine). Tests:
+`gcodile-protocol/tests/protocol.rs`, `gcodile-engine/tests/engine.rs` (the transports against the binary, without
+Python), `tests/test_golden_v3_rust.py` (the v3 goldens and more jobs against the Python engine) and
+`tests/test_hostkit_rust.py` (the host kit drives the binary).
 
 ### The headless WebAssembly harness and the component smoke
 

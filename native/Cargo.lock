@@ -169,6 +169,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcodile-engine"
+version = "0.1.0"
+dependencies = [
+ "gcodile-dialect",
+ "gcodile-geom",
+ "gcodile-model",
+ "gcodile-ops",
+ "gcodile-plan",
+ "gcodile-post",
+ "gcodile-protocol",
+ "gcodile-render",
+ "gcodile-vcarve",
+ "gcodile-verify",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "gcodile-formats"
 version = "0.1.0"
 dependencies = [
@@ -227,6 +246,15 @@ dependencies = [
  "gcodile-dialect",
  "gcodile-model",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "gcodile-protocol"
+version = "0.1.0"
+dependencies = [
+ "gcodile-model",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

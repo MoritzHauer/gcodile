@@ -74,11 +74,23 @@ installed and ABI-compatible, `gcodile/_native.py` loads it lazily (`GCODILE_NAT
 pure Python and `GCODILE_NATIVE=1` requires it. `test-native` installs the wheel and runs the Python suite without
 the slow tests, the project builds and the cheap bench guards with `GCODILE_NATIVE=1`; the pure-Python fallback is
 the `test` job, which has no wheel. The workspace's `gcodile-geom` (phase 5a's geometry primitives), `gcodile-ops` (phase 5a's milling operations: Profile,
-Pocket, Trace), `gcodile-plan` (phase 5a's pure-data job orchestration), `gcodile-render` (phase 5b's PNG previews, on `tiny-skia` 0.12 and `png` 0.18 with their closure, among them `bytemuck`, `arrayref`, `arrayvec`, `strict-num`, `fdeflate`, `flate2`, `miniz_oxide`, `crc32fast`; no I/O), `gcodile-formats` (phase 5b's SVG reader, with `roxmltree`) and gcodile-geom's i_overlay closure
+Pocket, Trace), `gcodile-plan` (phase 5a's pure-data job orchestration), `gcodile-render` (phase 5b's PNG previews, on `tiny-skia` 0.12 and `png` 0.18 with their closure, among them `bytemuck`, `arrayref`, `arrayvec`, `strict-num`, `fdeflate`, `flate2`, `miniz_oxide`, `crc32fast`; no I/O), `gcodile-formats` (phase 5b's SVG reader, with `roxmltree`), `gcodile-protocol` (phase 5b's protocol v3 as data: `serde` and `serde_json` only, no I/O) and gcodile-geom's i_overlay closure
 (`i_overlay` 9.2, `i_float`, `i_shape`, `i_tree`, `i_key_sort`, `libm`; default features off, so no rayon) are in no
 shipped artefact yet: the wheel does not link them, and the headless `gcodile_wasm.wasm` below does (CI only,
 never published). Workspace crates are MIT (`gcodile-geom`: MIT AND LGPL-2.1-only, [ADR 0018](adr/0018-licence-mit.md))
 and stay `publish = false` until a release is decided (OD7 and the release questions).
+
+### The Rust engine binary (phase 5b)
+
+`gcodile-engine` (`cargo build --release -p gcodile-engine` in `native/`; `native/target/release/gcodile-engine`) is one
+native executable with no Python: `gcodile-engine call <method> [--params file] [--out dir]` and `gcodile-engine serve
+[--out dir]` (protocol v3 over stdio, [protocol-v3.md](target/protocol-v3.md)); it also takes the host kit's spelling
+`gcodile-engine engine call ...`. It reads the library from `gcodile/data` (machines, tools, materials, dialects), which it
+does not embed: `--data <dir>`, else `GCODILE_DATA`, else the repository it was built from, else a `gcodile/data` above the
+binary. It links `gcodile-geom`, so a binary handed to others meets the LGPL-2.1 of its GEOS ports first (D32); it is in
+no CI job yet (CI config is not part of the slice that built it, so `rust-check`, `rust-wasm` and the tests that skip
+without the binary are the lead's to wire: `cargo build -p gcodile-engine`, then `tests/test_golden_v3_rust.py` and
+`tests/test_hostkit_rust.py`). It is a leaf crate and not built for `wasm32`.
 
 ## Headless WebAssembly and the component smoke
 
