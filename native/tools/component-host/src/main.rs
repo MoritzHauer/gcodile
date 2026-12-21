@@ -221,8 +221,14 @@ struct Library {
     dialect_toml: String,
 }
 
-fn close(a: f64, b: f64, share: f64) -> bool {
-    (a - b).abs() <= share * b.abs().max(1.0)
+/// `common.mjs:close`: an absolute tolerance.
+fn close(a: f64, b: f64, tol: f64) -> bool {
+    (a - b).abs() <= tol
+}
+
+/// `assertPlanFindings`' run time: within `share` of the recorded value.
+fn within_share(a: f64, b: f64, share: f64) -> bool {
+    (a - b).abs() <= share * b.abs()
 }
 
 /// run_jobs.mjs:assertFindings (values within `value_tol`) and, with `runtime_share`, assertPlanFindings' looser run time.
@@ -263,7 +269,7 @@ fn compare_findings(
                 minutes(g).context("run time")?,
                 minutes(w).context("run time")?,
             );
-            ensure!(close(a, b, share), "{what}: run time {a} != {b}");
+            ensure!(within_share(a, b, share), "{what}: run time {a} != {b}");
             continue;
         }
         ensure!(
@@ -327,8 +333,24 @@ fn job_request(
 /// G-code byte for byte with the recorded findings and run time; a pinned file has the recorded findings (the
 /// carved result against the recorded file for a V carving; run time within 1 %). The toolpath-by-toolpath move
 /// comparison stays in run_jobs.mjs and the Rust parity tests.
-fn check_job_answer(dir: &Path, lib: &Library, case: &JobCase, got: &Value) -> Result<Vec<String>> {
+fn check_job_answer(
+    dir: &Path,
+    lib: &Library,
+    case: &JobCase,
+    job: &Value,
+    got: &Value,
+) -> Result<Vec<String>> {
     let doc = read_json(&dir.join("toolpaths.json.gz"))?;
+    // plan() notes of a pinned toolpath word for word; the job's own notes come first (run_jobs.mjs)
+    let mut want_notes: Vec<Value> = job["notes"].as_array().cloned().unwrap_or_default();
+    want_notes.extend(doc["notes"].as_array().cloned().unwrap_or_default());
+    ensure!(
+        got["notes"].as_array().cloned().unwrap_or_default() == want_notes,
+        "{}: notes {} != {}",
+        case.name,
+        got["notes"],
+        Value::Array(want_notes)
+    );
     let recorded = read_json(&dir.join("findings.json"))?;
     let files = got["files"].as_array().context("files")?;
     let want_files = doc["files"].as_array().context("recorded files")?;
@@ -416,13 +438,16 @@ fn check_job_answer(dir: &Path, lib: &Library, case: &JobCase, got: &Value) -> R
                 100.0 * volume
             ));
         } else {
-            compare_findings(
-                &file["findings"],
-                &want["findings"],
-                CHECK_VALUE,
-                None,
-                &where_,
-            )?;
+            // run_jobs.mjs: the checker's verdict as recorded, values within 1e-6, the run time within CHECK_VALUE
+            compare_findings(&file["findings"], &want["findings"], 1e-6, None, &where_)?;
+            ensure!(
+                close(
+                    file["minutes"].as_f64().context("minutes")?,
+                    want["minutes"].as_f64().context("want")?,
+                    CHECK_VALUE
+                ),
+                "{where_}: minutes"
+            );
             notes.push(format!("{nc}: pocket exception, findings as recorded"));
         }
     }
@@ -456,7 +481,7 @@ fn whole_jobs(host: &Host, golden: &Path, data: &Path) -> Result<()> {
         let dir = golden.join(case.name);
         let mut on_gcode: Vec<String> = Vec::new();
         for check in [true, false] {
-            let (req, _) = job_request(golden, &lib, case, check)?;
+            let (req, job) = job_request(golden, &lib, case, check)?;
             let m = host.call("build", &[Val::String(req.to_string())])?;
             let got: Value = serde_json::from_str(&ok_string(m.result.clone())?)?;
             let files = got["files"].as_array().context("files")?;
@@ -465,7 +490,7 @@ fn whole_jobs(host: &Host, golden: &Path, data: &Path) -> Result<()> {
                     .iter()
                     .map(|f| f["gcode"].as_str().unwrap_or("").to_owned())
                     .collect();
-                check_job_answer(&dir, &lib, case, &got)?.join("; ")
+                check_job_answer(&dir, &lib, case, &job, &got)?.join("; ")
             } else {
                 // checker off: the same files and G-code as the checked run, no checker findings
                 ensure!(

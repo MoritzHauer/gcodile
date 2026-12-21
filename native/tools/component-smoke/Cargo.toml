@@ -1,6 +1,6 @@
 [package]
 name = "gcodile-component-smoke"
-description = "Zero-WASI Component Model smoke guest (ADR 0014, roadmap phase 4 step 4): gcodile-verify's check and gcodile-vcarve's medial_paths behind a small WIT world"
+description = "Zero-WASI Component Model smoke guest (ADR 0014, roadmap phase 4 step 4): gcodile-verify's check, gcodile-vcarve's medial_paths and gcodile-wasm's whole-job build (phase 5a) behind a small WIT world"
 version = "0.2.0"
 edition = "2024"
 license = "MIT"

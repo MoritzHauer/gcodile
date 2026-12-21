@@ -45,8 +45,8 @@ use flat::{CUT_TOL, Grid, Ideal2D, Metrics, metrics, row_as, swept, violations_a
 use gcodile_dialect::{Dialect, parse};
 use gcodile_model::{
     DEPTH_RESERVE, Finding, LibraryData, MIN_BASE_FLOOR, Move, OperationSpec, Point2, PostContext,
-    Stock, Toolpath, VCarveSpec, VEngraveSpec, VProfile, parse_machine_toml, parse_materials_toml,
-    parse_tools_toml,
+    Stock, ToolType, Toolpath, VCarveSpec, VEngraveSpec, VProfile, parse_machine_toml,
+    parse_materials_toml, parse_tools_toml,
 };
 use gcodile_post::post;
 use gcodile_vcarve::{plan, vcarve, vengrave};
@@ -219,9 +219,10 @@ fn posted(tp: &Toolpath, case: &Case, lib: &LibraryData) -> String {
     post(&ctx, std::slice::from_ref(tp), &dialect).expect("posted")
 }
 
-/// The checker's findings on every file of a case, each checked with the earlier cutters' files as `before` (as
-/// `build_job` does).
-fn findings_of(tps: &[Toolpath], case: &Case, lib: &LibraryData) -> Vec<Finding> {
+/// The checker's findings on the V-bit's files of a case, each file checked with the earlier cutters' files as
+/// `before` (as `build_job` does). Only the V-bit's count for `worst_bite` (`bench/metrics.py:worst_bite`): a clearing
+/// end mill's normal 2.5 mm bite would mask a V-bit that cuts far deeper than its stepdown.
+fn vbit_findings(tps: &[Toolpath], case: &Case, lib: &LibraryData) -> Vec<Finding> {
     let dialect = Dialect::from_toml(GRBL).expect("grbl.toml");
     let progs: Vec<_> = tps
         .iter()
@@ -245,9 +246,11 @@ fn findings_of(tps: &[Toolpath], case: &Case, lib: &LibraryData) -> Vec<Finding>
             faced: 0.0,
             rpm: Some(i64::from(tp.rpm)),
         };
-        all.extend(
-            check(&progs[i].0, &lib.machine, &case.stock, &dialect, &opts).expect("checked"),
-        );
+        let found =
+            check(&progs[i].0, &lib.machine, &case.stock, &dialect, &opts).expect("checked");
+        if tool.tool_type == ToolType::Vbit {
+            all.extend(found);
+        }
     }
     all
 }
@@ -298,9 +301,11 @@ impl Segments {
     }
 
     /// The distance to the nearest segment and the nearest point, when within `reach`.
-    fn nearest(&self, p: Point2) -> Option<(f64, Point2)> {
+    /// The distance to the nearest segment, the nearest point on it, and the segment's unit normal (for a point on
+    /// the line itself, where the direction to it is undefined).
+    fn nearest(&self, p: Point2) -> Option<(f64, Point2, (f64, f64))> {
         let (bi, bj) = self.bucket_of(p.x, p.y);
-        let mut best: Option<(f64, Point2)> = None;
+        let mut best: Option<(f64, Point2, (f64, f64))> = None;
         for j in bj.saturating_sub(1)..=(bj + 1).min(self.ny - 1) {
             for i in bi.saturating_sub(1)..=(bi + 1).min(self.nx - 1) {
                 for &k in &self.buckets[j * self.nx + i] {
@@ -314,13 +319,19 @@ impl Segments {
                     };
                     let q = Point2::new(a.x + u * vx, a.y + u * vy);
                     let d = (p.x - q.x).hypot(p.y - q.y);
-                    if best.is_none_or(|(e, _)| d < e) {
-                        best = Some((d, q));
+                    if best.is_none_or(|(e, _, _)| d < e) {
+                        let len = len2.sqrt();
+                        let normal = if len > 0.0 {
+                            (-vy / len, vx / len)
+                        } else {
+                            (1.0, 0.0)
+                        };
+                        best = Some((d, q, normal));
                     }
                 }
             }
         }
-        best.filter(|(d, _)| *d <= self.reach)
+        best.filter(|(d, _, _)| *d <= self.reach)
     }
 }
 
@@ -411,11 +422,11 @@ impl Field {
     /// The signed distance at `p`, clipped to +-`reach`.
     fn at(&self, grid: &Grid, p: Point2) -> f64 {
         match &self.kind {
-            Kind::Groove(half) => self.segs.nearest(p).map_or(-self.reach, |(d, _)| {
+            Kind::Groove(half) => self.segs.nearest(p).map_or(-self.reach, |(d, _, _)| {
                 (half - d).clamp(-self.reach, self.reach)
             }),
             Kind::Polygon(mask) => match self.segs.nearest(p) {
-                Some((d, _)) => {
+                Some((d, _, _)) => {
                     // the cell's mask is exact but within a cell of the outline
                     let inside = if d < 1.5 * grid.cell {
                         inside_exact(&self.segs.segs, p)
@@ -437,7 +448,7 @@ impl Field {
 
     /// The nearest point of the outline of the shape (the groove's: `half` from its lines).
     fn outline_point(&self, p: Point2) -> Option<Point2> {
-        let (d, n) = self.segs.nearest(p)?;
+        let (d, n, normal) = self.segs.nearest(p)?;
         match &self.kind {
             Kind::Polygon(_) => Some(n),
             Kind::Groove(half) => {
@@ -445,7 +456,8 @@ impl Field {
                 let (ux, uy) = if d > 1e-12 {
                     ((p.x - n.x) / d, (p.y - n.y) / d)
                 } else {
-                    (1.0, 0.0)
+                    // on the line: either side is nearest, take the segment's normal
+                    normal
                 };
                 Some(Point2::new(n.x + ux * half, n.y + uy * half))
             }
@@ -696,15 +708,17 @@ fn removed_material_worse_cases() {
 fn gate(select: impl Fn(&str) -> bool) {
     let lib = library();
     let mut bad = Vec::new();
+    let mut judged = 0;
     for case in cases().into_iter().filter(|c| select(&c.name)) {
         let rust = rust_toolpaths(&case, &lib);
         let bites = (
-            worst_bite(&findings_of(&case.python, &case, &lib)),
-            worst_bite(&findings_of(&rust, &case, &lib)),
+            worst_bite(&vbit_findings(&case.python, &case, &lib)),
+            worst_bite(&vbit_findings(&rust, &case, &lib)),
         );
         let cut = cut_of(&case, &lib);
         match measure(&cut, &lib, &case.python, &rust, bites) {
             Ok((p, r, cell)) => {
+                judged += 1;
                 println!("{}", row_as(&case.name, cell, &p, &r, "height_rms"));
                 bad.extend(
                     violations_as(&p, &r, "height_rms")
@@ -712,9 +726,14 @@ fn gate(select: impl Fn(&str) -> bool) {
                         .map(|v| format!("{}: {v}", case.name)),
                 );
             }
-            Err(e) => println!("{:44} not judged: {e}", case.name),
+            // the V-bit ideal judges every case; an error is a failure, never a silent pass
+            Err(e) => bad.push(format!("{}: not judged: {e}", case.name)),
         }
     }
+    assert!(
+        judged > 0,
+        "the gate judged no case: a drifted case name in the selection?"
+    );
     assert!(bad.is_empty(), "removed material got worse: {bad:#?}");
 }
 

@@ -1,5 +1,5 @@
-// The component smoke's world (ADR 0014, roadmap phase 4 step 4): the independent checker and the medial axis, with
-// no imports at all, so a host links it without WASI.
+// The component smoke's world (ADR 0014, roadmap phase 4 step 4; the whole-job build since phase 5a): the independent
+// checker, the medial axis and the whole-job build, with no imports at all, so a host links it without WASI.
 package gcodile:smoke@0.2.0;
 
 world smoke {

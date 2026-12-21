@@ -194,7 +194,9 @@ no Python metric, no `bench/baseline.json` row, no guard; the ADR's decision tex
     width of another of its lines (two grooves that cross at an acute angle: the union is wider there than either
     says, and no closed form is used).
 - **Metrics and rule:** the flat gate's; `floor_rms` is `height_rms` here, the RMS height error over the judged cut
-  cells. Rust <= Python + max(1e-3, 1 % of Python) per metric.
+  cells, and `worst_bite` is taken over the V-bit's files only, as in `bench/metrics.py:worst_bite` (a clearing end
+  mill's normal 2.5 mm bite would mask a V-bit cutting far deeper than its stepdown). Rust <= Python + max(1e-3, 1 % of
+  Python) per metric. A case the gate cannot measure fails it, and a gate run that judges no case fails.
 - **Measured (2026-12-21, ESTIMATE for any other host):** 19 of the 20 cases hold the rule. Rust and Python are equal
   to four digits on most metrics, and the plain V-carvings are within 0.016 mm of the ideal (`max_gouge`), with
   `max_left` 0 and `height_rms` at most 0.0035 mm (`no-floor`; B2 plain 0.0021). The V-engravings have `max_left` at
@@ -210,8 +212,9 @@ no Python metric, no `bench/baseline.json` row, no guard; the ADR's decision tex
   the kernel to decide.
 - **Run time** (ESTIMATE; Intel Core i5-6200U, Linux, 2026-12-21): about 53 s for `removed_material_no_worse_than_python`
   in a debug test build (13 s in release), and about 54 s in release for the B2 test, which is why that one is
-  `#[ignore]` (run it with `cargo test --release -p gcodile-vcarve --test removed_material -- --ignored`). CI does not
-  run the ignored tests today.
+  `#[ignore]` (run it with `cargo test --release -p gcodile-vcarve --test removed_material
+  removed_material_no_worse_than_python_b2 -- --ignored`). CI does not run the ignored tests (owner decision
+  2026-12-21: they stay manual).
 
 ### Whole-job times in WebAssembly
 
