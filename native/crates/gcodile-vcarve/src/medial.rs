@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use gcodile_model::numeric::Hypot;
 use gcodile_model::{Region, Ring2D};
 
 use crate::VCarveError;
@@ -174,7 +175,7 @@ pub fn medial_paths(
         let (Some(&va), Some(&vb)) = (d.vertices.get(start), d.vertices.get(end)) else {
             continue;
         };
-        if (vb[0] - va[0]).hypot(vb[1] - va[1]) < DEGENERATE {
+        if (vb[0] - va[0]).hypot_exact(vb[1] - va[1]) < DEGENERATE {
             continue;
         }
         let (Some(s1), Some(s2)) = (e.cell.and_then(site), twin.cell.and_then(site)) else {
@@ -268,7 +269,7 @@ pub fn clip(path: &MedialPath, lo: f64, hi: f64) -> Vec<ClipPart> {
             && fsum(
                 cur_xy
                     .windows(2)
-                    .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1])),
+                    .map(|w| (w[1][0] - w[0][0]).hypot_exact(w[1][1] - w[0][1])),
             ) > 1e-9
         {
             parts.push(ClipPart {
@@ -555,7 +556,7 @@ impl Curve {
         b: [f64; 2],
     ) -> Option<Self> {
         let raw = sub(b, a);
-        let len = raw[0].hypot(raw[1]);
+        let len = raw[0].hypot_exact(raw[1]);
         let d = [raw[0] / len, raw[1] / len];
         let mut n = [-d[1], d[0]];
         let fo = sub(focus, a);
@@ -583,7 +584,7 @@ impl Curve {
             Self::Straight { va, vb, site } => {
                 let p = [va[0] + u * (vb[0] - va[0]), va[1] + u * (vb[1] - va[1])];
                 let rho = match site {
-                    Site::Point(q) => (p[0] - q[0]).hypot(p[1] - q[1]),
+                    Site::Point(q) => (p[0] - q[0]).hypot_exact(p[1] - q[1]),
                     Site::Segment(a, b) => dist_seg(p, a, b),
                 };
                 [p[0], p[1], rho]
@@ -615,7 +616,7 @@ fn dist_seg(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     let v = sub(b, a);
     let u = (dot(sub(p, a), v) / dot(v, v)).clamp(0.0, 1.0);
     let q = [a[0] + u * v[0], a[1] + u * v[1]];
-    (p[0] - q[0]).hypot(p[1] - q[1])
+    (p[0] - q[0]).hypot_exact(p[1] - q[1])
 }
 
 /// Parameters between `u0` and `u1` (`u1` included) so that straight lines between the points stay within `tol` of
@@ -627,7 +628,7 @@ fn refine(curve: &Curve, u0: f64, u1: f64, tol: f64, depth: u32, out: &mut Vec<f
         let dx = q[0] - ((1.0 - w) * p0[0] + w * p1[0]);
         let dy = q[1] - ((1.0 - w) * p0[1] + w * p1[1]);
         let dr = q[2] - ((1.0 - w) * p0[2] + w * p1[2]);
-        dx.hypot(dy) + dr.abs()
+        dx.hypot_exact(dy) + dr.abs()
     };
     // a parabola is furthest from its chord in the middle; the look off-centre is for the other curves
     if depth >= MAX_DEPTH || (off(0.5) <= tol && off(0.25) <= tol && off(0.75) <= tol) {

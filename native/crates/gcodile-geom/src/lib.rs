@@ -32,6 +32,7 @@ mod simplify;
 
 use core::fmt;
 
+use gcodile_model::numeric::Hypot;
 use gcodile_model::{PathSet, Point2, Polygon2D, Region, Ring2D};
 
 pub use geos::{
@@ -108,7 +109,7 @@ fn segment_distance(p: Point2, a: Point2, b: Point2) -> f64 {
     } else {
         0.0
     };
-    (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+    (p.x - a.x - t * dx).hypot_exact(p.y - a.y - t * dy)
 }
 
 /// The distance from `p` to the nearest ring of `region` (its boundary, not its interior).

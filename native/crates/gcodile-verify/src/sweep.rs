@@ -12,6 +12,7 @@
 //! code's operations in its order, so both give the same floats.
 
 use gcodile_dialect::{Program, Segment};
+use gcodile_model::numeric::Hypot;
 use gcodile_model::{Tool, ToolType};
 
 use crate::VerifyError;
@@ -200,14 +201,14 @@ fn eval<const WANT_D: bool>(
     let vx = b[0] - ax;
     let vy = b[1] - ay;
     let vz = bz - az;
-    let length = vx.hypot(vy);
+    let length = vx.hypot_exact(vy);
     let still = length < 1e-10;
     let ls = if still { 1.0 } else { length };
     let xx = px - ax;
     let yy = py - ay;
     let along = if still { 0.0 } else { (xx * vx + yy * vy) / ls };
     let orth = if still {
-        xx.hypot(yy)
+        xx.hypot_exact(yy)
     } else {
         (xx * vy - yy * vx).abs() / ls
     };
@@ -227,21 +228,21 @@ fn eval<const WANT_D: bool>(
     // distance to the centre line (for bounds and footprints)
     let d = if WANT_D {
         let un = (along / ls).clamp(0.0, 1.0);
-        (along - un * ls).hypot(orth)
+        (along - un * ls).hypot_exact(orth)
     } else {
         0.0
     };
     if inv_t > 0.0 {
         // the cone: both ends and the stationary point of z(u) + (distance - r) / tan
-        let da = xx.hypot(yy);
-        let db = (px - b[0]).hypot(py - b[1]);
+        let da = xx.hypot_exact(yy);
+        let db = (px - b[0]).hypot_exact(py - b[1]);
         let mut zc = (az + (da - r).max(0.0) * inv_t).min(bz + (db - r).max(0.0) * inv_t);
         let k = vz / inv_t; // vz * tan
         let den = length * length - k * k;
         if !still && den > 1e-18 {
             let s = k * orth / den.sqrt();
             let us = ((along - s) / ls).clamp(0.0, 1.0);
-            let zs = az + us * vz + ((along - us * ls).hypot(orth) - r).max(0.0) * inv_t;
+            let zs = az + us * vz + ((along - us * ls).hypot_exact(orth) - r).max(0.0) * inv_t;
             zc = zc.min(zs);
         }
         z = z.min(zc);
@@ -269,7 +270,7 @@ impl FastMove {
     fn new(a: [f64; 3], b: [f64; 3], r: f64, inv_t: f64) -> Self {
         let v = [b[0] - a[0], b[1] - a[1]];
         let vz = b[2] - a[2];
-        let length = v[0].hypot(v[1]);
+        let length = v[0].hypot_exact(v[1]);
         let still = length < 1e-10;
         let k = vz / inv_t;
         let den = length * length - k * k;
@@ -300,7 +301,7 @@ impl FastMove {
             (xx * self.v[0] + yy * self.v[1]) / ls
         };
         let orth = if self.still {
-            xx.hypot(yy)
+            xx.hypot_exact(yy)
         } else {
             (xx * self.v[1] - yy * self.v[0]).abs() / ls
         };
@@ -319,7 +320,7 @@ impl FastMove {
         if let Some(den_sqrt) = self.den_sqrt {
             let s = self.k * orth / den_sqrt;
             let us = ((along - s) / ls).clamp(0.0, 1.0);
-            let zs = az + us * self.vz + ((along - us * ls).hypot(orth) - r).max(0.0) * inv_t;
+            let zs = az + us * self.vz + ((along - us * ls).hypot_exact(orth) - r).max(0.0) * inv_t;
             z = z.min(zs);
         }
         // a segment end is only worked out exactly when a cheap lower bound of it (the distance by `sqrt`, 1e-9
@@ -327,13 +328,13 @@ impl FastMove {
         let (dxa, dya) = (xx, yy);
         let lo = (dxa * dxa + dya * dya).sqrt() - 1e-9;
         if az + (lo - r).max(0.0) * inv_t <= z {
-            let da = xx.hypot(yy);
+            let da = xx.hypot_exact(yy);
             z = z.min(az + (da - r).max(0.0) * inv_t);
         }
         let (dxb, dyb) = (px - self.b[0], py - self.b[1]);
         let lo = (dxb * dxb + dyb * dyb).sqrt() - 1e-9;
         if bz + (lo - r).max(0.0) * inv_t <= z {
-            let db = dxb.hypot(dyb);
+            let db = dxb.hypot_exact(dyb);
             z = z.min(bz + (db - r).max(0.0) * inv_t);
         }
         z

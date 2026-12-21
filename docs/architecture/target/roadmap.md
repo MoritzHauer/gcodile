@@ -363,7 +363,8 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     V-bit engagement check (the checker call 21.8 G on B2-plain, 17.1 G on B2-clear's V-bit file, was 104.6 G and
     133.3 G) B2-plain's whole job is 32.3 G in one call. B2-clear's is 111.8 G, over the 100 G ceiling because its
     generators take 95.6 G. **Owner decision 2026-12-21:** the in-app route runs such a job in two calls (`build`
-    with `check: false`, then `check`), each within the ceiling; cheaper generators are phase 5b work;
+    with `check: false`, then `check`), each within the ceiling; cheaper generators are phase 5b work (done, 2026-12-21:
+    B2-clear with the checker on is 85.6 G in one call, see the 5b work list);
   - the tolerance gates re-run on the pure-Rust backend. **Done** for the removed-material gate (both interim
     Rust-only gates above) and the checker verdict and G-code text (the parity tests); one V-engrave case,
     `vengrave-zigzag-stepdown`, was over the rule on `max_left` (Rust 0.0153 mm, Python 0.0132 mm); it passes after the
@@ -398,10 +399,17 @@ freezes protocol v3). Total: `26-34 + 19-36 = 45-70 pd`.
     lists what is still Python: `pair.*`, `settings.*`, `gcode.simulate`, `drill`, the milled-result analysis);
   - `gcodile-component` (SolidCraft in-app plugin targeting `craft:plugin`, planned ADR 0019); a job whose one call
     would pass the fuel ceiling runs as `build` with `check: false` and then `check` (owner decision 2026-12-21);
-  - cheaper generators (owner decision 2026-12-21): B2-clear's `build` without the checker takes 95.6 G fuel in the
+  - cheaper generators (owner decision 2026-12-21): B2-clear's `build` without the checker took 95.6 G fuel in the
     component, about 4 % under SolidCraft's 100 G ceiling; profile the floor clearing, the medial walk and the writer,
     and cut their cost with the same results byte for byte (the parity tests and goldens), so B2-clear fits in one call
-    with headroom;
+    with headroom. **Done (2026-12-21), target 80 G not reached:** the generators are 78.5 G (-18 %) and B2-clear with
+    the checker on 85.6 G (was 111.8 G; 14 % under the ceiling, so it fits in one call), B2-plain 15.3 G (was 32.3 G),
+    `star-clear` 40.3 G (was 45.3 G), every answer, G-code byte and finding unchanged. What did it: a correctly rounded
+    `hypot` for `wasm32` that costs a tenth of the software one (the checker fell from 16.3 G to 7.0 G), `Rings`
+    visiting each segment once, rings built when asked for, the pocket's first offset reused, and the component's
+    LTO profile; about 70 % of the generators is still `i_overlay`'s segment tests, which only a change in its
+    results could make cheaper ([07-deployment.md](../07-deployment.md#whole-jobs-in-the-component-phase-5a)). The
+    two-call route stays the fallback for larger jobs;
   - `gcodile-py`'s second surface `call(method, json)` for external Python hosts (kept for now under OD8);
   - public JS API in `gcodile-wasm` and a browser app engine only if browser hosts are confirmed under OD1.
 - **Exit gate (5b)**:
