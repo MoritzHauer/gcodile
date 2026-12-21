@@ -222,27 +222,29 @@ bench cases built for WebAssembly before release. Results stay under 1 MiB becau
 | Case | Checker on: fuel / peak memory / time | Checker off (`check: false`) |
 |---|---|---|
 | B1 `heart-profile` | 148.5 M / 2.9 MiB / 0.02 s | 121.0 M / 2.2 MiB / 0.02 s |
-| `star-clear` | 67.7 G / 97.9 MiB / 8.5 s | 43.0 G / 88.1 MiB / 4.9 s |
-| B2-plain | **115.1 G** / 24.5 MiB / 17.0 s | 11.3 G / 24.5 MiB / 1.6 s |
-| B2-clear | **228.0 G** / 52.4 MiB / 30.7 s | 95.6 G / 47.8 MiB / 11.8 s |
+| `star-clear` | 45.3 G / 97.9 MiB / 5.1 s | 43.0 G / 88.1 MiB / 4.9 s |
+| B2-plain | **32.3 G** / 24.5 MiB / 4.8 s | 11.3 G / 24.5 MiB / 1.6 s |
+| B2-clear | **111.8 G** / 52.4 MiB / 13.9 s | 95.6 G / 47.8 MiB / 11.6 s |
 
 Memory fits the 128 MiB ceiling everywhere, so a manifest that asks for 128 MiB covers every measured case. Fuel does
-not: no case, not even B1, fits the 10 M default, and **with the checker on B2-plain and B2-clear are over the 100 G
-fuel ceiling** (1.15x and 2.28x; B2-clear's 30.7 s is also over the 30 s command ceiling on this CPU). With
-`check: false` all five are under it, B2-clear at 95.6 G (95.6 % of the ceiling, so a slower or different build of
-the same code has little room). The checker's exact V-bit sweep is what costs (103.8 G of B2-plain, 132.4 G of
-B2-clear). The jobs of the sizes above take a raised manifest request in any case.
+not: no case, not even B1, fits the 10 M default. After the checker was made cheaper (2026-12-21, the engagement
+prunes pairs that cannot lower a cell and evaluates the rest with the move's constants hoisted, every finding
+identical; was 115.1 G and 228.0 G with the checker on), **B2-plain is within the 100 G ceiling with the checker on
+(32.3 G) and B2-clear is not (111.8 G, 1.12x)**; both are within the 30 s command ceiling on this CPU (4.8 s and 13.9 s).
+With `check: false` all five are under the fuel ceiling, B2-clear at 95.6 G (95.6 % of it, so a slower or different
+build of the same code has little room). The checker is 21.0 G of B2-plain and 16.3 G of B2-clear; as its own call it
+costs 21.8 G / 3.4 s on B2-plain's file and 17.1 G / 2.8 s on B2-clear's V-bit file with the end mill's file as
+`before` (was 104.6 G / 14.9 s and 133.3 G). The jobs of the sizes above take a raised manifest request in any case.
 
-**Open point for the owner (a V-carve of B2 size is over the ceiling with the checker on).** What the manifest or the
-host would have to do, none decided:
-- the in-app route runs `build` with `check: false` and the independent checker as a separate call (its own
-  fuel budget: 104.6 G for B2-plain's file, itself over the ceiling, see the next option);
-- the checker is split per file or per region so no single call exceeds the ceiling (the B2 V-bit sweep alone is
-  104.6 G on one file, so a file-level split does not help B2-plain: it would have to split inside the file or get a
-  cheaper sweep);
-- a ceiling raised above 100 G fuel and 30 s (SolidCraft's and the owner's decision);
-- or the checker is not run in-app for large V-carves, and the existing external route (`gcodile` as a program) checks
-  them.
+**Open point for the owner (B2-clear with the checker on is 11.8 % over the fuel ceiling, because of its generators).**
+What the manifest or the host would have to do, none decided:
+- the in-app route runs `build` with `check: false` (95.6 G) and the independent checker as a separate call (its own
+  fuel budget: 17.1 G for B2-clear's V-bit file, 21.8 G for B2-plain's), so each call is within the ceiling;
+- the generators get cheaper (B2-clear's 95.6 G is the floor clearing, the medial walk and the writer; not profiled in
+  this change), which would bring the one-call job under 100 G;
+- a ceiling raised above 100 G fuel (SolidCraft's and the owner's decision);
+- or the checker is not run in-app for the largest V-carves, and the existing external route (`gcodile` as a program)
+  checks them.
 
 **Entry gate for the in-app route (phase 5b):**
 - in-app scope is confirmed (OD1);

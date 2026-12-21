@@ -30,10 +30,19 @@ struct CheckRequest {
     preset: Option<Preset>,
     #[serde(default)]
     strict_inlay: bool,
+    /// Files run earlier on the same stock, with their cutters.
+    #[serde(default)]
+    before: Vec<Before>,
     #[serde(default)]
     faced: f64,
     #[serde(default)]
     rpm: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct Before {
+    text: String,
+    tool: Tool,
 }
 
 #[derive(Serialize)]
@@ -46,11 +55,18 @@ fn check(request: &str) -> Result<String, String> {
         serde_json::from_str(request).map_err(|e| format!("invalid request: {e}"))?;
     let d = Dialect::from_toml(&r.dialect_toml).map_err(|e| e.to_string())?;
     let prog = gcodile_dialect::parse(&r.text, r.strict, &d);
+    let earlier: Vec<(gcodile_dialect::Program, &Tool)> = r
+        .before
+        .iter()
+        .map(|b| (gcodile_dialect::parse(&b.text, r.strict, &d), &b.tool))
+        .collect();
+    let before: Vec<(&gcodile_dialect::Program, &Tool)> =
+        earlier.iter().map(|(p, t)| (p, *t)).collect();
     let opts = gcodile_verify::CheckOptions {
         tool: r.tool.as_ref(),
         preset: r.preset.as_ref(),
         strict_inlay: r.strict_inlay,
-        before: &[],
+        before: &before,
         faced: r.faced,
         rpm: r.rpm,
     };
