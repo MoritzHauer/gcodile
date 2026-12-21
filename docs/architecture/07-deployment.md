@@ -159,8 +159,9 @@ checker was made cheaper; before it, B2-plain took 115.1 G / 17.0 s and B2-clear
 B2-clear (the difference of the two runs). B2-clear is over the ceiling by its generators: with `check: false` it is
 95.6 G of fuel, close to the ceiling, and 11.6 s, so the checker's 16.3 G tips it over. Memory is within the 128 MiB
 ceiling in every case; only star-clear (97.9 MiB with the checker, 88.1 MiB without) is over the 64 MiB default, and no
-case is within the 10 M default fuel (B1 itself takes 148.5 M). What the in-app route would do about B2-clear is an
-open point for the owner: [adapters.md](target/adapters.md#solidcraft-new-external-in-phase-3-in-app-in-phase-5b).
+case is within the 10 M default fuel (B1 itself takes 148.5 M). The in-app route runs B2-clear in two calls (`build` with
+`check: false`, then `check`), and phase 5b makes the generators cheaper (owner decision 2026-12-21,
+[adapters.md](target/adapters.md#solidcraft-new-external-in-phase-3-in-app-in-phase-5b)).
 
 ## Platform matrix
 

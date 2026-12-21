@@ -236,15 +236,13 @@ build of the same code has little room). The checker is 21.0 G of B2-plain and 1
 costs 21.8 G / 3.4 s on B2-plain's file and 17.1 G / 2.8 s on B2-clear's V-bit file with the end mill's file as
 `before` (was 104.6 G / 14.9 s and 133.3 G). The jobs of the sizes above take a raised manifest request in any case.
 
-**Open point for the owner (B2-clear with the checker on is 11.8 % over the fuel ceiling, because of its generators).**
-What the manifest or the host would have to do, none decided:
-- the in-app route runs `build` with `check: false` (95.6 G) and the independent checker as a separate call (its own
-  fuel budget: 17.1 G for B2-clear's V-bit file, 21.8 G for B2-plain's), so each call is within the ceiling;
-- the generators get cheaper (B2-clear's 95.6 G is the floor clearing, the medial walk and the writer; not profiled in
-  this change), which would bring the one-call job under 100 G;
-- a ceiling raised above 100 G fuel (SolidCraft's and the owner's decision);
-- or the checker is not run in-app for the largest V-carves, and the existing external route (`gcodile` as a program)
-  checks them.
+**Decided (owner, 2026-12-21): two calls for a job over the ceiling; cheaper generators in phase 5b.** B2-clear with
+the checker on is 11.8 % over the fuel ceiling, because its generators take 95.6 G. The in-app route runs such a job
+as `build` with `check: false` (95.6 G) and then the independent checker as its own call (17.1 G for B2-clear's V-bit
+file, 21.8 G for B2-plain's), so each call is within the ceiling. B2-plain (32.3 G) and every smaller job fit in one
+call. The headroom of the first call is small (about 4 %), so phase 5b makes the generators cheaper (the floor
+clearing, the medial walk and the writer; [roadmap.md](roadmap.md), phase 5b) until B2-clear fits in one call. The
+manifest asks for 128 MiB of memory and the 100 G fuel ceiling.
 
 **Entry gate for the in-app route (phase 5b):**
 - in-app scope is confirmed (OD1);
