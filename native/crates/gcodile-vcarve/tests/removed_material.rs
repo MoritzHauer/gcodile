@@ -666,11 +666,6 @@ fn measure(
     ))
 }
 
-/// The cases the gate fails on today: Rust is worse than Python beyond the rule on a metric (the owner decides what
-/// follows, never a gate edit; the V-bit gate's section in geometry-and-tolerances.md). They are kept out of the gate
-/// below and run, failing, by [`removed_material_worse_cases`].
-const WORSE: [&str; 1] = ["vengrave-zigzag-stepdown"];
-
 /// The B2 cases (`b2-vcarve-plain`, `b2-vcarve-clear`) and `star-clear` sweep long toolpaths over large grids.
 fn is_b2(name: &str) -> bool {
     name.starts_with("b2-vcarve") || name.starts_with("star-clear")
@@ -678,19 +673,13 @@ fn is_b2(name: &str) -> bool {
 
 #[test]
 fn removed_material_no_worse_than_python() {
-    gate(|name| !is_b2(name) && !WORSE.contains(&name));
+    gate(|name| !is_b2(name));
 }
 
 #[test]
 #[ignore = "B2 and star-clear sweep long toolpaths: minutes in a debug build; run with `cargo test --release -- --ignored`"]
 fn removed_material_no_worse_than_python_b2() {
     gate(is_b2);
-}
-
-#[test]
-#[ignore = "Rust is worse than Python beyond the rule: vengrave-zigzag-stepdown max_left 0.0153 mm against 0.0132 mm"]
-fn removed_material_worse_cases() {
-    gate(|name| WORSE.contains(&name));
 }
 
 fn gate(select: impl Fn(&str) -> bool) {

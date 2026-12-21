@@ -305,8 +305,66 @@ pub fn vengrave_region(spec: &VEngraveSpec) -> Result<Region, OpError> {
             spec.label
         )));
     };
-    let groove = buffer_paths(&PathSet { lines }, width / 2.0, &round(QUAD), Cap::Round)?;
-    Ok(union(&spec.region, &groove)?)
+    let half = width / 2.0;
+    let groove = buffer_paths(&PathSet { lines }, half, &round(QUAD), Cap::Round)?;
+    let mut region = union(&spec.region, &groove)?;
+    if spec.region.polygons.is_empty() {
+        // Python's `unary_union([groove])` hands the buffer back as GEOS made it
+        let own: Vec<Point2> = spec_lines(spec)
+            .map(|l| buffer_paths(&PathSet { lines: vec![l] }, half, &round(QUAD), Cap::Round))
+            .collect::<Result<Vec<_>, _>>()?
+            .iter()
+            .flat_map(|g| &g.polygons)
+            .flat_map(|p| p.outer.points.iter().copied())
+            .collect();
+        start_at_lowest_node(&mut region, own);
+    }
+    Ok(region)
+}
+
+fn spec_lines(spec: &VEngraveSpec) -> impl Iterator<Item = Vec<Point2>> + '_ {
+    spec.open_lines
+        .lines
+        .iter()
+        .filter(|l| !l.is_empty())
+        .cloned()
+}
+
+/// Where GEOS starts the shell of a buffer of several lines, for the V-engraving's outline simplification (it never
+/// removes a ring's first two points, so the start decides which it takes): GEOS's buffer builds each connected
+/// part from the lowest-leftmost node of its noded offset curves (`BufferSubgraph`), and that node, where two
+/// curves cross, is the shell's first point, the shell running clockwise. `own` holds the vertices of each line's
+/// own groove; a shell vertex outside them is such a crossing. A shell without a crossing keeps its start and
+/// direction (a node-free curve starts at its own end, which the union does not keep).
+fn start_at_lowest_node(region: &mut Region, mut own: Vec<Point2>) {
+    const SAME: f64 = 1e-9;
+    own.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let known = |q: &Point2| {
+        let from = own.partition_point(|p| p.x < q.x - SAME);
+        own[from..]
+            .iter()
+            .take_while(|p| p.x <= q.x + SAME)
+            .any(|p| (p.y - q.y).abs() <= SAME)
+    };
+    for poly in &mut region.polygons {
+        let lowest = poly
+            .outer
+            .points
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| !known(q))
+            .min_by(|(_, a), (_, b)| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)))
+            .map(|(i, _)| i);
+        let Some(i) = lowest else { continue };
+        let pts = &mut poly.outer.points;
+        let n = pts.len();
+        // reversed, the vertex `i` is at `n - 1 - i`
+        pts.reverse();
+        pts.rotate_left(n - 1 - i);
+        for hole in &mut poly.holes {
+            hole.points.reverse();
+        }
+    }
 }
 
 /// A V-carving's parameters, as `VCarve` holds them.

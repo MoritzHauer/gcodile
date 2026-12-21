@@ -77,13 +77,13 @@ const OFF_CELLS: f64 = 0.10;
 /// vertices (an offset vertex is the first divergence: on GEOS's region, `simplify_outline` gives GEOS's outline,
 /// [`simplified_outlines_match_geos`]). Held to the operation's own findings, and to the strict tier on GEOS's
 /// region ([`on_geos_region`]) and, on their own region, to the carved result ([`DEEPEST_TOL`], [`VOLUME_SHARE`],
-/// [`OFF_CELLS`]).
-const REGION_DIFFERS: [&str; 5] = [
+/// [`OFF_CELLS`]). `vengrave-zigzag-stepdown` left the list when `vengrave_region` took GEOS's ring start for lines
+/// that cross (the simplification keeps a ring's first two points).
+const REGION_DIFFERS: [&str; 4] = [
     "sign-vengrave: letters",
     "sign-vengrave: border",
     "groove-engrave",
     "vengrave-mixed",
-    "vengrave-zigzag-stepdown",
 ];
 
 /// ADR 0016's diagnostic bound on the distance to a GEOS result: max(0.02 mm, 0.002 x the offset distance).
