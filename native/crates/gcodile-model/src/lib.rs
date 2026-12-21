@@ -14,6 +14,7 @@ pub mod finding;
 pub mod geometry;
 pub mod kinds;
 pub mod machine;
+pub mod numeric;
 pub mod operation;
 pub mod preview;
 pub mod stock;

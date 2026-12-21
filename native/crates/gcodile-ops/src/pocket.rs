@@ -421,6 +421,7 @@ pub fn pocket(
             spec.label, tool.id
         )));
     }
+    let first_ring = reachable.clone(); // the offset of the first pass below: the same call
     let mut regions: Vec<Polygon2D> = reachable
         .polygons
         .into_iter()
@@ -447,7 +448,11 @@ pub fn pocket(
     let mut k = 0usize;
     loop {
         let d = radius + k as f64 * spec.stepover * tool.diameter;
-        let g = buffer(&shape, -d, &ROUND)?;
+        let g = if k == 0 {
+            first_ring.clone()
+        } else {
+            buffer(&shape, -d, &ROUND)?
+        };
         if g.polygons.is_empty() {
             break;
         }
