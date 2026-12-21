@@ -240,8 +240,13 @@ impl Session {
         }
         let me = self.clone();
         let id = req.id.clone();
+        let method = req.method.clone();
         let spawned = thread::Builder::new()
-            .name(format!("gcodile-request-{}", id.display()))
+            // a thread name cannot hold NUL (a JSON id may, as `\u0000`): spawn would fail on it
+            .name(format!(
+                "gcodile-request-{}",
+                id.display().replace('\0', "?")
+            ))
             .stack_size(STACK)
             .spawn({
                 let flag = flag.clone();
@@ -298,9 +303,7 @@ impl Session {
             }
             Err(e) => {
                 self.running().remove(&id);
-                let err = self
-                    .registry
-                    .fault(&id.display(), &e.to_string(), &e.to_string());
+                let err = self.registry.fault(&method, &e.to_string(), &e.to_string());
                 self.send(&encode_error(&id, &err));
             }
         }

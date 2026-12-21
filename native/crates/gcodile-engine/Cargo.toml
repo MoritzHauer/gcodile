@@ -25,7 +25,7 @@ gcodile-ops.workspace = true
 gcodile-plan.workspace = true
 gcodile-post.workspace = true
 gcodile-protocol.workspace = true
-gcodile-render = { version = "0.1.0", path = "../gcodile-render" }
+gcodile-render.workspace = true
 gcodile-vcarve.workspace = true
 gcodile-verify.workspace = true
 serde.workspace = true

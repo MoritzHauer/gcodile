@@ -85,7 +85,8 @@ pub fn check(params: &Params, ctx: &Context, d: &Data) -> Result<String, MethodE
         let (machine, _) = d.machine(mid)?;
         let mill = machine
             .as_mill()
-            .map_err(|e| DataError::Broken(e.to_string()))?
+            // a laser named where a mill is needed is the caller's mistake, as in Python (InputError)
+            .map_err(|e| DataError::Unknown(e.to_string()))?
             .clone();
         let (tools, _, _) = d.tools(&mill.tools)?;
         let Some(tool) = tools.get(tid) else {

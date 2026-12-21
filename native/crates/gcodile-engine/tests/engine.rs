@@ -119,6 +119,20 @@ fn call_exit_codes_follow_the_error_model() {
             "{input}"
         );
     }
+    // gcode.check on a laser: the caller's mistake (a bad request, as in Python), not an engine fault
+    let check = json!({"text": "G21\nG90\n", "machine": "cloudray-mp60", "tool": "flat-4mm-2f",
+        "stock": {"width": 10, "height": 10, "thickness": 3}});
+    let r = call(&["call", "gcode.check"], &check.to_string());
+    assert_eq!(
+        (r.code, answer(&r)["error"]["code"].clone()),
+        (2, json!(-32602))
+    );
+    assert!(
+        answer(&r)["error"]["message"]
+            .as_str()
+            .expect("message")
+            .contains("is a laser, not a mill")
+    );
     // job.package without an out_dir
     let r = call(&["call", "job.package"], &sign().to_string());
     assert_eq!(r.code, 2);
@@ -265,6 +279,24 @@ fn serve_answers_requests_malformed_lines_and_shutdown() {
     send(&mut child, &req(json!(2), "engine.shutdown", &json!({})));
     let bye = answer_of(&mut out, &mut notes);
     assert_eq!(bye["result"]["ok"], true);
+    assert!(child.wait().expect("wait").success());
+}
+
+/// A string id may hold any character, NUL too (`\u0000`): the session answers it and goes on.
+#[test]
+fn serve_answers_an_id_with_a_nul_character() {
+    let (mut child, mut out) = session(&["serve"]);
+    let mut notes = Vec::new();
+    send(
+        &mut child,
+        &req(json!("a\u{0}b"), "library.list", &json!({})),
+    );
+    let got = answer_of(&mut out, &mut notes);
+    assert_eq!(got["id"], json!("a\u{0}b"));
+    assert!(got.get("result").is_some(), "{got}");
+    send(&mut child, &req(json!(2), "library.list", &json!({})));
+    assert_eq!(answer_of(&mut out, &mut notes)["id"], json!(2));
+    drop(child.stdin.take());
     assert!(child.wait().expect("wait").success());
 }
 

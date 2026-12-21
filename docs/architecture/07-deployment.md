@@ -87,10 +87,9 @@ native executable with no Python: `gcodile-engine call <method> [--params file] 
 [--out dir]` (protocol v3 over stdio, [protocol-v3.md](target/protocol-v3.md)); it also takes the host kit's spelling
 `gcodile-engine engine call ...`. It reads the library from `gcodile/data` (machines, tools, materials, dialects), which it
 does not embed: `--data <dir>`, else `GCODILE_DATA`, else the repository it was built from, else a `gcodile/data` above the
-binary. It links `gcodile-geom`, so a binary handed to others meets the LGPL-2.1 of its GEOS ports first (D32); it is in
-no CI job yet (CI config is not part of the slice that built it, so `rust-check`, `rust-wasm` and the tests that skip
-without the binary are the lead's to wire: `cargo build -p gcodile-engine`, then `tests/test_golden_v3_rust.py` and
-`tests/test_hostkit_rust.py`). It is a leaf crate and not built for `wasm32`.
+binary. It links `gcodile-geom`, so a binary handed to others meets the LGPL-2.1 of its GEOS ports first (D32); CI's
+`test` job builds it (`cargo build --release -p gcodile-engine`) before pytest, so `tests/test_golden_v3_rust.py` and
+`tests/test_hostkit_rust.py` run there (owner decision 2026-12-21); `rust-check` lints it with the workspace. It is a leaf crate and not built for `wasm32`.
 
 ## Headless WebAssembly and the component smoke
 

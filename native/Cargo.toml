@@ -37,6 +37,7 @@ gcodile-ops = { version = "0.1.0", path = "crates/gcodile-ops" }
 gcodile-plan = { version = "0.1.0", path = "crates/gcodile-plan" }
 gcodile-post = { version = "0.1.0", path = "crates/gcodile-post" }
 gcodile-protocol = { version = "0.1.0", path = "crates/gcodile-protocol" }
+gcodile-render = { version = "0.1.0", path = "crates/gcodile-render" }
 gcodile-vcarve = { version = "0.1.0", path = "crates/gcodile-vcarve" }
 gcodile-verify = { version = "0.1.0", path = "crates/gcodile-verify" }
 png = { version = "0.18", default-features = false }

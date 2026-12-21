@@ -177,7 +177,6 @@ pub fn build(made: &Made, dialect: &Dialect, dir: &Path, ctx: &Context) -> Resul
     }
     let files = gcodile_plan::plan_files(name, &toolpaths, tool_order);
     let mut programs: Vec<(Program, &Tool)> = Vec::new();
-    let mut texts: Vec<String> = Vec::new();
     for (n, file) in files.iter().enumerate() {
         tell(
             &format!("Writing file {} of {}", n + 1, files.len()),
@@ -217,7 +216,6 @@ pub fn build(made: &Made, dialect: &Dialect, dir: &Path, ctx: &Context) -> Resul
             .map_err(|e| Stop::Refused(e.to_string()))?;
         write(dir, &file.nc(), text.as_bytes())?;
         programs.push((gcodile_dialect::parse(&text, false, dialect), tool));
-        texts.push(text);
     }
     let mut milled = false;
     let mut steps = Vec::new();

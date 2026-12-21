@@ -472,12 +472,15 @@ pub fn plan(params: &Params, ctx: &Context, data: &Data) -> Result<String, Metho
     let Some(made) = &p.made else {
         return to_text(refused_answer(&p.doc, p.problems, &[]));
     };
-    let tmp = unique_dir(&std::env::temp_dir(), "gcodile-plan-")
-        .map_err(|e| MethodError::Fault(format!("no temporary folder: {e}")))?;
-    let out = (|| match build(made, &made.loaded.dialect, &tmp, ctx) {
+    let tmp = TempDir(
+        unique_dir(&std::env::temp_dir(), "gcodile-plan-")
+            .map_err(|e| MethodError::Fault(format!("no temporary folder: {e}")))?,
+    );
+    let tmp = tmp.0.as_path();
+    (|| match build(made, &made.loaded.dialect, tmp, ctx) {
         Ok(built) => {
-            let res = finish(&p.doc, made, &built, &tmp, "")?;
-            let arts = artefacts(&res, Some(&built), &p.doc.name, Some(&tmp), false);
+            let res = finish(&p.doc, made, &built, tmp, "")?;
+            let arts = artefacts(&res, Some(&built), &p.doc.name, Some(tmp), false);
             Ok(answer(
                 &p.doc,
                 &Res {
@@ -491,9 +494,7 @@ pub fn plan(params: &Params, ctx: &Context, data: &Data) -> Result<String, Metho
             let res = stop(s, made)?;
             Ok(answer(&p.doc, &res, &[]))
         }
-    })();
-    let _ = fs::remove_dir_all(&tmp);
-    out
+    })()
 }
 
 /// What `package.clear` matches for job `name`: the files, and `<name>_<n>_<cutter>.nc|png`.
@@ -627,6 +628,33 @@ fn write_result(out: &Path, name: &str, answer: &str) -> Result<(), MethodError>
     fs::rename(&tmp, &path).map_err(|e| MethodError::Fault(format!("cannot write the result: {e}")))
 }
 
+/// Removes a job's staging folder when dropped, and, while armed, every file of the job in `out` too: a cancel, an
+/// error or a panic that unwinds through `package` leaves nothing of the job to be run by mistake.
+struct Cleanup<'a> {
+    stage: &'a Path,
+    out: &'a Path,
+    name: &'a str,
+    armed: bool,
+}
+
+impl Drop for Cleanup<'_> {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(self.stage);
+        if self.armed {
+            clear_job(self.out, self.name);
+        }
+    }
+}
+
+/// Removes a temporary folder when dropped, a panic included.
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// `job.package`: build the job and write its files into `ctx.out_dir`, through a staging folder.
 ///
 /// # Errors
@@ -646,6 +674,8 @@ pub fn package(params: &Params, ctx: &Context, data: &Data) -> Result<String, Me
         .map_err(|e| MethodError::Fault(format!("cannot create {out_dir}: {e}")))?;
     remove_stale_stages(out, &name);
     clear_job(out, &name);
+    // a cancel during the reading wins over a refusal: no result file for a cancelled request
+    ctx.cancel.check()?;
     let Some(made) = &p.made else {
         let a = refused_answer(
             &p.doc,
@@ -655,9 +685,14 @@ pub fn package(params: &Params, ctx: &Context, data: &Data) -> Result<String, Me
         write_result(out, &name, &a)?;
         return Ok(a);
     };
-    ctx.cancel.check()?;
     let stage = unique_dir(out, &format!("{STAGE}{name}-"))
         .map_err(|e| MethodError::Fault(format!("no staging folder: {e}")))?;
+    let mut cleanup = Cleanup {
+        stage: &stage,
+        out,
+        name: &name,
+        armed: true,
+    };
     let attempt = (|| -> Result<(Res, Option<Built>), MethodError> {
         match build(made, &made.loaded.dialect, &stage, ctx) {
             Ok(built) => {
@@ -673,14 +708,12 @@ pub fn package(params: &Params, ctx: &Context, data: &Data) -> Result<String, Me
             }
         }
     })();
-    let _ = fs::remove_dir_all(&stage);
     match attempt {
-        Err(e) => {
-            // a cancel or a crash: nothing of this job may stay to be run by mistake
-            clear_job(out, &name);
-            Err(e)
-        }
+        // a cancel or an error: `cleanup` clears the job when it is dropped
+        Err(e) => Err(e),
         Ok((res, built)) => {
+            cleanup.armed = false;
+            drop(cleanup);
             let arts = artefacts(&res, built.as_ref(), &name, Some(out), true);
             let a = answer(&p.doc, &res, &arts);
             write_result(out, &name, &a)?;
@@ -831,6 +864,62 @@ mod tests {
             });
             let got = package(&sign(), &ctx, &data);
             assert_eq!(got, Err(MethodError::Cancelled), "{stop_at}");
+            assert_eq!(names(&out), ["keep.txt"], "{stop_at}");
+            let _ = fs::remove_dir_all(&out);
+        }
+    }
+
+    fn scratch_out(tag: &str) -> PathBuf {
+        let out = std::env::temp_dir().join(format!("gcodile-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&out);
+        fs::create_dir_all(&out).expect("out");
+        fs::write(out.join("sign.nc"), "stale").expect("an earlier run's file");
+        fs::write(out.join("keep.txt"), "mine").expect("another file");
+        out
+    }
+
+    /// A cancel while a job that would be refused is read: the answer is the cancel, and no result file is written.
+    #[test]
+    fn a_cancel_during_the_reading_wins_over_a_refusal() {
+        let data = Data::locate(None).expect("the repository's data folder");
+        let out = scratch_out("cancel-refused");
+        let mut refused = serde_json::from_str::<Value>(&sign().text()).expect("json");
+        refused["operations"][0]["outer"] = serde_json::json!([[1, 8], [62, 8], [62, 42], [1, 42]]);
+        let refused = parse_strict(&refused.to_string()).expect("json");
+        let flag = CancelFlag::new();
+        let mut ctx = Context::silent();
+        ctx.out_dir = Some(out.to_string_lossy().into_owned());
+        ctx.cancel = flag.clone();
+        ctx.progress = Arc::new(move |step, _, _| {
+            if step == "Reading the drawing" {
+                flag.cancel();
+            }
+        });
+        assert_eq!(package(&refused, &ctx, &data), Err(MethodError::Cancelled));
+        assert_eq!(names(&out), ["keep.txt"]);
+        let _ = fs::remove_dir_all(&out);
+    }
+
+    /// A panic at any step of the build (the registry turns it into a fault) leaves nothing of the job either.
+    #[test]
+    fn a_panic_at_every_step_leaves_nothing_of_the_job() {
+        let data = Data::locate(None).expect("the repository's data folder");
+        for stop_at in [
+            "Planning the cutter's path: O",
+            "Writing file 1 of 1",
+            "Checking file 1 of 1",
+            "Rendering the milled board",
+        ] {
+            let out = scratch_out(&format!("panic-{}", stop_at.len()));
+            let mut ctx = Context::silent();
+            ctx.out_dir = Some(out.to_string_lossy().into_owned());
+            ctx.progress = Arc::new(move |step, _, _| {
+                assert!(step != stop_at, "a deliberate panic at {stop_at}");
+            });
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                package(&sign(), &ctx, &data)
+            }));
+            assert!(got.is_err(), "{stop_at}");
             assert_eq!(names(&out), ["keep.txt"], "{stop_at}");
             let _ = fs::remove_dir_all(&out);
         }
