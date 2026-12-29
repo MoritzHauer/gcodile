@@ -4552,7 +4552,7 @@
       "tool": "flat-4mm-2f",
       "depth": 8.8,
       "side": "outside",
-      "direction": "climb",
+      "direction": "conventional",
       "stepdown": 2.5,
       "feed": 800.0,
       "plunge": 300.0,

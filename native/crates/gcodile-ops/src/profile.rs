@@ -64,7 +64,8 @@ fn ring(spec: &ProfileSpec, radius: f64) -> Result<Vec<Point2>, OpsError> {
     if coords.is_empty() {
         return Err(too_small());
     }
-    let want_ccw = (spec.side != ProfileSide::Inside) == (spec.direction == CutDirection::Climb);
+    let want_ccw =
+        (spec.side != ProfileSide::Inside) == (spec.direction == CutDirection::Conventional);
     if (signed_area(&coords) > 0.0) != want_ccw {
         coords.reverse();
     }

@@ -8,7 +8,7 @@ import shapely
 from shapely.geometry import MultiPolygon, Point, Polygon, box
 
 from gcodile import Job, Stock, gcode, sweep, vcarve
-from gcodile.check import check
+from gcodile.check import check, vbit_engagement
 from gcodile.config import load_machine, load_tools
 from gcodile.inlay_model import VProfile
 from gcodile.job import resolved
@@ -81,11 +81,14 @@ def test_the_public_shape_is_carved_to_its_sections(tool_id, depth):
     spur, island, outside = sweep.heights_at(cuts, np.array([(52, 28.5), (31, 30), (10, 10)]))
     assert spur == pytest.approx(-profile.depth_for_width(1.0), abs=1e-4)
     assert island == 0 and outside == 0
-    # the checker agrees: no error, and no pass removes more than the stepdown
+    # the checker agrees: no error, and no move removes more than the stepdown
     tool = TOOLS[tool_id]
     findings = check(prog, MACHINE, STOCK, tool, tool.presets["wood"], strict_inlay=True)
     assert not [f.text for f in findings if f.level != "INFO"]
-    assert any("Deepest V-bit cut per pass 0.50 mm" in f.text for f in findings)
+    # Measured move by move: the checker's own number may be up to ENGAGE_TOL higher, as it judges moves in batches
+    # and splits only a batch above stepdown + ENGAGE_TOL (`sweep.engagement`).
+    stepdown = tool.presets["wood"].stepdown
+    assert vbit_engagement(prog, STOCK, tool, stepdown)[0] == pytest.approx(stepdown, abs=1e-4)
 
 
 @pytest.mark.parametrize("tool_id,depth", BITS)

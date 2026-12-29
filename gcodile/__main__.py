@@ -221,7 +221,8 @@ def _plate_parser(sub) -> None:
     p = cs.add_parser("set", help="plate settings, e.g. measured=8.15 width=250 cut_tool=flat-4mm-2f feed=")
     proj(p)
     pairs(p, "name, machine, width, length, material, thickness, measured, cut_tool, stepdown, feed, plunge, "
-             "overcut, tab_spacing (empty = the tool's preset), laser_machine (empty = the first LightBurn laser), "
+             "overcut, tab_spacing (empty = the tool's preset), direction (conventional, climb), "
+             "laser_machine (empty = the first LightBurn laser), "
              "order (mill-first, laser-first), squared, marks (yes/no), mode (plate, layers)")
     p = cs.add_parser("colour", help="a colour's operation, e.g. C02 op=mill-pocket depth=3")
     proj(p)

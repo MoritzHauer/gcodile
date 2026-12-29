@@ -73,8 +73,9 @@ schema_enum! {
 }
 
 schema_enum! {
-    /// Milling direction (`ProfileSpec.direction`).
-    CutDirection { Climb => "climb", Conventional => "conventional" }
+    /// How a tooth meets the wall that stays (`ProfileSpec.direction`, `PocketSpec.direction`), for a spindle that
+    /// turns clockwise. Conventional: outside contours counter-clockwise, pocket walls clockwise. Climb: the reverse.
+    CutDirection { Conventional => "conventional", Climb => "climb" }
 }
 
 schema_enum! {

@@ -541,7 +541,7 @@ fn measure(case: &Case, lib: &LibraryData) -> Option<Measured> {
 fn pocket_matches_the_python_engine() {
     let lib = library();
     let cases = cases();
-    assert_eq!(cases.len(), 32);
+    assert_eq!(cases.len(), 33);
     let mut failed = Vec::new();
     for case in &cases {
         let Some(m) = measure(case, &lib) else {

@@ -500,7 +500,7 @@ fn read(source: &str, expected_id: Option<&str>) -> Result<Dialect, DialectError
             ));
         }
     }
-    if pre_words.iter().any(|(l, _)| matches!(*l, 'X' | 'Y' | 'Z')) {
+    if pre_words.iter().any(|(l, _)| matches!(*l, 'X'..='Z')) {
         return bad("program.preamble must not move: the first move is a vertical G0 Z<safe>");
     }
     for (code, why) in [(20.0, "inches"), (91.0, "relative moves")] {

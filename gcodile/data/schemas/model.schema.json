@@ -779,8 +779,8 @@
         "direction": {
           "type": "string",
           "enum": [
-            "climb",
-            "conventional"
+            "conventional",
+            "climb"
           ]
         },
         "stepdown": {
@@ -879,6 +879,13 @@
         },
         "label": {
           "type": "string"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "conventional",
+            "climb"
+          ]
         },
         "link_clearance": {
           "type": "number"

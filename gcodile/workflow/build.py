@@ -99,7 +99,7 @@ def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, pict
     out = p.out / mid
     stack = Stack(p.name, machine, [], material="multiplex", cut_tool=p.mill.cut_tool, overcut=p.mill.overcut,
                   stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm, margin=p.mill.margin,
-                  air_frame=p.mill.air_frame)
+                  direction=p.mill.direction, air_frame=p.mill.air_frame)
     parts, todo = [], []
     cut_r = tools[p.mill.cut_tool].radius if p.mill.cut_tool in tools else 2.0
     for r, m in group:
@@ -116,7 +116,7 @@ def _build_mill(p: Project, mid: str, group, rows, planes, stack_png: Path, pict
                                                           f"({g.area:.0f} mm²)"))
                 continue
             layer.pockets.append(Pocket(g, tool, depth_, stepdown=p.mill.stepdown, feed=p.mill.feed,
-                                        plunge=p.mill.plunge, rpm=p.mill.rpm, label=label))
+                                        plunge=p.mill.plunge, rpm=p.mill.rpm, direction=p.mill.direction, label=label))
         try:
             job, (dx, dy) = stack.layer_job(layer, r.number)
             for op in job.operations:
@@ -299,7 +299,7 @@ def _rel(p: Project, path: Path | None) -> str | None:
 
 def _jsonable(o):
     if isinstance(o, Finding):
-        return {"level": o.level, "text": o.text}
+        return {"level": o.level, "text": o.text, **({"code": o.code} if o.code else {})}
     if isinstance(o, dict):
         return {k: _jsonable(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):

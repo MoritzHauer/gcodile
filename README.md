@@ -26,7 +26,8 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
                                            # --arcs: G2/G3 for runs of short cuts on an arc)
 .venv/bin/gcodile app projects/waves       # the image workflow in the browser (127.0.0.1)
 .venv/bin/gcodile app projects/fish        # a code project in the browser: settings, redraw objects, motion
-.venv/bin/gcodile app                      # "New project" -> plate: icons and letters on a board, colours = operations
+.venv/bin/gcodile app                      # "New project" -> plate: icons and letters on a board, colours = operations;
+                                           # "Milling guide": speeds, depths, cutters, materials, faults, in pictures
 .venv/bin/gcodile inlay tests/fixtures/inlay-notch.json --out /tmp/notch   # V-carve inlay: pocket and plug
 .venv/bin/python -m pytest -q                     # without the slow tests; all: -m "not bench" (nightly in CI)
 ```
@@ -220,9 +221,10 @@ tip included. A shape wider than the bit carves at its depth limit is refused an
 
 | Path | Contents |
 |---|---|
-| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow/`: state, geometry, suggestions, checks, steps, build, views), code projects' settings and redrawn objects (`params.py`, `code.py`), plates (`plate.py`), local machine settings (`settings.py`) and the web app for all of them (`app.py`, `app.html`) |
+| `gcodile/` | The toolchain: geometry, operations, post-processor, G-code reader, checks, simulation, reports; image tracing, the workflow (`workflow/`: state, geometry, suggestions, checks, steps, build, views), code projects' settings and redrawn objects (`params.py`, `code.py`), plates (`plate.py`), local machine settings (`settings.py`) and the web app for all of them (`app.py`, `app.html`), with the milling guide (`guide.py`, `guide.html`) |
 | `gcodile/laser/` | Laser: hand-off SVG for LightBurn and its reader, checker, burn simulation, laser jobs and nesting |
 | `gcodile/data/machines/` | Machine profiles: general part + `[mill]` or `[laser]` section |
+| `gcodile/data/guide/` | `milling.toml`: the facts behind the milling guide (chip ranges with their sources, materials, faults) |
 | `gcodile/data/tools/` | `mill.toml`: cutters (feeds, speeds, which ones the owner has); `materials.toml`: sheet materials and thicknesses in stock, board size; `motifs/`: the shared motif library; `icons/` and `fonts/`: bundled icon sets and fonts with their licences (fetched by `scripts/fetch_bundled.py`) |
 | `projects/<name>/` | One project = `job.py` (with `params.json` and `overrides/` once something is adjusted), or `project.json` for a workflow project; `out/` is generated locally and gitignored (only the heart example is committed) |
 | `private/<name>/` | Personal projects (gifts, names, dates), built the same way; the whole folder is gitignored |

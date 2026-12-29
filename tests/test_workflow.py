@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from shapely.geometry import Point, box
 from shapely.ops import unary_union
 
-from gcodile import Stock, gcode, sim
+from gcodile import Stack, Stock, gcode, sim
 from gcodile import workflow as wf
 from gcodile.config import load_machine, load_tools
 from gcodile.laser import read_svg
@@ -395,6 +395,21 @@ def test_image_rpm_and_all_speeds_reach_layer_and_sheet_files(tmp_path):
         assert "18000" in (nc.parent / "SETUP.md").read_text()
     wf.set_settings(p, mill={"rpm": ""})
     assert wf.load(p.folder).mill.rpm is None
+
+
+def test_direction_setting_reaches_the_mill_jobs(project, monkeypatch):
+    p = project
+    wf.suggest(p, "layers", count=3)
+    wf.set_settings(p, mill={"direction": "climb"})
+    assert wf.load(p.folder).mill.direction == "climb"
+    with pytest.raises(wf.WorkflowError, match="direction"):
+        wf.set_settings(p, mill={"direction": "up"})
+    seen = []
+    real = Stack.layer_job
+    monkeypatch.setattr(Stack, "layer_job", lambda *a, **k: seen.append(real(*a, **k)) or seen[-1])
+    assert wf.simulate(p)["report"]["errors"] == 0
+    ops = [op for job, _ in seen for op in job.operations]
+    assert {type(op).__name__ for op in ops} == {"Pocket", "Profile"} and {op.direction for op in ops} == {"climb"}
 
 
 def test_air_frame_setting_reaches_the_mill_files(project):

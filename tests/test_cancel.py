@@ -223,18 +223,23 @@ def test_cancelled_vcarve_stops_soon(tmp_path):
     assert nc_files(tmp_path) == []
 
 
-@pytest.mark.parametrize("after", [1.0, 4.0, 12.0])
-def test_cancelled_bench_vcarve_stops_within_a_bounded_time(after, tmp_path):
-    """The bench's b2-vcarve-clear (about 20 s in Python), cancelled while it plans (1 s, 4 s) and while it checks
-    the V-bit's file (12 s). The bound is the longest step that cannot be interrupted, not the checks: in pure
-    Python that is one GEOS call over the whole floor (`_floor_rows`, `reached`) or one matplotlib preview, about
-    1.5 s on an idle machine (2026-12-20); twice the budget leaves room for a loaded one."""
+@pytest.mark.parametrize("step,after", [("Planning", 1.0), ("Planning", 4.0), ("Checking file 2", 1.0)])
+def test_cancelled_bench_vcarve_stops_within_a_bounded_time(step, after, tmp_path):
+    """The bench's b2-vcarve-clear (11 to 20 s in Python), cancelled while it plans and while it checks the V-bit's
+    file: `after` seconds into the step, so that a fast machine is not done before the cancel. The bound is the
+    longest step that cannot be interrupted, not the checks: in pure Python that is one GEOS call over the whole
+    floor (`_floor_rows`, `reached`) or one matplotlib preview, about 1.5 s on an idle machine (2026-12-20); twice
+    the budget leaves room for a loaded one."""
     token = CancelToken()
     at = {}
     timer = threading.Timer(after, lambda: (at.setdefault("t", time.perf_counter()), token.cancel()))
-    timer.start()
+
+    def progress(name: str, _cutter: str | None) -> None:
+        if name.startswith(step):
+            timer.start()
+
     with pytest.raises(Cancelled):
-        build_job(golden_job("b2-vcarve-clear"), tmp_path, view3d=False, cancel=token)
+        build_job(golden_job("b2-vcarve-clear"), tmp_path, view3d=False, progress=progress, cancel=token)
     stopped = time.perf_counter()
     timer.join()
     assert stopped - at["t"] < 3.0, f"stopped {stopped - at['t']:.2f} s after the cancel"

@@ -27,6 +27,9 @@ if TYPE_CHECKING:
 
 RETRACT = 1.0  # mm above stock top where rapids stop and feed moves begin
 SEAM = 1e-4     # mm: hairline gaps between a pocket and its relief are closed (Pocket.cutting_shape)
+# How a tooth meets the wall that stays, for a spindle that turns clockwise (M3). conventional: it starts at zero
+# thickness and leaves thick; outside contours run counter-clockwise, pocket walls clockwise. climb: the reverse.
+DIRECTIONS = ("conventional", "climb")
 TIE = 1e-9      # mm: distances and coordinates this close count as equal in Pocket's canonical order
 
 
@@ -36,6 +39,12 @@ class Tabs:
     count: int = 4
     width: float = 6.0   # mm, width of the remaining material bridge
     height: float = 1.5  # mm, measured from the stock bottom
+
+
+def _climbs(op: Profile | Pocket) -> bool:
+    if op.direction not in DIRECTIONS:
+        raise InputError(f"{op.label}: direction {' or '.join(DIRECTIONS)}, not {op.direction!r}")
+    return op.direction == "climb"
 
 
 @dataclass
@@ -49,7 +58,7 @@ class Profile:
     tool: str
     depth: float                 # mm below stock top (positive)
     side: str = "outside"        # "outside" | "inside" | "on"
-    direction: str = "climb"     # "climb" | "conventional"
+    direction: str = "conventional"   # DIRECTIONS
     stepdown: float | None = None   # max. depth per pass, spread evenly
     feed: float | None = None
     plunge: float | None = None
@@ -119,7 +128,7 @@ class Profile:
         if geom.is_empty or geom.geom_type != "Polygon":
             raise InputError(f"{self.label}: contour is too small for the tool or falls apart")
         ring = geom.exterior
-        want_ccw = (self.side != "inside") == (self.direction == "climb")
+        want_ccw = (self.side != "inside") != _climbs(self)
         coords = np.array(ring.coords)[:-1]
         if ring.is_ccw != want_ccw:
             coords = coords[::-1]
@@ -132,8 +141,8 @@ class Pocket:
     """Clear an area to a depth. Holes in the shape are islands and stay standing.
 
     Offset strategy: rings parallel to the wall, innermost first, each ring `stepover` x tool
-    diameter further out, the wall last. Climb milling (M3 spindle): walls clockwise, islands
-    counter-clockwise. Every depth level is entered with a ramp along its first ring.
+    diameter further out, the wall last. Walls run clockwise and islands counter-clockwise (conventional), or
+    the reverse with `direction="climb"`. Every depth level is entered with a ramp along its first ring.
     `shape` is the finished pocket boundary, never a tool centre line. Builds can extend
     machining into a later through-cut's kerf or beyond the stock edge (prepare_pockets).
     Other sharp inside corners stay uncut. Feed links lift `link_clearance` above the
@@ -158,6 +167,7 @@ class Pocket:
     rpm: int | None = None
     ramp_length: float = 10.0
     label: str = "pocket"
+    direction: str = "conventional"   # DIRECTIONS
     link_clearance: float = 0.2   # mm above the current floor between rings; 0 restores floor links
     open_edges: bool = True
     clearance: BaseGeometry | None = field(default=None, repr=False)  # derived by prepare_pockets
@@ -188,11 +198,12 @@ class Pocket:
         if not 0 <= self.link_clearance <= safe:
             raise InputError(f"{self.label}: link clearance must be between 0 and safe Z ({safe:g} mm)")
 
+        turn = 1.0 if _climbs(self) else -1.0  # orient(): 1 = walls counter-clockwise, islands clockwise
         shape = self.cutting_shape()
         area = shape.buffer(-tool.radius, quad_segs=16)  # where the tool centre may go
         if area.is_empty:
             raise InputError(f"{self.label}: no part of the pocket is wide enough for {tool.id}")
-        regions: list[Polygon] = [orient(p, sign=-1.0) for p in getattr(area, "geoms", [area]) if p.area >= 1e-9]
+        regions: list[Polygon] = [orient(p, sign=turn) for p in getattr(area, "geoms", [area]) if p.area >= 1e-9]
         regions.sort(key=cmp_to_key(_cmp_regions))  # left-top first, not in GEOS's order
         rings: list[list[tuple[int, np.ndarray]]] = [[] for _ in regions]  # per region: (offset no, points)
         k = 0
@@ -204,7 +215,7 @@ class Pocket:
             for poly in getattr(g, "geoms", [g]):
                 if poly.is_empty or poly.area < 1e-9:  # degenerate buffer leftovers
                     continue
-                poly = orient(poly, sign=-1.0)  # walls clockwise, islands counter-clockwise
+                poly = orient(poly, sign=turn)
                 inner = poly.representative_point()
                 home = min(range(len(regions)), key=lambda i: regions[i].distance(inner))
                 for ring in (poly.exterior, *poly.interiors):
@@ -336,7 +347,7 @@ class Trace:
     The cut order is canonical, a rule of the geometry alone, not of the order or direction the lines come in (a
     plate's strokes come from GEOS, which nodes them and splits them at every crossing), so `gcodile-ops` can follow
     it. Values within `TIE` count as equal, as in Pocket.
-    - A closed line runs counter-clockwise (as a climb Profile on the line) from its left-most, top-most point;
+    - A closed line runs counter-clockwise (as a conventional Profile on the line) from its left-most, top-most point;
       an open line is entered at its nearer end, the left-top one of equally near ends.
     - The first move goes to the left-top one of these entry points (both ends of every open line, the start of
       every closed one); the next line is the nearest one, of equally near lines the one entered left-top first,

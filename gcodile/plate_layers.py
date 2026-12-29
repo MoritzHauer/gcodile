@@ -309,7 +309,7 @@ def make(p: Plate) -> Made:
     general = settings.findings(p.machine, tool_ids)
     skip = {(f.level, f.text) for f in general} | {("WARNING", NOTHING)}
     subs, fixes, layers = {}, [], {}
-    by_text: dict[tuple[str, str], list[str]] = {}  # the same finding on several layers is said once
+    by_text: dict[tuple[str, str, str], list[str]] = {}  # the same finding on several layers is said once
     names = {ly.id: ly.name for ly in p.layers}
     laser = laser_machine(p)
     back = None  # the back layer's outline: a layer without one of its own takes it
@@ -332,7 +332,7 @@ def make(p: Plate) -> Made:
                               f"frame"))
         for f in fs:
             if (f.level, f.text) not in skip:
-                by_text.setdefault((f.level, f.text), []).append(ly.name)
+                by_text.setdefault((f.level, f.text, f.code), []).append(ly.name)
         fixes += [x for x in fx if x["op"] != "plate"]
         shape = res.part if res.cut else back or res.stock
         back = back or shape
@@ -348,14 +348,15 @@ def make(p: Plate) -> Made:
             ops = plate_job(sp, res).operations if machine.kind == "mill" else []
             layers[ly.id] = Layer(ly.name, sp.thickness, shape, color=color, material=sp.stock.material,
                                   pockets=[op for op in ops if isinstance(op, Pocket)])
-    found = [Finding(level, f"layer{'s' * (len(on) > 1)} {', '.join(on)}: {text}") for (level, text), on in by_text.items()]
+    found = [Finding(level, f"layer{'s' * (len(on) > 1)} {', '.join(on)}: {text}", code)
+             for (level, text, code), on in by_text.items()]
     try:
         for ly in p.layers:
             layers[ly.id] = replace(layers[ly.id], motion=_motion(ly, names))
         stack = Stack(p.slug, machine, [tuple(layers[ly.id] for ly in pl) for pl in planes(p)],
                       material=p.stock.material, cut_tool=p.mill.cut_tool, overcut=p.mill.overcut,
                       stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm,
-                      tab_spacing=p.mill.tab_spacing, air_frame=p.mill.air_frame,
+                      direction=p.mill.direction, tab_spacing=p.mill.tab_spacing, air_frame=p.mill.air_frame,
                       notes=["Made on the plate workbench: change it in the app (`gcodile app`) or with "
                              "`gcodile plate`, then build again."])
         resolved, derived = stack.resolve()

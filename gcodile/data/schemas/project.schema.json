@@ -70,6 +70,7 @@
             "feed": {"type": "number"},
             "plunge": {"type": "number"},
             "rpm": {"type": ["integer", "null"]},
+            "direction": {"type": "string", "enum": ["conventional", "climb"]},
             "overcut": {"type": "number"},
             "margin": {"type": "number"},
             "round": {"type": "boolean"},
@@ -165,6 +166,7 @@
             "feed": {"type": ["number", "null"]},
             "plunge": {"type": ["number", "null"]},
             "rpm": {"type": ["integer", "null"]},
+            "direction": {"type": "string", "enum": ["conventional", "climb"]},
             "overcut": {"type": "number"},
             "tab_spacing": {"type": "number"},
             "air_frame": {"type": "boolean"}

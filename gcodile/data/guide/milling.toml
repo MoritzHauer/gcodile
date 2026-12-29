@@ -1,0 +1,184 @@
+# Facts behind the milling guide (`gcodile app`, page /guide): chip ranges, materials, cutters, faults.
+# The page adds the owner's own numbers from the machine profiles and tools/*.toml; no feed or speed is set here, and
+# nothing here changes a preset. Loaded by gcodile/guide.py, checked by tests/test_guide.py.
+#
+# [chip.<name>]: preset = key of a tool preset (tools/mill.toml); up_to = largest cutter diameter in mm it is for;
+#   low, high = chip thickness per tooth in mm (below low: more dust than chips; above high: high force).
+#   The first range of a preset whose up_to fits is used, so list them from small to large.
+# [cutters.<tool id>]: what the tool library does not hold. spiral = "up" | "down" | "compression";
+#   upcut_tip = length in mm of the part of a compression cutter that cuts upwards.
+# [findings]: finding code -> topic of the guide ("why?" in the app).
+# [materials.<id>]: stock = id in tools/materials.toml; force, heat, wear, tear = 0 (none) .. 3 (high).
+# [faults.<id>]: picture = chip | bend | spiral; bad, good = the state the picture shows; topic = where it is explained.
+
+schema = 1
+
+[chip.wood-small]
+preset = "wood"
+up_to = 3.2
+low = 0.013
+high = 0.028
+
+[chip.wood-medium]
+preset = "wood"
+up_to = 5.0
+low = 0.025
+high = 0.055
+
+[chip.wood-large]
+preset = "wood"
+up_to = 12.0
+low = 0.025
+high = 0.079
+
+[chip.aluminium-small]
+preset = "aluminium"
+up_to = 3.2
+low = 0.013
+high = 0.025
+
+[cutters.flat-4mm-2f]
+spiral = "compression"
+
+[direction]
+kept_edge = "conventional"   # how gcodile's default toolpaths cut the edge that stays
+
+[findings]
+"check.feed.above_preset" = "chip"
+"check.plunge.above_preset" = "depth"
+"check.spindle.out_of_range" = "chip"
+"check.cut.too_deep" = "depth"
+"check.depth.flute_length" = "depth"
+
+[materials.multiplex]
+title = "Plywood"
+stock = "multiplex"
+force = 2
+heat = 2
+wear = 3
+tear = 3
+text = "Every second layer runs across the grain. The thin top layer tears first, and the glue lines wear the edge."
+
+[materials.mdf]
+title = "MDF"
+stock = "mdf"
+force = 2
+heat = 2
+wear = 3
+tear = 1
+text = "No grain, so edges stay clean. It always makes fine dust, so dust is no warning sign here. Use extraction and a mask."
+
+[materials.solid]
+title = "Solid wood"
+force = 2
+heat = 2
+wear = 1
+tear = 2
+text = "Cuts cleanly along the grain and tears against it. Soft wood gets fuzzy as soon as the edge is dull."
+
+[materials.foam]
+title = "Rigid foam"
+force = 0
+heat = 2
+wear = 0
+tear = 1
+text = "Almost no force, so it can be cut deep. Polystyrene melts if the cutter rubs."
+
+[materials.plastic]
+title = "Plastics"
+force = 2
+heat = 3
+wear = 1
+tear = 1
+text = "Melts and welds itself to the cutter. Needs a slow spindle, thick chips and one tooth. The library has no preset yet."
+
+[materials.aluminium]
+title = "Aluminium"
+force = 3
+heat = 3
+wear = 2
+tear = 0
+text = "Sticks to the edge. Very shallow passes, one tooth, screwed down. No tape and no dust extraction."
+
+[faults.burn]
+title = "Burn marks"
+picture = "chip"
+topic = "chip"
+bad = { feed = 400, edge = 16 }
+good = { rpm = 14000, edge = 6 }
+cause = "The edge rubs. The chips are too thin to carry the heat away."
+fixes = ["Turn the speed dial down.", "Feed override back to 100 %, no higher.", "Still brown? The cutter is dull."]
+
+[faults.torn]
+title = "Torn top edge"
+picture = "spiral"
+topic = "cutters"
+bad = { spiral = "shallow" }
+good = { spiral = "compression" }
+cause = "The part of the cutter that lifts is cutting the top layer. That is an upcut, or a compression cutter in a pass shallower than its upcut tip."
+fixes = ["Masking tape along the cut line.", "Put the good face down and mirror the design.", "Compression cutter: one pass deeper than the upcut tip, if the library value allows it."]
+
+[faults.chatter]
+title = "Ripples and howling"
+picture = "bend"
+topic = "depth"
+bad = { out = 42 }
+good = { out = 25, depth = 2.5 }
+cause = "The cutter swings like a tuning fork and writes it into the wall."
+fixes = ["Clamp the cutter shorter.", "Less depth per pass.", "Check that the sheet cannot move."]
+
+[faults.breaks]
+title = "Cutter breaks"
+picture = "bend"
+topic = "depth"
+bad = { out = 40, broken = true }
+good = { out = 25, depth = 2.5 }
+cause = "Too long, too deep, or the slot is packed with chips."
+fixes = ["Clamp it shorter, less depth per pass.", "Extraction on, keep the slot clear.", "Ramp in instead of plunging. gcodile does this for you."]
+
+[faults.slips]
+title = "Cut gets deeper on its own"
+picture = "bend"
+topic = "cutters"
+bad = { slip = true }
+good = {}
+cause = "The upcut part pulls the cutter out of a loose or dirty collet."
+fixes = ["Stop. Clamp the cutter again and zero Z again.", "Clean the collet and the shank.", "Use the right collet size, clicked into the nut and tight."]
+
+[faults.size]
+title = "Slot too wide, part too small"
+picture = "bend"
+topic = "depth"
+bad = { out = 36 }
+good = { out = 25, depth = 2.5 }
+cause = "The cutter bends sideways or wobbles in the collet."
+fixes = ["Clean the collet and the shank.", "Clamp the cutter shorter.", "Mill a test slot and measure it."]
+
+[faults.melted]
+title = "Melted plastic on the cutter"
+picture = "chip"
+topic = "materials"
+bad = { feed = 350, edge = 14, material = "plastic" }
+good = { rpm = 10000, edge = 6, material = "plastic" }
+cause = "Rubbing heats the plastic until it welds itself to the edge."
+fixes = ["Speed dial far down.", "One tooth instead of two.", "Never stop in the cut with the spindle on."]
+
+[faults.worn]
+title = "Was clean, now it is not"
+picture = "chip"
+topic = "wear"
+bad = { edge = 32 }
+good = { edge = 6 }
+cause = "Same settings, worse edge: the cutter is worn. The glue in MDF and plywood does this."
+fixes = ["Clean off the resin and look at the edge.", "Change the cutter.", "Do not try to fix it with the settings."]
+
+# The sources were read as search excerpts (December 2026), not as whole pages: open them before relying on a number.
+[provenance]
+"chip.wood-small" = { flag = "VERIFY", note = "low: Carbide 3D forum, down to 0.0005 in for 1/8 in and smaller (community.carbide3d.com/t/5114); high: Amana Spektra compression 1/8 in, wood and plywood, 0.0011 in" }
+"chip.wood-medium" = { flag = "VERIFY", note = "low: Shapeoko CNC A to Z, 0.001 in, given for 1/4 in and larger; high: Stepcraft table, 4 mm in hardwood" }
+"chip.wood-large" = { flag = "VERIFY", note = "low: Shapeoko CNC A to Z, 0.001 in; high: Amana compression 1/4 in, wood and plywood, 0.0031 in at one diameter deep (a stiffer machine than a hobby gantry)" }
+"chip.aluminium-small" = { flag = "VERIFY", note = "Shapeoko CNC A to Z, 1/8 in: 0.0005 to 0.001 in" }
+"cutters.flat-4mm-2f" = { flag = "VERIFY", note = "the owner: up/down cut, read as compression; measure the upcut tip and add it as upcut_tip" }
+"direction.kept_edge" = { note = "from the toolpaths: outside contours run counter-clockwise, pocket walls clockwise, spindle clockwise (tests/test_guide.py holds this to ops.py)" }
+"materials" = { flag = "ESTIMATE", note = "general shop knowledge, rated by hand; no measurements" }
+"faults" = { flag = "ESTIMATE", note = "general shop knowledge; the numbers in bad and good only set the picture" }

@@ -13,7 +13,7 @@ the checks and the job steps in order.
 
 | Part | What it does |
 |---|---|
-| **Plate** (left) | Mill, material, nominal and **measured** thickness, stock size, cutter. Under "Overcut, tabs, feeds, air frame": the overcut into the spoilboard, the tab spacing, rpm, feed, plunge and stepdown (empty = the cutter's preset), and the **air frame** (each mill file first traces the outer bound of its cuts 3 mm above the board, nothing is cut, then waits 3 s: time to press stop). |
+| **Plate** (left) | Mill, material, nominal and **measured** thickness, stock size, cutter. Under "Overcut, tabs, feeds, direction, air frame": the overcut into the spoilboard, the tab spacing, rpm, feed, plunge and stepdown (empty = the cutter's preset), the cutting direction, and the **air frame** (each mill file first traces the outer bound of its cuts 3 mm above the board, nothing is cut, then waits 3 s: time to press stop). |
 | **Laser** (left) | Shown once a colour is a laser operation: the laser (the first that takes LightBurn files, or one you pick), and when both machines work the plate the order, the alignment marks and whether the board has a squared edge. See "Mill and laser" below. |
 | **Library** (left) | Icons (the motif libraries `gcodile/data/tools/motifs/` and `private/motifs/`, and the bundled icon sets, with a search and a "fits the cutter" filter), "Import an SVG…", letters (a font and the cap height in mm) and shapes (rectangle, circle, ellipse, hexagon, slot). Click one to place it in the middle, or drag it onto the plate. A new object gets the colour marked ● in the colour table. |
 | **Plate view** (middle) | Design: the objects in their colours, on a 10 mm grid, with the origin. Drag an object to move it (1 mm steps). Red hatching shows details narrower than the cutter, which are lost. Result: what the colours mill, worked out from the shapes. 3D: the same, tilted. |
@@ -175,11 +175,19 @@ To make a change for everybody, edit the shipped file in a commit instead.
 
 ### Project spindle speed
 
-Under **Overcut, tabs, feeds, air frame**, set **RPM** alongside the feeds. An empty RPM uses the selected cutter's
-library preset. The value is saved in the project's mill settings and applies to every mill operation,
+Under **Overcut, tabs, feeds, direction, air frame**, set **RPM** alongside the feeds. An empty RPM uses the selected
+cutter's library preset. The value is saved in the project's mill settings and applies to every mill operation,
 including alignment marks and files for layers and nested sheets. The G-code header and setup sheets
 state the rpm actually used. Existing projects without this field keep the library rpm.
 
 These project settings leave the library unchanged. Above-preset feed, plunge and stepdown warnings and
 machine spindle/feed limits and flute length errors remain active. Image projects offer the same RPM
 field in the **Process** step's mill settings.
+
+### Conventional or climb
+
+**Direction** in the same place says how the walls that stay are cut: outlines, holes and pockets, not grooves (a groove
+is cut both ways at once, one on each wall). `conventional` is the default. `climb` often leaves a cleaner edge, but the
+cutter can grab the part: clamp firmly and make a test cut first; the setup sheet says so too. Image projects have the
+same setting. In `job.py` it is `direction="climb"` on a `Profile` or a `Pocket`; on a `Stack` it covers the outlines,
+holes and motion tracks, and your own pockets keep theirs. The app's milling guide shows the difference.

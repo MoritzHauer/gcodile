@@ -12,15 +12,16 @@ from gcodile.model import Provenance
 ROOT = Path(__file__).resolve().parent.parent
 MACHINES_DIR = ROOT / "gcodile" / "data" / "machines"
 TOOLS_DIR = ROOT / "gcodile" / "data" / "tools"
+GUIDE_DIR = ROOT / "gcodile" / "data" / "guide"
 
 
 def _shipped_tomls() -> list[Path]:
-    return sorted(MACHINES_DIR.glob("*.toml")) + sorted(TOOLS_DIR.glob("*.toml"))
+    return sorted(MACHINES_DIR.glob("*.toml")) + sorted(TOOLS_DIR.glob("*.toml")) + sorted(GUIDE_DIR.glob("*.toml"))
 
 
 def test_every_shipped_profile_declares_schema_1_and_provenance():
     files = _shipped_tomls()
-    assert len(files) >= 5
+    assert len(files) >= 6
     for path in files:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
         assert raw.get("schema") == 1, f"{path.name}: missing or wrong schema version"

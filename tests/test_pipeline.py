@@ -145,6 +145,25 @@ def test_every_written_line_is_short(tmp_path):
     assert sum(line.startswith("(") for line in head[:12]) > 5  # the long comments, wrapped
 
 
+def test_climb_leaves_the_same_part_and_the_setup_sheet_warns(tmp_path):
+    """Climb runs the walls the other way round: the simulated floor is the same, and SETUP.md asks for a test cut."""
+    from shapely.geometry import box
+
+    from gcodile import Job
+    from gcodile.ops import Pocket, Profile, Tabs
+    floors = {}
+    for way in ("conventional", "climb"):
+        job = resolved(Job(name=way, machine=MACHINE, stock=Stock(100, 80, 6), operations=[
+            Pocket(box(25, 20, 55, 40), "flat-4mm-2f", 3, direction=way),
+            Profile(box(10, 10, 70, 50), "flat-4mm-2f", depth=6.8, tabs=Tabs(4, 6.0, 1.5), direction=way)]))
+        [out] = build(job, tmp_path / way)
+        assert not [f for f in out.findings if f.level == "ERROR"]
+        floors[way], _ = sim.simulate(gcode.parse(out.nc.read_text()), job.stock, out.tool, res=0.25)
+        assert ("test cut" in (tmp_path / way / "SETUP.md").read_text()) == (way == "climb")
+    a, b = floors["conventional"], floors["climb"]
+    assert (a < -6).any() and np.mean(np.abs(a - b) > 0.01) < 0.02   # only the tabs' slopes may differ
+
+
 def test_arc_extremes_are_points():
     prog = gcode.parse("G21 G90\nG0 X10 Y5\nG3 X30 Y5 I10 J0 F500\n")
     assert prog.points()[:, 1].min() == pytest.approx(-5)

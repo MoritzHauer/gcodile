@@ -13,6 +13,7 @@ from shapely.ops import unary_union
 
 from .. import drawing, motifs
 from ..config import load_machine
+from ..ops import DIRECTIONS
 from ..trace import load_image, render_trace
 from .geometry import _parse_layer, object_geom, resolve
 from .state import (
@@ -500,8 +501,8 @@ def add_motif(library: str, name: str, svg: str | bytes, by: str = "python") -> 
 
 
 def set_settings(p: Project, mill: dict | None = None, laser: dict | None = None, by: str = "python") -> dict:
-    """Step 4: project settings for the mill (cut tool, rpm, stepdown, feed, plunge, overcut, margin, round) and
-    the laser (burn preview mode, beam, dpi, power, burn factor; min_gap; margin)."""
+    """Step 4: project settings for the mill (cut tool, rpm, stepdown, feed, plunge, direction, overcut,
+    margin, round) and the laser (burn preview mode, beam, dpi, power, burn factor; min_gap; margin)."""
     for obj, cls, d in ((p.mill, MillSettings, mill or {}), (p.laser, LaserSettings, laser or {})):
         _known(cls, d, cls.__name__)
         for k, v in d.items():
@@ -512,6 +513,8 @@ def set_settings(p: Project, mill: dict | None = None, laser: dict | None = None
                     raise WorkflowError("rpm must be a positive integer") from None
                 if not math.isfinite(number) or number <= 0 or not number.is_integer():
                     raise WorkflowError("rpm must be a positive integer")
+            if cls is MillSettings and k == "direction" and v not in DIRECTIONS:
+                raise WorkflowError(f"direction: {' or '.join(DIRECTIONS)}, not {v!r}")
             setattr(obj, k, _cast(cls, k, v))
     changes = {**(mill or {}), **(laser or {})}
     _log(p, "settings", ", ".join(f"{k} {v}" for k, v in changes.items()), by)

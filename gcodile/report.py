@@ -77,6 +77,14 @@ def setup_sheet(job: Job, outputs: list[Output], milled: Milled | None = None) -
             "during the frame or the 3 s wait.",
             "",
         ]
+    if any(getattr(getattr(op, "op", op), "direction", "") == "climb" for op in job.operations):   # a Placed has .op
+        lines += [
+            "## Climb cut",
+            "- Outlines run clockwise and pocket walls counter-clockwise, for a spindle that turns clockwise. The cutter "
+            "can **grab and pull the part**: clamp it so that nothing can move.",
+            "- Not yet tried on this machine: make a **test cut** in scrap first.",
+            "",
+        ]
     if job.arcs:
         lines += [
             "## Arcs",

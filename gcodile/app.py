@@ -8,6 +8,8 @@ The page only shows that view and sends the user's decisions back, so everything
 same functions or the CLI.
 
   GET  /                                  the app
+  GET  /guide                             the milling guide (guide.html), no project needed
+  GET  /api/guide                         its facts and the cutters' numbers (gcodile.guide)
   GET  /api/projects                      image, code and plate projects under projects/ and private/
   GET  /api/view?project=projects/<name>  everything the app shows for a project
   POST /api/new      {"folder": "projects/<name>", "width": 200}             a new image project
@@ -41,12 +43,13 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import code, plate, plate_layers, plate_service, settings
+from . import code, guide, plate, plate_layers, plate_service, settings
 from . import workflow as wf
 from .config import ROOT
 from .problems import InputError
 
 PAGE = Path(__file__).with_name("app.html")
+GUIDE_PAGE = Path(__file__).with_name("guide.html")
 MAX_UPLOAD = 50 * 1024 * 1024
 FOLDER = re.compile(r"(projects|private)/[A-Za-z0-9][A-Za-z0-9._-]*")
 OPS: dict[str, Callable[..., dict]] = {  # operation -> workflow function; each takes the project first
@@ -229,6 +232,10 @@ def handler(app: App):
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             if url.path == "/":
                 return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            if url.path == "/guide":
+                return self.send(200, GUIDE_PAGE.read_bytes(), "text/html; charset=utf-8")
+            if url.path == "/api/guide":
+                return self.guard(guide.view)
             if url.path == "/api/projects":
                 return self.guard(lambda: {"projects": sorted(wf.projects(app.root) + code.projects(app.root)
                                                               + plate.projects(app.root),

@@ -107,6 +107,7 @@ class MillSettings:
     feed: float = 800.0
     plunge: float = 300.0
     rpm: int | None = None
+    direction: str = "conventional"         # how the walls that stay are cut: conventional | climb (ops.DIRECTIONS)
     overcut: float = 0.8                    # through cuts reach this far into the spoilboard
     margin: float = 15.0                    # stock around each part (the board to clamp, it does not move X0 Y0)
     round: bool = True                      # round each sheet to what the cut tool can make
