@@ -142,7 +142,7 @@ pub fn parse_with_arc_tol(text: &str, strict: bool, d: &Dialect, arc_tol: f64) -
                     }
                     prog.seen.insert(code);
                 }
-                'X' | 'Y' | 'Z' => {
+                'X'..='Z' => {
                     let i = match w.letter {
                         'X' => 0,
                         'Y' => 1,
@@ -268,7 +268,7 @@ fn strict_line(
     if has('G', 90.0) {
         state.g90 = true;
     }
-    if words.iter().any(|w| matches!(w.letter, 'X' | 'Y' | 'Z')) && !(state.g21 && state.g90) {
+    if words.iter().any(|w| matches!(w.letter, 'X'..='Z')) && !(state.g21 && state.g90) {
         bad("move before G21 and G90 are set");
     }
     if let Some((letter, value)) = state.end
