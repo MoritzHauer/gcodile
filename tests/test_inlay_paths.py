@@ -12,6 +12,7 @@ from shapely.geometry import LineString, Polygon, box
 from gcodile import check, gcode, inlay, inlay_package, medial, sweep
 from gcodile.config import Preset, Tool, load_machine, load_tools
 from gcodile.inlay_model import InlayProblem, VProfile, read_inlay
+from gcodile.model import inlay_budget
 
 MACHINE = load_machine("shapeoko-3-xxl")
 TOOLS = load_tools("mill")
@@ -126,7 +127,7 @@ def test_sections_of_a_flat_tip_are_exact(angle, tip):
     r0 = tip / 2
     for h in (0.0, 0.002, 0.01, 0.03, 0.1, 0.2, 0.4, 1.0, 2.0):
         ht = h * profile.tan
-        allowed = 2 * (ht + r0) * inlay.ARC + inlay.PLUG_CORNER * r0 + 1e-6    # the error budget's share
+        allowed = 2 * (ht + r0) * inlay_budget.ARC + inlay_budget.PLUG_CORNER * r0 + 1e-6    # the error budget's share
         exact = {which: exact_ell(r0, ht, which) for which in ("pocket", "plug", "common")}
         for ring in (ELL, ELL[2:] + ELL[:2], (ELL[4:] + ELL[:4])[::-1]):
             s = inlay.flat_tip_sections(Polygon(ring), profile, h)
