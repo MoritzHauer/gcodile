@@ -1,6 +1,7 @@
 //! Toolpaths to G-code text, as `gcodile/post.py`'s `to_gcode` and `air_frame`.
 
 use gcodile_dialect::Dialect;
+use gcodile_model::numeric::Hypot;
 use gcodile_model::{Move, PostContext, SpindleControl, Toolpath};
 
 use crate::PostError;
@@ -462,10 +463,10 @@ impl Writer<'_> {
         let (x0, y0) = (self.rd(x0), self.rd(y0));
         let (ex, ey) = (self.rd(e.x), self.rd(e.y));
         let (i, j) = (self.rd(arc.cx - x0), self.rd(arc.cy - y0));
-        if (ex - x0).hypot(ey - y0) < ARC_MIN_CHORD {
+        if (ex - x0).hypot_exact(ey - y0) < ARC_MIN_CHORD {
             return false;
         }
-        if (i.hypot(j) - (ex - x0 - i).hypot(ey - y0 - j)).abs() > ARC_RADIUS_MISMATCH {
+        if (i.hypot_exact(j) - (ex - x0 - i).hypot_exact(ey - y0 - j)).abs() > ARC_RADIUS_MISMATCH {
             return false;
         }
         // the turn as written: the same way round and no further than the fit

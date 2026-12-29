@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 
 use gcodile_model::Move;
+use gcodile_model::numeric::Hypot;
 
 use crate::canonical::{TIE, left_top};
 
@@ -288,7 +289,7 @@ impl Nodes {
 }
 
 fn dist2(a: [f64; 2], b: [f64; 2]) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
+    (a[0] - b[0]).hypot_exact(a[1] - b[1])
 }
 
 /// Cut 3D polylines (final heights, ends that touch are joined) level by level as closed walks, as

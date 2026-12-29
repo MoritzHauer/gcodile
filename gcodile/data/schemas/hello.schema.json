@@ -4,7 +4,7 @@
   "title": "gcodile engine.hello result",
   "description": "The result of the protocol v3 method `engine.hello` (`gcodile/engine/hello.py`; protocol-v3.md \"engine.hello\", ADR 0011): today's handshake object (what `gcodile engine` without arguments prints, `package.handshake()`; ADR 0006) plus the v3 keys. The old keys keep their old meaning: `reads` stays the list of job versions, so installed extensions keep working; the map of all documents is `documents`. Additive within protocol 3: readers ignore keys they do not know. This schema is strict (no unknown keys) so the engine's tests notice any change.",
   "type": "object",
-  "required": ["protocol", "protocols", "engine", "format", "reads", "progress", "settings", "vbits", "documents", "capabilities"],
+  "required": ["protocol", "protocols", "engine", "format", "reads", "progress", "vbits", "documents", "capabilities"],
   "additionalProperties": false,
   "properties": {
     "protocol": {"const": "gcodile", "description": "The protocol's name."},
@@ -15,7 +15,7 @@
     "reads": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1},
               "description": "Handshake: the job.json versions `gcodile package` reads (1 and 2; documents.job adds 3, which engine call and serve read)."},
     "progress": {"const": true, "description": "Handshake: `gcodile package --progress` exists."},
-    "settings": {"type": "integer", "minimum": 1, "description": "Handshake: the version of `gcodile settings` (ADR 0008)."},
+    "settings": {"type": "integer", "minimum": 1, "description": "Handshake: the version of `gcodile settings` (ADR 0008); absent when the engine has no settings (the Rust engine)."},
     "vbits": {
       "type": "array",
       "description": "Handshake: the V-bits of the mill machines' cutter libraries, in library order.",
@@ -35,8 +35,8 @@
     },
     "documents": {
       "type": "object",
-      "description": "Every document this engine reads, with its versions. An engine lists only what it has (a build without the inlay lists no `pair`).",
-      "required": ["job", "settings"],
+      "description": "Every document this engine reads, with its versions. An engine lists only what it has (a build without the inlay lists no `pair`, an engine without `gcodile settings` no `settings`).",
+      "required": ["job"],
       "additionalProperties": false,
       "properties": {
         "job": {"$ref": "#/$defs/versions"},

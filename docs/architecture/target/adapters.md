@@ -215,34 +215,42 @@ routine can use billions. So the component's manifest asks for raised limits, an
 bench cases built for WebAssembly before release. Results stay under 1 MiB because previews travel as files
 ([protocol-v3.md](protocol-v3.md#previews-as-data)).
 
-**Measured envelope (phase 5a, 2026-12-21, ESTIMATE for other hosts).** The zero-WASI component's whole-job `build`
+**Measured envelope (phase 5a and 5b, 2026-12-21, ESTIMATE for other hosts).** The zero-WASI component's whole-job `build`
 (no fuel or memory cap, Wasmtime 51.0.1, Intel Core i5-6200U; every answer held to its golden; table and method in
 [07-deployment.md](../07-deployment.md#whole-jobs-in-the-component-phase-5a)):
 
 | Case | Checker on: fuel / peak memory / time | Checker off (`check: false`) |
 |---|---|---|
-| B1 `heart-profile` | 148.5 M / 2.9 MiB / 0.02 s | 121.0 M / 2.2 MiB / 0.02 s |
-| `star-clear` | 45.3 G / 97.9 MiB / 5.1 s | 43.0 G / 88.1 MiB / 4.9 s |
-| B2-plain | **32.3 G** / 24.5 MiB / 4.8 s | 11.3 G / 24.5 MiB / 1.6 s |
-| B2-clear | **111.8 G** / 52.4 MiB / 13.9 s | 95.6 G / 47.8 MiB / 11.6 s |
+| B1 `heart-profile` | 143.2 M / 2.9 MiB / 0.02 s | 116.3 M / 2.2 MiB / 0.02 s |
+| `star-clear` | 40.3 G / 97.9 MiB / 4.6 s | 39.2 G / 88.1 MiB / 4.4 s |
+| B2-plain | **15.3 G** / 24.5 MiB / 2.2 s | 7.4 G / 24.5 MiB / 1.0 s |
+| B2-clear | **85.6 G** / 52.4 MiB / 10.2 s | 78.5 G / 47.8 MiB / 9.0 s |
 
-Memory fits the 128 MiB ceiling everywhere, so a manifest that asks for 128 MiB covers every measured case. Fuel does
-not: no case, not even B1, fits the 10 M default. After the checker was made cheaper (2026-12-21, the engagement
+(Before the cheaper generators of phase 5b: B1 148.5 M / 121.0 M, `star-clear` 45.3 G / 43.0 G, B2-plain 32.3 G /
+11.3 G and B2-clear **111.8 G** / 95.6 G, 13.9 s / 11.6 s.)
+
+Memory fits the 128 MiB ceiling everywhere, so a manifest that asks for 128 MiB covers every measured case. Fuel
+does not fit the 10 M default: no case, not even B1, does. With the checker made cheaper (2026-12-21, the engagement
 prunes pairs that cannot lower a cell and evaluates the rest with the move's constants hoisted, every finding
-identical; was 115.1 G and 228.0 G with the checker on), **B2-plain is within the 100 G ceiling with the checker on
-(32.3 G) and B2-clear is not (111.8 G, 1.12x)**; both are within the 30 s command ceiling on this CPU (4.8 s and 13.9 s).
-With `check: false` all five are under the fuel ceiling, B2-clear at 95.6 G (95.6 % of it, so a slower or different
-build of the same code has little room). The checker is 21.0 G of B2-plain and 16.3 G of B2-clear; as its own call it
-costs 21.8 G / 3.4 s on B2-plain's file and 17.1 G / 2.8 s on B2-clear's V-bit file with the end mill's file as
-`before` (was 104.6 G / 14.9 s and 133.3 G). The jobs of the sizes above take a raised manifest request in any case.
+identical; was 115.1 G and 228.0 G with the checker on) and then the generators and the `hypot` of `wasm32` made
+cheaper (phase 5b, 2026-12-21, every G-code byte and finding identical, [07-deployment.md](../07-deployment.md#whole-jobs-in-the-component-phase-5a)),
+**every case is within the 100 G ceiling with the checker on, B2-plain at 15.3 G and B2-clear at 85.6 G (14 % under
+it)**; both are within the 30 s command ceiling on this CPU (2.2 s and 10.2 s). With `check: false` B2-clear is 78.5 G.
+The checker is 7.9 G of B2-plain and 7.0 G of B2-clear; as its own call it costs 8.7 G / 1.4 s on B2-plain's file and
+7.8 G / 1.2 s on B2-clear's V-bit file with the end mill's file as `before` (was 104.6 G / 14.9 s and 133.3 G). The jobs
+of the sizes above take a raised manifest request in any case.
 
-**Decided (owner, 2026-12-21): two calls for a job over the ceiling; cheaper generators in phase 5b.** B2-clear with
-the checker on is 11.8 % over the fuel ceiling, because its generators take 95.6 G. The in-app route runs such a job
-as `build` with `check: false` (95.6 G) and then the independent checker as its own call (17.1 G for B2-clear's V-bit
-file, 21.8 G for B2-plain's), so each call is within the ceiling. B2-plain (32.3 G) and every smaller job fit in one
-call. The headroom of the first call is small (about 4 %), so phase 5b makes the generators cheaper (the floor
-clearing, the medial walk and the writer; [roadmap.md](roadmap.md), phase 5b) until B2-clear fits in one call. The
-manifest asks for 128 MiB of memory and the 100 G fuel ceiling.
+**Decided (owner, 2026-12-21): two calls for a job over the ceiling; cheaper generators in phase 5b. Result of 5b's
+cheaper generators (2026-12-21): B2-clear fits in one call.** B2-clear with the checker on was 11.8 % over the fuel
+ceiling, because its generators took 95.6 G; the in-app route was to run such a job as `build` with `check: false` and
+then the independent checker as its own call. The generators are now 78.5 G and the whole job 85.6 G, so the in-app
+route runs B2-clear and everything smaller (B2-plain 15.3 G) as one `build` call with the checker on. The headroom is
+14 %, short of the 80 G (20 %) aimed for, and it is measured with Wasmtime 51's default metering (one unit per
+operator) on this build of the component; a job larger than B2-clear (more text or a deeper
+floor, whose generators grow with the V-carving's area and moves) can still pass the ceiling, and for those the
+two-call route stays the fallback: `build` with `check: false`, then `check` as its own call (7.8 G for B2-clear's
+V-bit file, 8.7 G for B2-plain's), each within the ceiling. The manifest asks for 128 MiB of memory and the 100 G fuel
+ceiling.
 
 **Entry gate for the in-app route (phase 5b):**
 - in-app scope is confirmed (OD1);

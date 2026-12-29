@@ -10,6 +10,7 @@
 use std::f64::consts::PI;
 
 use gcodile_model::Move;
+use gcodile_model::numeric::Hypot;
 
 /// mm: an arc stays this close to the moves it replaces (Grbl's own `$12` default).
 pub const ARC_TOL: f64 = 0.002;
@@ -136,7 +137,10 @@ pub fn arc_through(pts: &[[f64; 3]], tol: f64) -> Option<(f64, f64, bool)> {
     let (sb, sm) = (dot2(ab), dot2(am));
     let cx = a[0] + (am[1] * sb - ab[1] * sm) / den;
     let cy = a[1] + (ab[0] * sm - am[0] * sb) / den;
-    let dist: Vec<f64> = pts.iter().map(|p| (p[0] - cx).hypot(p[1] - cy)).collect();
+    let dist: Vec<f64> = pts
+        .iter()
+        .map(|p| (p[0] - cx).hypot_exact(p[1] - cy))
+        .collect();
     let r = dist[0];
     if r > ARC_MAX_R {
         return None;
@@ -163,7 +167,7 @@ pub fn arc_through(pts: &[[f64; 3]], tol: f64) -> Option<(f64, f64, bool)> {
         return None;
     }
     let bulge = np_max(pts.windows(2).map(|w| {
-        let half = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) / 2.0;
+        let half = (w[1][0] - w[0][0]).hypot_exact(w[1][1] - w[0][1]) / 2.0;
         let sq = r * r - half * half;
         // np.maximum(sq, 0.0) keeps a NaN
         r - (if sq >= 0.0 || sq.is_nan() { sq } else { 0.0 }).sqrt()

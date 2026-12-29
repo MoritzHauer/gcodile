@@ -219,7 +219,7 @@ no Python metric, no `bench/baseline.json` row, no guard; the ADR's decision tex
 
 ### Whole-job times in WebAssembly
 
-Time gate B of the table above, measured in the release `gcodile_wasm.wasm` (2,591,422 bytes, zero imports) under
+Time gate B of the table above, measured in the release `gcodile_wasm.wasm` (2,627,366 bytes, zero imports) under
 Node 20 by `native/crates/gcodile-wasm/node/run_jobs.mjs --all --runs 3`. The nightly Bench workflow's `wasm-jobs` job
 runs it without `--runs` as the hard time gate; CI's `rust-wasm` job runs it on every push with `--time-warn`, so parity
 fails a push but a case over its budget only warns there (owner decision 2026-12-14: runner speed varies).
@@ -228,25 +228,34 @@ A case is one call of the `build` kernel from the recorded `input.json` (a `JobS
 checker on every file after the earlier ones (`gcodile-verify`), including the request's and the answer's JSON. It
 leaves out what `build_job` also does and the bench's whole job therefore includes: the simulation previews (PNG),
 the milled-result analysis, the SVG and `SETUP.md`. One warm instance, the best of three runs (the instance has
-cut the case before), measured **2026-12-14** (the B2, star-clear rows re-measured **2026-12-21**, `--runs 3`, after the checker was made cheaper) on an Intel Core i5-6200U (2.3 GHz, 4 threads, one used), Linux, Node
+cut the case before), measured **2026-12-14** (all rows re-measured **2026-12-21**, `--runs 3`, after the checker and the generators were made cheaper, phase 5b) on an Intel Core i5-6200U (2.3 GHz, 4 threads, one used), Linux, Node
 v20.19.2. **ESTIMATE** for any other host: CI's runners differ and a case near its budget can fail there.
 
 | Case | Kind | Moves | Whole job | Of it without the checker | Budget (Q3) | Verdict |
 |---|---|---:|---:|---:|---:|---|
-| B1, `heart-profile` | profile | 2,251 | 0.06 s | 0.03 s | 5 s | within |
-| `pocket-and-trace` | 5 pockets, profile, trace | 4,374 | 0.12 s | 0.12 s | 5 s | within |
-| `star-clear` | V-carve with floor clearing | 8,257 | 4.30 s | 4.02 s | 30 s | within |
-| B2-plain, `b2-vcarve-plain` | V-carved text | 44,934 | 3.64 s | 1.30 s | 30 s | within |
-| B2-clear, `b2-vcarve-clear` | V-carved text, floor clearing | 49,719 | 11.30 s | 9.43 s | 30 s | within, 38 % of the budget |
+| B1, `heart-profile` | profile | 2,251 | 0.06 s | 0.04 s | 5 s | within |
+| `pocket-and-trace` | 5 pockets, profile, trace | 4,374 | 0.11 s | 0.10 s | 5 s | within |
+| `star-clear` | V-carve with floor clearing | 8,257 | 4.13 s | 4.01 s | 30 s | within |
+| B2-plain, `b2-vcarve-plain` | V-carved text | 44,934 | 1.77 s | 0.88 s | 30 s | within |
+| B2-clear, `b2-vcarve-clear` | V-carved text, floor clearing | 49,719 | 8.90 s | 8.26 s | 30 s | within, 30 % of the budget |
+
+The same five cases through the module of the commit before the cheaper generators, run back to back on the same
+machine the same day (the best of three): 0.06 s / 0.04 s, 0.12 s / 0.11 s, 4.39 s / 4.20 s, 3.63 s / 1.32 s and
+11.41 s / 9.86 s, so B2-clear is 22 % and B2-plain 51 % faster here; the time of a run varies by a few percent with the
+other work on the machine (a second pass gave 8.90 s, 4.19 s and 1.78 s for the new module, 11.37 s, 4.28 s and 3.65 s
+for the old).
 
 - **The budget is 5 s for profiles and pockets and 30 s for V-carved text** (01-introduction-and-goals.md, Q3;
   ADR 0016's gate B), not 5 s for every job. Read as a flat 5 s, B2-plain and B2-clear and `star-clear` would miss it.
-- **Where the time goes in B2-clear:** 1.9 s of 11.3 s is the checker (the exact V-bit sweep behind
-  `check.cut.too_deep` and the engagement, on the V-bit's 48,753 moves, with the end mill's file as `before`), 9.4 s is
-  the generators and the writer; the floor clearing and the medial walk are in the latter. A host that shows the toolpath
-  first and checks after it (`check: false` on the kernel) has the toolpaths and G-code after 9.4 s. The checker was
-  14.4 s of 24.2 s until 2026-12-21, when the engagement was made cheaper (pairs that cannot lower a cell are skipped,
-  findings identical).
+- **Where the time goes in B2-clear:** 0.6 s of 8.9 s is the checker (the exact V-bit sweep behind
+  `check.cut.too_deep` and the engagement, on the V-bit's 48,753 moves, with the end mill's file as `before`), 8.3 s is
+  the generators and the writer; the floor clearing and the medial walk are in the latter, and about 70 % of it is the
+  offsets and booleans of `gcodile-geom` (`i_overlay`). A host that shows the toolpath first and checks after it
+  (`check: false` on the kernel) has the toolpaths and G-code after 8.3 s. The checker was 14.4 s of 24.2 s until
+  2026-12-21, when the engagement was made cheaper (pairs that cannot lower a cell are skipped, findings identical), and
+  1.9 s of 11.3 s after that; the rest of the drop is the cheaper `hypot` of `wasm32`
+  ([07-deployment.md](../07-deployment.md#whole-jobs-in-the-component-phase-5a)), which also took B2-plain's
+  generators from 1.3 s to 0.9 s.
 - Linear memory after the five cases, one instance: 190.6 MiB (the peak: it never shrinks).
 - For comparison, bench B2-plain takes 11.1 s through `gcodile build` in Python
   ([01-introduction-and-goals.md](../01-introduction-and-goals.md)), and that includes the previews and the sheet the

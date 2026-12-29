@@ -5,6 +5,7 @@
 //! order, so the heights, the deepest cut per pass and its line are the same floats.
 
 use gcodile_dialect::{Program, Segment};
+use gcodile_model::numeric::Hypot;
 use gcodile_model::{Stock, Tool, ToolType};
 
 use crate::VerifyError;
@@ -115,7 +116,7 @@ fn kernel(tool: &Tool, res: f64, shrink: f64) -> Result<Kernel, VerifyError> {
         let y = offset(a, n) * res;
         for b in 0..size {
             let x = offset(b, n) * res;
-            let d = x.hypot(y);
+            let d = x.hypot_exact(y);
             let v = if d > edge {
                 f64::INFINITY
             } else {

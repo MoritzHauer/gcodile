@@ -6,6 +6,7 @@
 //! (`vcarve.py:cap_region`). Both go in [`canonical`] order first, as in Python, so the order and start points
 //! GEOS (or `gcodile-geom`) gives their rings do not reach the path.
 
+use gcodile_model::numeric::Hypot;
 use gcodile_model::{Move, Region, VProfile};
 
 use crate::canonical::canonical;
@@ -22,6 +23,16 @@ pub const MEDIAL_ERROR: f64 = 0.0003;
 /// mm: a medial line that ends this close to the cap contour is joined to it (`vcarve.py:JOIN`).
 pub const JOIN: f64 = 0.02;
 
+/// `hypot(a - b) > r` for `r` above 0, without the `hypot` when one coordinate difference alone is past `r` (the
+/// `hypot` is at least as large).
+fn beyond(a: [f64; 2], b: [f64; 2], r: f64) -> bool {
+    let (dx, dy) = (a[0] - b[0], a[1] - b[1]);
+    if !(dx.is_nan() || dy.is_nan()) && dx.abs().max(dy.abs()) > r * (1.0 + 1e-9) {
+        return true;
+    }
+    dx.hypot_exact(dy) > r
+}
+
 /// A ring of the cap region as `np.asarray(ring.coords)[:, :2]` (closed), without points closer than 1e-9 mm to
 /// the one before.
 fn cap_rings(cap: &Region) -> Vec<Vec<[f64; 2]>> {
@@ -37,7 +48,7 @@ fn cap_rings(cap: &Region) -> Vec<Vec<[f64; 2]>> {
             }
             let mut kept = vec![pts[0]];
             for w in pts.windows(2) {
-                if (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) > 1e-9 {
+                if beyond(w[1], w[0], 1e-9) {
                     kept.push(w[1]);
                 }
             }
@@ -124,7 +135,14 @@ pub fn carve_lines(
                 let u =
                     ((pa[0] * v[0] + pa[1] * v[1]) / (v[0] * v[0] + v[1] * v[1])).clamp(0.0, 1.0);
                 let q = [a[0] + u * v[0], a[1] + u * v[1]];
-                let d = (q[0] - p[0]).hypot(q[1] - p[1]);
+                // the distance is at least the larger coordinate difference: a segment that far from both the nearest
+                // so far and the best junction cannot become `near` with a distance below `best`, so its hypot is
+                // not taken
+                let bound = near.map_or(best.0, |(dn, _, _)| dn.min(best.0));
+                if (q[0] - p[0]).abs().max((q[1] - p[1]).abs()) > bound * (1.0 + 1e-9) {
+                    continue;
+                }
+                let d = (q[0] - p[0]).hypot_exact(q[1] - p[1]);
                 if near.is_none_or(|(dn, _, _)| d < dn) {
                     near = Some((d, j, u));
                 }
@@ -134,9 +152,9 @@ pub fn carve_lines(
                 // a corner of the ring within reach is the junction itself
                 let (a, b) = (ring[j], ring[j + 1]);
                 let v = [b[0] - a[0], b[1] - a[1]];
-                let uj = if (a[0] - p[0]).hypot(a[1] - p[1]) < 1e-6 {
+                let uj = if (a[0] - p[0]).hypot_exact(a[1] - p[1]) < 1e-6 {
                     0.0
-                } else if (b[0] - p[0]).hypot(b[1] - p[1]) < 1e-6 {
+                } else if (b[0] - p[0]).hypot_exact(b[1] - p[1]) < 1e-6 {
                     1.0
                 } else {
                     u
@@ -151,7 +169,7 @@ pub fn carve_lines(
         };
         cuts[n].push((place, q));
         let end = [q[0], q[1], -max_depth];
-        if (q[0] - p[0]).hypot(q[1] - p[1]) > 0.0 {
+        if (q[0] - p[0]).hypot_exact(q[1] - p[1]) > 0.0 {
             if at_end {
                 lines[i].push(end);
             } else {

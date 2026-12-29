@@ -8,6 +8,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
+use gcodile_model::numeric::Hypot;
 use gcodile_model::{PathSet, Point2, Region};
 
 use crate::overlay::{Contour, distinct, positive_fill, repair};
@@ -111,7 +112,7 @@ const OFFSET_SEGMENT_SEPARATION_FACTOR: f64 = 1e-3;
 
 fn unit(a: Point2, b: Point2) -> (f64, f64) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let len = dx.hypot(dy);
+    let len = dx.hypot_exact(dy);
     (dx / len, dy / len)
 }
 
@@ -145,7 +146,7 @@ fn join(
     out.push(v1);
     // GEOS (addOutsideTurn): offset points closer than OFFSET_SEGMENT_SEPARATION_FACTOR x the distance make one
     // vertex, which keeps a nearly straight corner from a mitre computed on almost parallel lines
-    if (v2[0] - v1[0]).hypot(v2[1] - v1[1]) < r * OFFSET_SEGMENT_SEPARATION_FACTOR {
+    if (v2[0] - v1[0]).hypot_exact(v2[1] - v1[1]) < r * OFFSET_SEGMENT_SEPARATION_FACTOR {
         return;
     }
     match style.join {
@@ -153,7 +154,7 @@ fn join(
         Join::Bevel => {}
         Join::Mitre { limit } => {
             let sum = (u1.0 + u2.0, u1.1 + u2.1);
-            let len = sum.0.hypot(sum.1);
+            let len = sum.0.hypot_exact(sum.1);
             if len > PARALLEL && 2.0 / len <= limit {
                 // the offset edges meet 1 / cos(half the turn) = 2 / |u1 + u2| times r from the corner
                 out.pop();

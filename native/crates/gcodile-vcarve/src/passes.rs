@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use gcodile_model::Region;
+use gcodile_model::numeric::Hypot;
 
 use crate::walk::Cutting;
 
@@ -27,7 +28,18 @@ pub type Chain = Vec<(f64, Poly)>;
 const ON_EDGE: f64 = 1e-9;
 
 fn dist(a: Pt, b: Pt) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
+    (a[0] - b[0]).hypot_exact(a[1] - b[1])
+}
+
+/// `dist(a, b) < r` (`strict`) or `dist(a, b) <= r`, for `r` above 0. The `hypot` is at least the larger coordinate
+/// difference, so only a pair that close in both coordinates needs it; the answer is the one it gives.
+fn within(a: Pt, b: Pt, r: f64, strict: bool) -> bool {
+    let (dx, dy) = (a[0] - b[0], a[1] - b[1]);
+    if dx.abs().max(dy.abs()) > r * (1.0 + 1e-9) {
+        return false;
+    }
+    let d = dx.hypot_exact(dy);
+    if strict { d < r } else { d <= r }
 }
 
 /// A ring's points with its closing point (GEOS's closed ring).
@@ -59,7 +71,25 @@ pub enum Loc {
     Interior,
 }
 
-fn segment_distance(p: Pt, a: Pt, b: Pt) -> f64 {
+/// `den.abs() > 1e-14 * (r * s[0].hypot_exact(s[1]))` (`r` is a length): the `hypot` lies between the larger coordinate and
+/// that times the root of 2, so only a `den` between the two products needs it.
+fn not_parallel(den: f64, r: f64, s: [f64; 2]) -> bool {
+    let m = s[0].abs().max(s[1].abs());
+    let (lo, hi) = (
+        1e-14 * (r * m) * (1.0 - 1e-9),
+        1e-14 * (r * m) * 1.4143 * (1.0 + 1e-9),
+    );
+    if den.abs() > hi {
+        return true;
+    }
+    if den.abs() <= lo {
+        return false;
+    }
+    den.abs() > 1e-14 * (r * s[0].hypot_exact(s[1]))
+}
+
+/// Whether `p` lies within `tol` of the segment `a`-`b`.
+fn near_segment(p: Pt, a: Pt, b: Pt, tol: f64) -> bool {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let len2 = dx * dx + dy * dy;
     let t = if len2 > 0.0 {
@@ -67,7 +97,12 @@ fn segment_distance(p: Pt, a: Pt, b: Pt) -> f64 {
     } else {
         0.0
     };
-    (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
+    within(
+        [p[0] - a[0] - t * dx, p[1] - a[1] - t * dy],
+        [0.0, 0.0],
+        tol,
+        false,
+    )
 }
 
 /// A region's rings for point and segment tests: the segments on a uniform grid, so that a test looks at the
@@ -76,6 +111,9 @@ pub struct Rings {
     rings: Vec<Poly>,
     edges: Vec<(Pt, Pt)>,
     cells: Vec<Vec<u32>>,
+    /// Per edge, the first cell of its box in x and y: a query visits an edge in the one cell where its box meets the
+    /// query's box first, so no edge is seen twice and nothing is sorted.
+    first: Vec<(u32, u32)>,
     origin: Pt,
     size: f64,
     nx: usize,
@@ -104,6 +142,7 @@ impl Rings {
                 rings,
                 edges,
                 cells: vec![],
+                first: vec![],
                 origin: [0.0; 2],
                 size: 1.0,
                 nx: 0,
@@ -120,10 +159,12 @@ impl Rings {
             ((w / size).ceil() as usize + 1).max(1),
             ((h / size).ceil() as usize + 1).max(1),
         );
+        let edges_len = edges.len();
         let mut me = Self {
             rings,
             edges,
             cells: vec![Vec::new(); nx * ny],
+            first: Vec::with_capacity(edges_len),
             origin: lo,
             size,
             nx,
@@ -134,6 +175,7 @@ impl Rings {
             let (x0, x1) = (a[0].min(b[0]) - ON_EDGE, a[0].max(b[0]) + ON_EDGE);
             let (y0, y1) = (a[1].min(b[1]) - ON_EDGE, a[1].max(b[1]) + ON_EDGE);
             let (ix0, ix1, iy0, iy1) = (me.ix(x0), me.ix(x1), me.iy(y0), me.iy(y1));
+            me.first.push((ix0 as u32, iy0 as u32));
             for iy in iy0..=iy1 {
                 for ix in ix0..=ix1 {
                     me.cells[iy * nx + ix].push(i as u32);
@@ -151,20 +193,30 @@ impl Rings {
         (((y - self.origin[1]) / self.size).floor().max(0.0) as usize).min(self.ny - 1)
     }
 
-    /// The segments whose cells the box touches, each once.
-    fn near_box(&self, lo: Pt, hi: Pt) -> Vec<u32> {
+    /// Calls `f` with every segment whose cells the box touches, once each, in no particular order, until `f` returns
+    /// `false`; whether it ran to the end.
+    fn visit_box(&self, lo: Pt, hi: Pt, mut f: impl FnMut(u32) -> bool) -> bool {
         if self.edges.is_empty() {
-            return Vec::new();
+            return true;
         }
-        let mut ids = Vec::new();
-        for iy in self.iy(lo[1])..=self.iy(hi[1]) {
-            for ix in self.ix(lo[0])..=self.ix(hi[0]) {
-                ids.extend_from_slice(&self.cells[iy * self.nx + ix]);
+        let (ix0, ix1, iy0, iy1) = (
+            self.ix(lo[0]),
+            self.ix(hi[0]),
+            self.iy(lo[1]),
+            self.iy(hi[1]),
+        );
+        for iy in iy0..=iy1 {
+            for ix in ix0..=ix1 {
+                for &i in &self.cells[iy * self.nx + ix] {
+                    // an edge sits in every cell of its box: take it where that box meets the query's first
+                    let (fx, fy) = self.first[i as usize];
+                    if (fx as usize).max(ix0) == ix && (fy as usize).max(iy0) == iy && !f(i) {
+                        return false;
+                    }
+                }
             }
         }
-        ids.sort_unstable();
-        ids.dedup();
-        ids
+        true
     }
 
     /// Whether the region holds nothing.
@@ -179,19 +231,19 @@ impl Rings {
         if self.edges.is_empty() {
             return Loc::Exterior;
         }
-        let near = self.near_box(
+        let on_edge = !self.visit_box(
             [p[0] - ON_EDGE, p[1] - ON_EDGE],
             [p[0] + ON_EDGE, p[1] + ON_EDGE],
+            |i| {
+                let (a, b) = self.edges[i as usize];
+                !near_segment(p, a, b, ON_EDGE)
+            },
         );
-        if near.iter().any(|&i| {
-            let (a, b) = self.edges[i as usize];
-            segment_distance(p, a, b) <= ON_EDGE
-        }) {
+        if on_edge {
             return Loc::Boundary;
         }
-        let ray = self.near_box([p[0], p[1]], [f64::INFINITY, p[1]]);
         let mut inside = false;
-        for i in ray {
+        self.visit_box([p[0], p[1]], [f64::INFINITY, p[1]], |i| {
             let (a, b) = self.edges[i as usize];
             if (a[1] > p[1]) != (b[1] > p[1]) {
                 let x = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
@@ -199,7 +251,8 @@ impl Rings {
                     inside = !inside;
                 }
             }
-        }
+            true
+        });
         if inside { Loc::Interior } else { Loc::Exterior }
     }
 
@@ -210,12 +263,12 @@ impl Rings {
         let mut ts = Vec::new();
         let lo = [a[0].min(b[0]), a[1].min(b[1])];
         let hi = [a[0].max(b[0]), a[1].max(b[1])];
-        for i in self.near_box(lo, hi) {
+        self.visit_box(lo, hi, |i| {
             let (c, d) = self.edges[i as usize];
             let s = [d[0] - c[0], d[1] - c[1]];
             let den = r[0] * s[1] - r[1] * s[0];
             let ac = [c[0] - a[0], c[1] - a[1]];
-            if den.abs() > 1e-14 * (rr.sqrt() * s[0].hypot(s[1])) {
+            if not_parallel(den, rr.sqrt(), s) {
                 let t = (ac[0] * s[1] - ac[1] * s[0]) / den;
                 let u = (ac[0] * r[1] - ac[1] * r[0]) / den;
                 if (0.0..=1.0).contains(&u) && t > 0.0 && t < 1.0 {
@@ -229,7 +282,8 @@ impl Rings {
                     }
                 }
             }
-        }
+            true
+        });
         ts.sort_by(f64::total_cmp);
         ts
     }
@@ -254,7 +308,7 @@ impl Rings {
                 continue;
             }
             let (p, q) = (at(w[0]), at(w[1]));
-            if dist(p, q) < 1e-12 {
+            if within(p, q, 1e-12, true) {
                 continue;
             }
             out.push((
@@ -269,7 +323,7 @@ impl Rings {
     /// Whether the segment (or the point, when its ends coincide) lies within the region, boundary included.
     #[must_use]
     pub fn covers_link(&self, a: Pt, b: Pt) -> bool {
-        if dist(a, b) <= 1e-12 {
+        if within(a, b, 1e-12, false) {
             return self.locate(a) != Loc::Exterior;
         }
         if self.locate(a) == Loc::Exterior || self.locate(b) == Loc::Exterior {
@@ -308,7 +362,9 @@ impl Rings {
                         };
                         let (p, q) = (at(t0), at(t1));
                         match cur.as_mut() {
-                            Some(c) if c.last().is_some_and(|&l| dist(l, p) < 1e-12) => c.push(q),
+                            Some(c) if c.last().is_some_and(|&l| within(l, p, 1e-12, true)) => {
+                                c.push(q)
+                            }
                             _ => {
                                 if let Some(c) = cur.take() {
                                     out.push(c);
@@ -585,7 +641,14 @@ pub fn ladder(
                 }
                 let tail = &chains[ci][chains[ci].len() - 1].1;
                 let end = tail[tail.len() - 1];
-                let (d0, d1) = (dist(end, pts[0]), dist(end, pts[pts.len() - 1]));
+                let last = pts[pts.len() - 1];
+                // a pass whose ends are both past `near` in x or y alone is not a candidate: no `hypot` for it
+                let far =
+                    |q: Pt| (end[0] - q[0]).abs().max((end[1] - q[1]).abs()) > near * (1.0 + 1e-9);
+                if far(pts[0]) && far(last) {
+                    continue;
+                }
+                let (d0, d1) = (dist(end, pts[0]), dist(end, last));
                 let m = d0.min(d1);
                 if m <= near && best.is_none_or(|b| m < b.0) {
                     best = Some((m, ci, d1 < d0));

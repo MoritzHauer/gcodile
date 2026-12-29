@@ -83,7 +83,7 @@ commands (`gcodile engine` with no arguments, `package`, `inlay`, `settings`) ar
 
 | Method family | Params | Answer schema |
 |---|---|---|
-| `engine.hello`, `engine.shutdown` | `{client?, protocols?}`; none | `hello.schema.json`: today's handshake keys plus `protocols`, `documents` (job 1-3, pair 1, settings 1), `capabilities.ops` (each kind as `opkind.schema.json`), `capabilities.geometry` |
+| `engine.hello`, `engine.shutdown` | `{client?, protocols?}`; none | `hello.schema.json`: today's handshake keys plus `protocols`, `documents` (job 1-3, pair 1, settings 1; only `job` required, `settings` optional at the top level too, for engines without `gcodile settings`), `capabilities.ops` (each kind as `opkind.schema.json`), `capabilities.geometry` |
 | `job.validate`, `job.plan`, `job.package`, `job.clear` | the job document itself, version 1, 2 or 3 (`job-v3.schema.json`: segments with arcs and cubics, `shape_id`, a cutter per operation, `drill`) | `result-v3.schema.json`: `ok`, `findings`, `artefacts`, `minutes`, `zero_point`, `input_digest`, `engine`, and the derived v2 fields `errors`, `warnings`, `files`, `router` |
 | `pair.validate`, `pair.outline`, `pair.package`, `pair.clear` | the pair document (`pair.json` version 1), read leniently | `pair-result-v3.schema.json`; `result.json` beside the boards keeps `inlay-result.schema.json` |
 | `library.list`, `library.get` | `{kinds?}`; `{kind, id, library?}` | `library.schema.json` (with provenance) |

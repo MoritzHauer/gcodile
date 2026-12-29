@@ -69,16 +69,20 @@ class Session:
     # ---------------------------------------------------------------- requests
 
     def _run(self, rid: Any, method: str, params: Any, ctx: Context) -> None:
+        msg: dict | None = None
         try:
             outcome = dispatch(method, params, ctx)
             if outcome.error is not None:
-                self.answer_error(rid, outcome.error)
+                msg = {"id": rid, "error": outcome.error}
             else:
                 if method == HELLO and isinstance(params, dict) and isinstance(params.get("client"), dict):
                     self.client = params["client"]
-                self.send({"id": rid, "result": outcome.result})
+                msg = {"id": rid, "result": outcome.result}
         finally:
+            # answer and free the id under one lock: a client may reuse the id as soon as it reads the answer
             with self.state:
+                if msg is not None:
+                    self.send(msg)
                 self.running.pop(rid, None)
 
     def start(self, rid: Any, method: str, params: Any, out_dir: Path | None) -> None:

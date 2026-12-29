@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::f64::consts::PI;
 
 use gcodile_model::format_g;
+use gcodile_model::numeric::Hypot;
 
 use crate::dialect::Dialect;
 use crate::text::{Word, py_strip, scan_words, split_lines, strip_comments};
@@ -297,7 +298,7 @@ fn arc(
     tol: f64,
 ) -> Option<Vec<Piece>> {
     let (cx, cy) = (start[0] + i, start[1] + j);
-    let r = (start[0] - cx).hypot(start[1] - cy);
+    let r = (start[0] - cx).hypot_exact(start[1] - cy);
     let a0 = (start[1] - cy).atan2(start[0] - cx);
     let a1 = (end[1] - cy).atan2(end[0] - cx);
     let mut sweep = a1 - a0;

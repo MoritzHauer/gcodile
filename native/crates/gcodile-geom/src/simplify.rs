@@ -13,6 +13,7 @@
 //! to every n-th input point up to the last, n = the window length / 10 (`NUM_PTS_TO_CHECK`), at least 1.
 
 use gcodile_model::Point2;
+use gcodile_model::numeric::Hypot;
 
 /// GEOS's `OffsetCurveBuilder::SIMPLIFY_FACTOR`: the tolerance is the offset distance divided by this.
 pub(crate) const SIMPLIFY_FACTOR: f64 = 100.0;
@@ -22,16 +23,16 @@ fn point_to_segment(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
     if len2 <= 0.0 {
-        return (p.x - a.x).hypot(p.y - a.y);
+        return (p.x - a.x).hypot_exact(p.y - a.y);
     }
     let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
     if t <= 0.0 {
-        return (p.x - a.x).hypot(p.y - a.y);
+        return (p.x - a.x).hypot_exact(p.y - a.y);
     }
     if t >= 1.0 {
-        return (p.x - b.x).hypot(p.y - b.y);
+        return (p.x - b.x).hypot_exact(p.y - b.y);
     }
-    (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+    (p.x - a.x - t * dx).hypot_exact(p.y - a.y - t * dy)
 }
 
 /// `Orientation::index` as a sign: 1 counter-clockwise, -1 clockwise, 0 collinear. GEOS decides it exactly (double-
