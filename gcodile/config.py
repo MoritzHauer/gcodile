@@ -1,7 +1,7 @@
 """Machine profiles (gcodile/data/machines/*.toml), tool libraries and the material library
-(gcodile/data/tools/*.toml).
+(gcodile/data/tools/*.toml), and the facts of the milling guide (gcodile/data/guide/milling.toml).
 
-Both folders are package data, under `gcodile/data/`, read with `importlib.resources`, so a source checkout, an
+These folders are package data, under `gcodile/data/`, read with `importlib.resources`, so a source checkout, an
 editable install and an installed wheel find the same files. Finding none is an error (`MissingData`), never an
 empty list.
 
@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent   # the checkout: projects/ and pr
 DATA: Traversable = resources.files("gcodile").joinpath("data")
 MACHINES_DIR = DATA.joinpath("machines")
 TOOLS_DIR = DATA.joinpath("tools")
+GUIDE = DATA.joinpath("guide", "milling.toml")
 
 
 def _missing(what: str, folder: Traversable) -> MissingData:
@@ -137,6 +138,14 @@ def tools_provenance(library: str) -> dict[str, Provenance]:
     if not raw:
         raise UnknownName(f"no tool library gcodile/data/tools/{library}.toml (libraries: {', '.join(tool_libraries())})")
     return _parse_provenance(raw)
+
+
+def guide_data() -> tuple[dict, dict[str, Provenance]]:
+    """The milling guide's facts and their provenance; a missing file is `MissingData`."""
+    raw = _read(GUIDE)
+    if not raw:
+        raise _missing("milling guide facts", GUIDE)
+    return _strip_meta(raw), _parse_provenance(raw)
 
 
 Stock = StockData

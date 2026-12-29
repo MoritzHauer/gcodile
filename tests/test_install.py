@@ -31,7 +31,8 @@ def test_wheel_holds_the_machine_and_tool_data(wheel):
     shipped = {p.relative_to(ROOT).as_posix() for p in (ROOT / "gcodile" / "data").rglob("*") if p.is_file()}
     assert shipped and shipped <= names, sorted(shipped - names)
     assert {"gcodile/data/machines/shapeoko-3-xxl.toml", "gcodile/data/tools/mill.toml",
-            "gcodile/data/tools/materials.toml", "gcodile/data/tools/fonts/futural.jhf"} <= names
+            "gcodile/data/tools/materials.toml", "gcodile/guide.html", "gcodile/app.html",
+            "gcodile/data/guide/milling.toml", "gcodile/data/tools/fonts/futural.jhf"} <= names
 
 
 def test_installed_wheel_finds_its_data(wheel, tmp_path):

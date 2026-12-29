@@ -38,7 +38,7 @@ flowchart LR
 ## The wheel
 
 `pip wheel .` builds a pure-Python wheel (no Rust build dependency) with the packages `gcodile`, `gcodile.model`,
-`gcodile.laser` and `gcodile.workflow` and the package data `app.html` plus `gcodile/data/` (machine profiles, the controller dialects `data/dialects/*.toml`
+`gcodile.laser` and `gcodile.workflow` and the package data `app.html` and `guide.html` plus `gcodile/data/` (machine profiles, the milling guide's facts, the controller dialects `data/dialects/*.toml`
 ([ADR 0013](adr/0013-posts-as-data.md)), tool
 and material libraries, fonts, motifs, icon sets, the `job.json` schema `data/job.schema.json` and the model, finding and
 contract schemas `data/schemas/*.json`; `pyproject.toml`, `[tool.setuptools.package-data]`). Installed from the wheel it finds

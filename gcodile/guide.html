@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>gcodile milling guide</title><link rel="icon" href="data:,">
+<!-- The milling guide of `gcodile app` (/guide). Text and pictures are here; every number comes from /api/guide
+     (gcodile/guide.py): the owner's cutters from tools/*.toml, ranges, materials and faults from data/guide/milling.toml. -->
+<style>
+/* the tokens of app.html */
+:root{color-scheme:light dark;--bg:#f6f2eb;--panel:#fffdf9;--ink:#2a2420;--mute:#6f6458;--line:#e2d8c8;--acc:#9a4f1d;--acc-ink:#fff;
+  --bad:#b3261e;--warn:#946200;--ok:#2e7d32;--wood:#e3cba0;--wood2:#c9a976;--ply:#b98f58;--steel:#8c949b;--steel2:#5d656c;--void:#fbf8f2;
+  --hot:#e2571b;--chip:#b8621f;--mdf:#c0a07a;--mdf2:#9c7c57;--foam:#bcd6e2;--foam2:#8fb4c6;--plastic:#a9c4e6;--plastic2:#5f8cc4;--alu:#cdd2d6;--alu2:#9aa3aa}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#181411;--panel:#221d19;--ink:#efe7dc;--mute:#a99a88;
+  --line:#3a3129;--acc:#e39a5c;--acc-ink:#1b130d;--bad:#ff8a80;--warn:#f2c14e;--ok:#81c784;--wood:#7d6340;--wood2:#66502f;--ply:#54401f;
+  --steel:#aab2b9;--steel2:#727b83;--void:#1c1714;--hot:#ff7a3c;--chip:#f0b070;--mdf:#6b563c;--mdf2:#8c7350;--foam:#3f5a68;--foam2:#5d7f90;
+  --plastic:#34507a;--plastic2:#7fa9dd;--alu:#565d63;--alu2:#8b949b}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.head,main,.index{max-width:1180px;margin:0 auto;padding:0 max(16px,3vw)}
+.head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding-top:8px;padding-bottom:8px}
+h1{font-size:20px;margin:0}h1 small{color:var(--mute);font-weight:400}.grow{flex:1}
+h2{font-size:24px;line-height:1.15;margin:0 0 4px}h3{font-size:17px;margin:12px 0 4px}
+p{margin:0 0 10px;max-width:68ch}.mute,small{color:var(--mute)}small,figcaption{font-size:13.5px}a{color:var(--acc)}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 55%,transparent);outline-offset:2px}
+select{min-height:44px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;max-width:100%}
+.pick{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14.5px;color:var(--mute)}.pick select{color:var(--ink);font-size:16px}
+.index{display:flex;flex-wrap:wrap;gap:4px 18px;padding-top:16px;padding-bottom:4px}.index a{padding:4px 0}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px;margin:0}
+section{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px 28px;padding:26px 0;border-bottom:1px solid var(--line);align-items:start;scroll-margin-top:66px}
+section:last-of-type{border-bottom:0}main{padding-bottom:50px}
+figure{margin:0 0 10px}figcaption{color:var(--mute);padding:4px 2px 0}
+canvas{display:block;width:100%;height:320px;border-radius:8px;background:var(--void)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#p-bend{height:380px}#p-shapes{height:170px}#f-view{height:320px}
+.ctl{display:grid;gap:8px;margin:10px 0}.ctl label{display:grid;grid-template-columns:1fr auto;font-size:14.5px;color:var(--mute)}
+.ctl output{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}.ctl input{grid-column:1/-1}
+.num{font-size:30px;line-height:1.1;font-weight:650;font-variant-numeric:tabular-nums;margin:2px 0}
+.say{min-height:3em}.rule{background:color-mix(in srgb,var(--acc) 9%,var(--panel));border-radius:8px;padding:8px 12px;margin:0 0 8px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{display:inline-block;padding:0 8px;border-radius:99px;font-size:12.5px;border:1px solid currentColor;white-space:nowrap}
+.chip.warn{color:var(--warn)}.chip.ok{color:var(--ok)}
+dl{display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;align-items:center;margin:8px 0 12px;font-size:15px}dt{color:var(--mute)}dd{margin:0}
+.lvl{display:flex;gap:3px}.lvl i{height:10px;flex:1;border-radius:3px;background:var(--line)}.lvl i.on{background:var(--acc)}
+#faults{grid-template-columns:minmax(210px,.8fr) minmax(0,2fr)}section>h2{grid-column:1/-1}
+#f-list{display:grid;gap:6px;align-content:start}#f-list button{text-align:left}ol{margin:4px 0 12px;padding-left:22px}ol li{padding:2px 0}
+.err{color:var(--bad)}[hidden]{display:none!important}
+@media(max-width:760px){header{position:static}section,#faults{grid-template-columns:minmax(0,1fr);scroll-margin-top:8px}canvas,#p-bend,#f-view{height:260px}
+  #f-list{grid-template-columns:1fr 1fr}#f-list button{font-size:14.5px;padding:6px 10px}}
+@media(max-width:480px){.pair{grid-template-columns:minmax(0,1fr)}.pair canvas{height:210px}}
+</style></head><body>
+<header><div class="head"><h1>gcodile <small>milling guide</small></h1><a href="/">Back to the app</a><span class="grow"></span>
+  <label class="pick">Numbers for <select id="cutter"></select></label></div></header>
+<nav class="index" aria-label="Topics"><a href="#chip">Chip size</a><a href="#depth">Depth and stick-out</a><a href="#cutters">Cutters</a>
+  <a href="#materials">Materials</a><a href="#direction">Direction</a><a href="#wear">Wear</a><a href="#faults">Something went wrong</a></nav>
+<main><p id="error" class="err" hidden></p>
+
+<section id="chip"><h2>Chip size</h2>
+ <div><div class="pair"><canvas id="p-cut" role="img" aria-label="Cutter from above, taking one chip per tooth"></canvas>
+  <canvas id="p-chip" role="img" aria-label="Cutting edge enlarged, with the chip it lifts"></canvas></div>
+  <p><small>Left: slow motion, chip drawn much too thick. Right: chip to scale, edge roundness and heat only drawn.</small></p></div>
+ <div><p>Each tooth takes one slice. The slice carries the heat away. If it gets too thin, the edge rubs instead of cutting, and the wood burns.</p>
+  <div class="num" id="c-num"></div><small>chip thickness = feed ÷ (rpm × teeth)</small>
+  <div class="ctl"><label>Speed dial<output id="c-rpm-o"></output><input type="range" id="c-rpm" step="500"></label>
+   <label>Feed, up to the library value<output id="c-feed-o"></output><input type="range" id="c-feed" step="50"></label></div>
+  <p class="say" id="c-say"></p>
+  <p class="rule">Burn marks or dust? Turn the speed down before you touch the feed.</p><small id="c-src"></small></div></section>
+
+<section id="depth"><h2>Depth and stick-out</h2>
+ <figure><canvas id="p-bend" role="img" aria-label="Cutter in the collet, bending under the cutting force"></canvas>
+  <figcaption>The bend is drawn far too large. The number is the real ratio.</figcaption></figure>
+ <div><p>The cutter is a small spring. How far it hangs out of the collet matters far more than how deep it cuts. Straight down it cuts worst, so gcodile ramps in.</p>
+  <div class="num" id="d-num"></div><small id="d-ref"></small>
+  <div class="ctl"><label>Stick-out<output id="d-L-o"></output><input type="range" id="d-L" max="45"></label>
+   <label>Depth per pass, up to the library value<output id="d-ap-o"></output><input type="range" id="d-ap"></label>
+   <label>Cutter diameter<output id="d-D-o"></output><input type="range" id="d-D" min="2" max="8" step="1"></label></div>
+  <p class="rule">Clamp as short as the job allows, but never on the cutting edges. Twice as long bends 8 times as much, half as thick 16 times.</p>
+  <small id="d-min"></small></div></section>
+
+<section id="cutters"><h2>Cutters</h2>
+ <div><figure><canvas id="p-spiral" role="img" aria-label="Spiral cutter in plywood: where the chips go and which face tears"></canvas>
+  <figcaption>Plywood, cut open. The slot is seen from the side.</figcaption></figure>
+  <figure><canvas id="p-shapes" role="img" aria-label="Flat, ball and V cutter with the groove each one leaves"></canvas></figure></div>
+ <div><p>The spiral decides where the chips go and which face of the sheet tears.</p>
+  <div class="seg" id="s-type"></div><p class="say" id="s-say"></p><p id="s-own"></p>
+  <p class="rule">The clean face is the one the spiral pushes into the sheet.</p>
+  <h3>Shape and teeth</h3><p>Flat for outlines and pockets, ball for reliefs, V for letters. Two teeth for wood. One tooth leaves more room for chips: plastics and aluminium.</p></div></section>
+
+<section id="materials"><h2>Materials</h2>
+ <figure><canvas id="p-mat" role="img" aria-label="The same tooth cutting the chosen material"></canvas>
+  <figcaption>The same tooth and the same chip in each material.</figcaption></figure>
+ <div><div class="seg" id="m-list"></div><h3 id="m-title"></h3><p class="say" id="m-text"></p><dl id="m-traits"></dl>
+  <small>Rated from general shop knowledge, not measured (ESTIMATE).</small></div></section>
+
+<section id="direction"><h2>Direction</h2>
+ <div class="pair"><canvas id="p-path" role="img" aria-label="Which way the cutter runs around a part and inside a pocket"></canvas>
+  <canvas id="p-side" role="img" aria-label="One tooth on the wall that stays, from above"></canvas></div>
+ <div><p>The spindle always turns clockwise. The way you travel along the part decides how each tooth meets the wall you keep.</p>
+  <div class="seg" id="r-type"></div><p class="say" id="r-say"></p><p id="r-own"></p>
+  <p class="rule">A slot is cut both ways at once, one on each wall. Only the wall you keep matters.</p></div></section>
+
+<section id="wear"><h2>Wear</h2>
+ <figure><canvas id="p-wear" role="img" aria-label="Cutting edge enlarged, getting rounder as it wears"></canvas>
+  <figcaption>Chip to scale for your cutter. Edge roundness is drawn, not measured (ESTIMATE).</figcaption></figure>
+ <div><p>A cutter does not go dull at once. Its edge gets rounder until it is as round as the chip is thick. Then it pushes instead of cutting.</p>
+  <div class="ctl"><label>Edge<output id="w-o"></output><input type="range" id="w-er" min="4" max="34" value="6"></label></div><p class="say" id="w-say"></p>
+  <p class="rule">Same settings, but new noise, fuzz or burn marks? Change the cutter, not the settings.</p></div></section>
+
+<section id="faults"><h2>Something went wrong: what do you see?</h2><div id="f-list"></div>
+ <div><canvas id="f-view" role="img" aria-label="The fault, and the same cut after the fix"></canvas>
+  <div class="seg"><button type="button" id="f-bad">What happens</button><button type="button" id="f-good">After the fix</button></div>
+  <h3 id="f-title"></h3><p id="f-cause"></p><h3>Try in this order</h3><ol id="f-fixes"></ol><a id="f-more"></a></div></section>
+</main>
+<script>
+"use strict";
+{
+const $ = id => document.getElementById(id), TAU = Math.PI * 2, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const n0 = v => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, " "), mm = v => Number(v.toFixed(1)) + " mm";
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// The state a picture shows: D diameter, z teeth, rpm, feed, ap depth per pass, L stick-out (mm), er edge radius (µm), tex material.
+// REF is what bending is compared with; in the fault pictures it is this plain 4 mm cutter.
+const REF = {D: 4, z: 2, rpm: 24000, feed: 1000, ap: 4, L: 25, er: 6, tex: "solid"};
+const chipOf = s => s.feed / (s.rpm * s.z);
+const bendOf = (s, r = s.ref || REF) => s.ap / r.ap * (chipOf(s) / chipOf(r)) * (s.L / r.L) ** 3 * (r.D / s.D) ** 4;   // F L³ / D⁴
+const cutting = s => clamp((chipOf(s) * 1000 / s.er - .5) / 1.6, 0, 1);   // 0 the edge only rubs, 1 it cuts: for the drawing only
+
+// ------------------------------------------------------------------ drawing
+let col = {};
+const TOKENS = ["ink", "mute", "line", "wood", "wood2", "ply", "steel", "steel2", "void", "hot", "chip", "bad", "acc", "ok", "mdf", "mdf2", "foam", "foam2", "plastic", "plastic2", "alu", "alu2"];
+function readColours() { const c = getComputedStyle(document.documentElement); for (const k of TOKENS) col[k] = c.getPropertyValue("--" + k).trim(); }
+const TEX = {solid: ["wood", "wood2", "chip"], multiplex: ["wood", "ply", "chip"], mdf: ["mdf", "mdf2", "chip"], foam: ["foam", "foam2", "foam2"], plastic: ["plastic", "plastic2", "plastic2"], aluminium: ["alu", "alu2", "alu2"]};
+function label(g, text, x, y, align = "left", c = col.ink) { g.font = "600 13px system-ui,sans-serif"; g.textAlign = align; g.lineWidth = 4; g.lineJoin = "round";
+  g.strokeStyle = col.void; g.globalAlpha = .75; g.strokeText(text, x, y); g.globalAlpha = 1; g.fillStyle = c; g.fillText(text, x, y); }
+function head(g, x, y, a, c, r = 7) { g.fillStyle = c; g.beginPath(); g.moveTo(x + r * Math.cos(a), y + r * Math.sin(a)); g.lineTo(x + r * Math.cos(a + 2.2), y + r * Math.sin(a + 2.2)); g.lineTo(x + r * Math.cos(a - 2.2), y + r * Math.sin(a - 2.2)); g.fill(); }
+function arrow(g, x0, y0, x1, y1, c) { g.strokeStyle = c; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); head(g, x1, y1, Math.atan2(y1 - y0, x1 - x0), c); }
+const rnd = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5; return v - Math.floor(v); };
+const Q = Math.PI / 2;
+
+// From above, travelling right. The front is the exact path of the teeth: a point at angle a was cut part of a tooth ago and has moved back since.
+// s.side: "" = a full slot, "climb" / "conventional" = only the wall that stays, half the cutter wide.
+function drawCut(g, W, H, s, p) {
+  const R = Math.min(H * .3, W * .27), cx = W * .5, cy = s.side ? (s.side === "climb" ? H * .34 : H * .66) : H * .52, f = s.side ? 26 : clamp(chipOf(s) * 420, 2, 40);
+  const step = TAU / s.z, th = p * step - Q, a0 = s.side === "climb" ? 0 : -Q, a1 = s.side === "conventional" ? 0 : Q, N = 90;
+  const old = a => { const d = (th - a) / step; return d - Math.floor(d); }, pt = (i, k) => { const a = a0 + (a1 - a0) * i / N; return [cx + R * Math.cos(a) - k * f * old(a) * Math.max(0, Math.cos(a)), cy + R * Math.sin(a)]; };
+  g.fillStyle = col.wood; g.fillRect(0, 0, W, H); g.strokeStyle = col.wood2; g.lineWidth = 1.5; const off = (p * f) % 46;
+  for (let i = -1; i < W / 46 + 2; i++) { const x = i * 46 - off; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 12, H * .3, x - 12, H * .7, x + 5, H); g.stroke(); }
+  g.beginPath();   // what is gone: the slot behind the cutter, or everything beside the wall
+  if (s.side === "climb") { g.moveTo(0, 0); g.lineTo(W, 0); g.lineTo(W, cy); } else { g.moveTo(0, cy - R); g.lineTo(cx, cy - R); }
+  for (let i = 0; i <= N; i++) g.lineTo(...pt(i, 1));
+  if (s.side === "conventional") { g.lineTo(W, cy); g.lineTo(W, H); g.lineTo(0, H); } else g.lineTo(0, cy + R);
+  g.closePath(); g.fillStyle = col.void; g.fill();
+  g.beginPath(); for (let i = 0; i <= N; i++) g.lineTo(...pt(i, 0)); for (let i = N; i >= 0; i--) g.lineTo(...pt(i, 1)); g.fillStyle = col.chip; g.fill();   // the slice to come
+  if (!s.side) { const cut = cutting(s), k0 = Math.floor(p - .5);
+    for (let k = k0; k > k0 - 5; k--) { const age = p - .5 - k; if (age < 0) continue; g.globalAlpha = clamp(1.3 - age / 4, 0, 1); g.fillStyle = col.chip;
+      if (cut > .35) { g.save(); g.translate(cx - 12 - age * R * .55, cy + R * .62 - Math.sin(age * .8) * R * .5 + (rnd(k) - .5) * 14); g.rotate(age * 1.4 + k); g.beginPath(); g.arc(0, 0, R * .42, -.8, .8); g.arc(-f * .75, 0, R * .42, .7, -.7, true); g.closePath(); g.fill(); g.restore(); }
+      if (cut < .9) for (let j = 0; j < 9; j++) { g.beginPath(); g.arc(cx - 8 - age * R * (.3 + rnd(k * 9 + j) * .5), cy + R * (rnd(k * 7 + j) * 1.5 - .7), 1.5, 0, TAU); g.fill(); }
+      g.globalAlpha = 1; } }
+  g.save(); g.translate(cx, cy); g.fillStyle = col.steel2; g.beginPath(); g.arc(0, 0, R * .5, 0, TAU); g.fill();
+  for (let j = 0; j < s.z; j++) { g.save(); g.rotate(th + j * step); g.beginPath(); g.moveTo(R * .3, 0); g.lineTo(R, 0); g.bezierCurveTo(R * .92, -R * .42, R * .66, -R * .78, 0, -R * .62); g.lineTo(0, 0); g.closePath(); g.fillStyle = col.steel; g.fill();
+    g.strokeStyle = col.ink; g.lineWidth = 2; g.beginPath(); g.moveTo(R * .5, 0); g.lineTo(R, 0); g.stroke(); g.restore(); }
+  g.restore();
+  const fy = s.side === "conventional" ? H - 16 : 20; arrow(g, W - 62, fy, W - 24, fy, col.ink); label(g, "feed", W - 70, fy + 5, "right");
+  if (!s.side) return label(g, "slot", 10, cy + 4, "left", col.mute);
+  const up = s.side === "conventional"; label(g, "part you keep", 12, up ? 22 : H - 12);
+  label(g, up ? "starts at zero" : "ends at zero", cx, up ? cy - R - 10 : cy + R + 20, "center"); label(g, up ? "ends thick" : "starts thick", W - 10, up ? cy + 18 : cy - 9, "right");
+}
+
+// The way round: outside along a part, and inside a pocket in it. dir 1 = clockwise outside (climb), -1 = counter-clockwise (conventional).
+function drawPath(g, W, H, s, p) {
+  const dir = s.side === "climb" ? 1 : -1, cx = W / 2, cy = H / 2, r = 9;
+  const loop = (w, h, c, t) => { const a = w - 2 * c, b = h - 2 * c, q = Q * c, len = 2 * (a + b) + 4 * q; let d = ((t % 1) + 1) % 1 * len;   // clockwise round a rounded box
+    for (const [l, ang, x, y] of [[a, 0, -a / 2, -h / 2], [b, Q, w / 2, -b / 2], [a, 2 * Q, a / 2, h / 2], [b, 3 * Q, -w / 2, b / 2]]) { if (d < l) return [cx + x + Math.cos(ang) * d, cy + y + Math.sin(ang) * d, ang]; d -= l;
+      if (d < q) { const e = d / c, ox = x + Math.cos(ang) * l - Math.sin(ang) * c, oy = y + Math.sin(ang) * l + Math.cos(ang) * c, u = ang - Q + e; return [cx + ox + Math.cos(u) * c, cy + oy + Math.sin(u) * c, ang + e]; } d -= q; } return [cx, cy, 0]; };
+  const pw = Math.min(W * .62, 250), ph = Math.min(H * .6, 200), iw = pw * .56, ih = ph * .5; g.fillStyle = col.void; g.fillRect(0, 0, W, H);
+  g.beginPath(); g.roundRect(cx - pw / 2, cy - ph / 2, pw, ph, 14); g.roundRect(cx - iw / 2, cy - ih / 2, iw, ih, 12); g.fillStyle = col.wood; g.fill("evenodd"); g.strokeStyle = col.wood2; g.lineWidth = 2; g.stroke();
+  for (const [w, h, c, d] of [[pw + 2 * r, ph + 2 * r, 14 + r, dir], [iw - 2 * r, ih - 2 * r, 5, -dir]]) { g.setLineDash([5, 5]); g.strokeStyle = col.mute; g.lineWidth = 1.5; g.beginPath(); g.roundRect(cx - w / 2, cy - h / 2, w, h, c); g.stroke(); g.setLineDash([]);
+    for (const t of [.12, .62]) { const [x, y, a] = loop(w, h, c, t); head(g, x, y, d > 0 ? a : a + Math.PI, col.acc, 8); }
+    const [x, y] = loop(w, h, c, d * p * .06 + .3); g.fillStyle = col.steel2; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.strokeStyle = col.void; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r * .6, p * 5, p * 5 + 4.2); g.stroke(); }
+  label(g, "outside: " + (dir > 0 ? "clockwise" : "counter-clockwise"), cx, 20, "center"); label(g, "pocket: " + (dir > 0 ? "counter-clockwise" : "clockwise"), cx, H - 11, "center");
+}
+
+// One edge, enlarged. Material moves left past it. The chip thickness is to scale (S px per mm).
+function drawChip(g, W, H, s, p) {
+  const S = Math.min(1500, H * 5.6), h = Math.min(chipOf(s) * S, H * .5), r = s.er / 1000 * S, y0 = H * .74, x = W * .4, k = cutting(s), rk = .26, cl = .2, tex = s.tex || "solid", [body, detail, chip] = TEX[tex].map(c => col[c]);
+  const C = [x, y0 - r], P1 = [C[0] + r * Math.cos(rk), C[1] - r * Math.sin(rk)], P2 = [C[0] - r * Math.sin(cl), C[1] + r * Math.cos(cl)], up = [-Math.sin(rk), -Math.cos(rk)], n = [Math.cos(rk), -Math.sin(rk)];
+  g.fillStyle = col.void; g.fillRect(0, 0, W, H); const back = y0 - (1 - k) * Math.min(h, r) * .55, off = (p * 60) % 340;
+  g.save(); g.beginPath(); g.moveTo(0, H); g.lineTo(0, back); g.lineTo(x - r * 1.6, back); g.quadraticCurveTo(x - r * .6, y0, x, y0); g.lineTo(x + r * .5, y0 - h); g.lineTo(W, y0 - h); g.lineTo(W, H); g.closePath(); g.fillStyle = body; g.fill(); g.clip();
+  g.strokeStyle = g.fillStyle = detail; g.lineWidth = 2; const x0 = -340, top = y0 - H * .52;
+  if (tex === "solid") for (let i = x0; i < W + 380; i += 34) { g.beginPath(); g.moveTo(i - off, H); g.lineTo(i - off + 40, top); g.stroke(); }
+  if (tex === "multiplex") { g.fillRect(0, y0 + 14, W, H); g.fillStyle = "#5b3a1c"; g.fillRect(0, y0 + 11, W, 4); g.fillStyle = body; for (let i = x0; i < W + 380; i += 20) for (let j = 0; j < 4; j++) g.fillRect(i - off + (j % 2) * 10, y0 + 24 + j * 14, 4, 4); g.strokeStyle = detail; for (let j = 1; j < 14; j++) { g.beginPath(); g.moveTo(0, y0 + 11 - j * 12); g.lineTo(W, y0 + 11 - j * 12); g.globalAlpha = .55; g.stroke(); } g.globalAlpha = 1; }
+  if (tex === "mdf") for (let i = 0; i < 900; i++) { const a = rnd(i) * (W + 340), u = ((a - p * 60) % (W + 340) + W + 340) % (W + 340) - 20; g.fillRect(u, top + rnd(i + 999) * (H - top), 7 * rnd(i + 5) + 2, 2); }
+  if (tex === "foam") for (let i = 0; i < 260; i++) { const a = rnd(i) * (W + 340), u = ((a - p * 60) % (W + 340) + W + 340) % (W + 340) - 20; g.beginPath(); g.arc(u, top + rnd(i + 777) * (H - top), 5 + rnd(i + 3) * 9, 0, TAU); g.stroke(); }
+  if (tex === "aluminium") for (let y = top; y < H; y += 7) { g.globalAlpha = .5; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); } g.globalAlpha = 1;
+  if (k < 1) { g.globalAlpha = (1 - k) * .75; g.fillStyle = "#3a1d0c"; g.fillRect(0, back, x, 7); g.globalAlpha = 1; } g.restore();
+  const crumbs = tex === "mdf" || tex === "foam";
+  if (k > .12) { const t = h * 1.12 * (.35 + .65 * k), b = [P1[0] + n[0] * t / 2, y0 - Math.max(h * .5, r * .7)], len = 26 + h * .5, e = [b[0] + up[0] * len, b[1] + up[1] * len], cr = 24 + h * .45;
+    g.beginPath(); g.moveTo(b[0] + t * .35, b[1] + h * .1); g.quadraticCurveTo(b[0], b[1], e[0], e[1]); g.arc(e[0] + n[0] * cr, e[1] + n[1] * cr, cr, Math.PI - rk, Math.PI - rk + 1.1 + (crumbs ? 1 : 2.7 * k)); g.lineWidth = t; g.strokeStyle = chip;
+    if (crumbs) { g.setLineDash([t * .55, t * .4]); g.lineDashOffset = -p * 40; } g.stroke();
+    if (!crumbs) { g.setLineDash([2, 13]); g.lineDashOffset = -p * 40; g.strokeStyle = col.void; g.globalAlpha = .45; g.stroke(); } g.setLineDash([]); g.globalAlpha = 1; }
+  const dust = crumbs ? 1 : 1 - k; if (dust > .15) for (let i = 0; i < (crumbs ? 46 : 22); i++) { const a = (p * .5 + rnd(i)) % 1; g.globalAlpha = (1 - a) * dust; g.fillStyle = chip; g.beginPath(); g.arc(x + r + 8 + a * (crumbs ? 190 : 80) * (rnd(i + 40) - .15), y0 - h - a * (crumbs ? 150 : 90) * rnd(i + 80) - 3, tex === "foam" ? 4 : 1.8, 0, TAU); g.fill(); g.globalAlpha = 1; }
+  g.beginPath(); g.moveTo(P1[0] + up[0] * 600, P1[1] + up[1] * 600); g.lineTo(P1[0], P1[1]); g.arc(C[0], C[1], r, -rk, Q + cl); g.lineTo(P2[0] - 600 * Math.cos(cl), P2[1] - 600 * Math.sin(cl)); g.lineTo(-600, -600); g.closePath(); g.fillStyle = col.steel; g.fill(); g.strokeStyle = col.steel2; g.lineWidth = 2; g.stroke();
+  if ((tex === "aluminium" || tex === "plastic") && (s.plain || k < 1)) { g.fillStyle = chip; g.beginPath(); g.ellipse(P1[0] + 1, P1[1] - 12, 7, 17, -rk, 0, TAU); g.fill(); label(g, "sticks here", P1[0] - 24, P1[1] - 14, "right"); }
+  if (k < 1) { const q = g.createRadialGradient(x, y0, 2, x, y0, 74); q.addColorStop(0, col.hot); q.addColorStop(1, col.hot + "00"); g.globalAlpha = (1 - k) * .85; g.fillStyle = q; g.fillRect(x - 80, y0 - 80, 160, 160); g.globalAlpha = 1; }
+  label(g, "tooth", 12, 24); if (s.plain) return;
+  const mx = W - 18; g.strokeStyle = col.ink; g.lineWidth = 2; g.beginPath(); g.moveTo(mx - 5, y0); g.lineTo(mx + 5, y0); g.moveTo(mx - 5, y0 - h); g.lineTo(mx + 5, y0 - h); g.moveTo(mx, y0); g.lineTo(mx, y0 - h); g.stroke();
+  label(g, chipOf(s).toFixed(3) + " mm", mx + 6, y0 + 19, "right"); g.fillStyle = col.ink; g.fillRect(12, H - 13, .05 * S, 3); label(g, "half a paper's thickness", 12, H - 20);
+}
+
+// Side view: a beam held in the collet, with a cantilever's shape. Its size on screen is exaggerated.
+function drawBend(g, W, H, s, p) {
+  const m = (H - 84) / 45, rel = bendOf(s), yB = H - 34, yC = yB - s.L * m, x = W * .5, w = s.D * m, top = yB - s.ap * m, shake = clamp((rel - 2.5) / 6, 0, 1);
+  const slip = s.slip ? (still ? .6 : (p * .12) % 1) * 3 * m : 0, d = -Math.min(W * .2, 4.2 * rel) + (still ? 0 : Math.sin(p * 17) * shake * 9);
+  g.fillStyle = col.void; g.fillRect(0, 0, W, H); g.fillStyle = col.wood; g.fillRect(x, top, W - x, H); g.beginPath(); g.moveTo(0, H); g.lineTo(0, yB);
+  for (let i = 0; i <= x + w / 2; i += 3) g.lineTo(i, yB + Math.sin((i + p * 26) * .32) * shake * 3.5 + (s.slip ? 2.7 * m * clamp(i / x, 0, 1) : 0)); g.lineTo(x + w / 2, H); g.fill();
+  g.strokeStyle = col.wood2; g.lineWidth = 2; for (let y = yB + 9; y < H; y += 10) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  const at = u => d * (3 * u * u - u * u * u) / 2, side = q => Array.from({length: 25}, (_, i) => [x + q * w / 2 + at(i / 24), yC + i / 24 * (s.L * m + slip)]);
+  const paint = (i0, i1) => { g.save(); g.beginPath(); side(-1).slice(i0, i1 + 1).forEach(q => g.lineTo(...q)); side(1).slice(i0, i1 + 1).reverse().forEach((q, i) => g.lineTo(q[0], q[1] - (i === 0 && i1 < 24 ? 8 : 0))); g.closePath(); g.fillStyle = col.steel; g.fill(); g.clip();
+    g.strokeStyle = col.steel2; g.lineWidth = Math.max(3, w * .22); const o = (p * 14) % 22; for (let y = yB + 40; y > yB - 22 * m; y -= 22) { g.beginPath(); g.moveTo(x - w + d, y - o + 14); g.lineTo(x + w + d * .3, y - o - 14); g.stroke(); } g.restore(); };
+  if (s.broken) { paint(0, 12); g.save(); g.translate(x + 26, yB + 14); g.rotate(.5); g.translate(-x, -yB); paint(13, 24); g.restore(); } else paint(0, 24);
+  if (Math.abs(d) > 9 && !s.broken) { g.setLineDash([5, 5]); g.strokeStyle = col.mute; g.lineWidth = 1.5; g.strokeRect(x - w / 2, yC, w, s.L * m); g.setLineDash([]); }
+  const cw = Math.max(w * 1.5, 34); g.fillStyle = col.steel2; g.beginPath(); g.moveTo(x - cw * .8, yC); g.lineTo(x + cw * .8, yC); g.lineTo(x + cw, yC - 20); g.lineTo(x + cw, -5); g.lineTo(x - cw, -5); g.lineTo(x - cw, yC - 20); g.closePath(); g.fill();
+  const dx = Math.max(74, x - cw - 60); g.strokeStyle = col.ink; g.lineWidth = 1.5; g.beginPath(); g.moveTo(dx - 5, yC); g.lineTo(dx + 5, yC); g.moveTo(dx, yC); g.lineTo(dx, yB - 1); g.moveTo(dx - 5, yB - 1); g.lineTo(dx + 5, yB - 1); g.stroke(); label(g, mm(s.L) + " out", dx - 8, yC + 18, "right");
+  label(g, mm(s.ap) + " deep", W - 12, top - 9, "right"); arrow(g, W - 62, 20, W - 24, 20, col.ink); label(g, "feed", W - 70, 25, "right");
+}
+
+// Plywood, cut open. spiral: up, down, compression (one pass through the sheet), shallow (a compression cutter in a pass less deep than its upcut tip).
+function drawSpiral(g, W, H, s, p) {
+  const x = W * .5, w = Math.min(64, W * .16), y0 = H * .4, y1 = H * .84, n = 7, ph = (y1 - y0) / n, sh = s.spiral === "shallow", yb = sh ? y0 + 2 * ph : y1, tip = 2.6 * ph, up = s.spiral === "up", down = s.spiral === "down", ys = up ? -99 : down ? H : yb - tip, lifts = up || sh;
+  g.fillStyle = col.void; g.fillRect(0, 0, W, H); g.fillStyle = col.wood2; g.globalAlpha = .5; g.fillRect(0, y1, W, H); g.globalAlpha = 1; label(g, "spoilboard", 12, H - 12, "left", col.mute);
+  for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? col.ply : col.wood; const y = y0 + i * ph; if (y >= yb - 1) g.fillRect(0, y, W, ph - 1); else { g.fillRect(0, y, x - w / 2, ph - 1); g.fillRect(x + w / 2, y, W, ph - 1); } }
+  const torn = (y, dir) => { g.strokeStyle = col.wood; g.lineWidth = 4; g.lineCap = "round"; for (const q of [-1, 1]) for (let i = 0; i < 6; i++) { const a = x + q * (w / 2 + 3 + i * 7), l = 9 + rnd(i + 3 * q) * 13; g.beginPath(); g.moveTo(a + q * 10, y + dir * 2); g.quadraticCurveTo(a + q * 2, y + dir * 3, a - q * 3, y + dir * l); g.stroke(); } g.lineCap = "butt"; };
+  if (lifts) torn(y0, -1); if (down) torn(y1 - 3, 1);
+  const t0 = yb - (y1 - H * .1); g.save(); g.beginPath(); g.rect(x - w / 2, t0, w, yb - t0 + (sh ? 0 : 3)); g.fillStyle = col.steel; g.fill(); g.clip(); g.strokeStyle = col.steel2; g.lineWidth = 11; const o = (p * 22) % 38, from = yb - (y1 - y0) - 24;
+  const helix = (a, b, dir) => { if (b <= a) return; g.save(); g.beginPath(); g.rect(x - w, a, w * 2, b - a); g.clip(); for (let y = a - 90; y < b + 90; y += 38) { g.beginPath(); g.moveTo(x - w, y - dir * o + dir * 26); g.lineTo(x + w, y - dir * o - dir * 26); g.stroke(); } g.restore(); };
+  helix(from, Math.min(ys, yb + 3), -1); helix(Math.max(from, ys), yb + 3, 1); g.restore();
+  for (let i = 0; i < 16; i++) { const a = (p * .22 + i / 16) % 1, q = i % 2 ? 1 : -1; let u, v;
+    if (lifts) { u = x + q * (w / 2 + 6 + a * a * 95 * (.4 + rnd(i))); v = yb - 12 - a * (yb - H * .1) + a * a * 40; if (v > y0 - 4) u = x + q * (w / 2 - 6); } else { u = x + (rnd(i) - .5) * w * .9; v = down ? y0 + 10 + a * (y1 - y0 - 16) : i % 2 ? y1 - a * (y1 - ys) : y0 + a * (ys - y0); }
+    g.save(); g.translate(u, v); g.rotate(p + i * 2); g.globalAlpha = lifts ? clamp(1.4 - a, 0, 1) : .95; g.beginPath(); g.arc(0, 0, 7, -.9, .9); g.arc(-4, 0, 7, .8, -.8, true); g.fillStyle = col.chip; g.fill(); g.strokeStyle = col.void; g.lineWidth = .8; g.stroke(); g.restore(); }
+  g.globalAlpha = 1; label(g, lifts ? "top: torn" : "top: clean", 12, y0 - 14, "left", lifts ? col.bad : col.ok); if (!sh) label(g, down ? "bottom: torn" : "bottom: clean", W - 12, H - 12, "right", down ? col.bad : col.ok);
+  if (!up && !down) { const bx = x + w / 2 + (sh ? 74 : 14); g.strokeStyle = col.ink; g.lineWidth = 1.5; g.beginPath(); g.moveTo(bx - 4, ys); g.lineTo(bx + 4, ys); g.moveTo(bx, ys); g.lineTo(bx, yb); g.moveTo(bx - 4, yb); g.lineTo(bx + 4, yb); g.stroke(); label(g, "upcut tip", bx + 9, (ys + yb) / 2 + 5); }
+}
+
+function drawShapes(g, W, H) {
+  g.fillStyle = col.void; g.fillRect(0, 0, W, H); const y = H * .5, d = H * .24, w = Math.min(44, W * .1); g.fillStyle = col.wood; g.fillRect(0, y, W, H);
+  [["flat", W * .18], ["ball", W * .5], ["V", W * .82]].forEach(([n, x]) => { const q = () => { g.beginPath(); g.moveTo(x - w / 2, y - d * 2.4);
+      if (n === "flat") { g.lineTo(x - w / 2, y + d); g.lineTo(x + w / 2, y + d); } else if (n === "ball") { g.lineTo(x - w / 2, y + d - w / 2); g.arc(x, y + d - w / 2, w / 2, Math.PI, 0, true); } else { g.lineTo(x - w / 2, y + d - w * .87); g.lineTo(x, y + d); g.lineTo(x + w / 2, y + d - w * .87); } g.lineTo(x + w / 2, y - d * 2.4); g.closePath(); };
+    g.fillStyle = col.steel; q(); g.fill(); g.strokeStyle = col.steel2; g.lineWidth = 2; g.stroke(); label(g, n, x, H - 10, "center"); });
+}
+
+// ------------------------------------------------------------------ canvases: one clock, only the visible ones are drawn
+const views = [], DRAW = {chip: drawChip, bend: drawBend, spiral: drawSpiral};
+const ro = new ResizeObserver(() => touch()), touch = () => views.forEach(v => v.dirty = true);
+function view(id, draw, state) { const c = $(id), v = {c, draw, s: state, p: .32, dirty: true}; views.push(v); ro.observe(c); return v; }
+let last = 0;
+function frame(t) { const dt = Math.min(.05, (t - last) / 1000); last = t;
+  for (const v of views) { const b = v.c.getBoundingClientRect(); if (!b.width || b.bottom < 0 || b.top > innerHeight || (still || v.draw === drawShapes) && !v.dirty) continue;
+    const q = Math.min(2, devicePixelRatio || 1), W = Math.round(b.width * q), H = Math.round(b.height * q); if (v.c.width !== W || v.c.height !== H) { v.c.width = W; v.c.height = H; }
+    if (!still) v.p += dt * (v.draw === drawCut ? v.s.rpm / 24000 * v.s.z * .55 : 1); const g = v.c.getContext("2d"); g.setTransform(q, 0, 0, q, 0, 0); v.draw(g, b.width, b.height, v.s, v.p); v.dirty = false; }
+  requestAnimationFrame(frame); }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColours(); touch(); });
+const pressed = (box, key, val) => { for (const b of $(box).children) b.setAttribute("aria-pressed", b.dataset[key] === val); };
+const pick = (box, key, fn) => $(box).onclick = e => { const b = e.target.closest("button"); if (b) fn(b.dataset[key]); };
+
+// ------------------------------------------------------------------ the page
+const SPIRAL = {up: ["Upcut", "Lifts the chips out of the slot, so the cut stays cool. Tears the top face."], down: ["Downcut", "Presses the top face down, so it stays clean. Packs chips into the slot: keep passes shallow."],
+  compression: ["Compression", "Pulls both faces inwards, so both stay clean. One pass has to be deeper than the upcut tip."], shallow: ["Compression, shallow pass", "Only the upcut tip is in the wood, so it works like an upcut: the top tears, the bottom stays clean."]};
+const SIDE = {conventional: ["Conventional", "The tooth starts at zero thickness on the wall you keep, so it rubs first and then bites. Steady pull, but more fuzz and heat on that wall."],
+  climb: ["Climb", "The tooth bites first and thins out to zero on the wall you keep. Often a cleaner edge, but the cutter can grab: nothing may be loose."]};
+const TRAITS = [["force", "Force"], ["heat", "Heat and melting"], ["wear", "Wears the cutter"], ["tear", "Tears out"]], LEVEL = ["none", "low", "medium", "high"];
+const chipS = {...REF, er: 10}, bendS = {...REF}, wearS = {...REF}, spiralS = {spiral: "up"}, matS = {...REF, feed: 1400, er: 5, plain: true}, sideS = {...REF, side: "conventional"};
+let G, C, fault, fixed = false, faultView;
+
+function setCutter(i) {   // every topic takes its numbers from this cutter and its library values
+  const [m, k] = i.split(",").map(Number); C = G.mills[m].cutters[k]; const L = Math.ceil(C.flute_length) + 3;
+  const s = {D: C.diameter, z: C.flutes, rpm: C.rpm, feed: C.feed, ap: C.stepdown, L}; for (const t of [chipS, bendS, wearS]) Object.assign(t, s); bendS.ref = {...s};
+  $("c-rpm").min = Math.max(G.mills[m].spindle_rpm[0], Math.round(C.rpm / 3000) * 1000); $("c-rpm").max = C.rpm; $("c-rpm").value = C.rpm;
+  $("c-feed").min = Math.min(100, C.feed); $("c-feed").max = C.feed; $("c-feed").value = C.feed;
+  $("d-L").min = Math.ceil(C.flute_length); $("d-L").value = L; $("d-ap").step = $("d-ap").min = C.stepdown / 8; $("d-ap").max = C.stepdown; $("d-ap").value = C.stepdown; $("d-D").value = C.diameter;
+  $("d-ref").textContent = `bending compared with this ${mm(C.diameter)} cutter, ${L} mm out, ${mm(C.stepdown)} deep`;
+  $("d-min").textContent = `The cutting edges of this cutter are ${mm(C.flute_length)} long${C.owned ? "" : " (ESTIMATE)"}, so it cannot go shorter than that.`;
+  const own = C.spiral ? SPIRAL[C.spiral][0].toLowerCase() : "";
+  $("s-own").innerHTML = C.spiral !== "compression" ? (own ? `Your ${mm(C.diameter)} cutter is ${own}.` : "") : `Your ${mm(C.diameter)} cutter is a compression cutter (up/down cut), and one pass is at most ${mm(C.stepdown)} deep. ` + (C.upcut_tip
+    ? C.upcut_tip < C.stepdown ? `Its upcut tip is ${mm(C.upcut_tip)} long, so a full pass keeps both faces clean.` : `Its upcut tip is ${mm(C.upcut_tip)} long: expect the top edge to tear.` : `<b>Measure its upcut tip.</b> If it is as long as the pass or longer, the top edge tears.`);
+  setSpiral(C.spiral || "up"); update(); }
+function update() {
+  chipS.rpm = +$("c-rpm").value; chipS.feed = +$("c-feed").value; const h = chipOf(chipS), r = C.range && G.chip[C.range], lib = chipS.rpm === C.rpm && chipS.feed === C.feed;
+  $("c-rpm-o").textContent = n0(chipS.rpm) + " rpm"; $("c-feed-o").textContent = n0(chipS.feed) + " mm/min"; $("c-num").textContent = h.toFixed(3) + " mm";
+  $("c-say").textContent = (!r ? "No range found for this material yet, so judge by the chips: slices are good, dust is not." : h < r.low * .6 ? "Too thin. The edge rubs: dust, heat, burn marks." : h < r.low ? "On the thin side. It cuts, but an edge that is a little dull already rubs." : h <= r.high ? "Real chips. They take the heat with them." : "Thick. The cutter pushes harder and bends more.") + (lib ? " The library values sit here." : "");
+  $("c-src").innerHTML = r ? `General range for this cutter: ${r.low} to ${r.high} mm <span class="chip warn">VERIFY</span><br>${esc(G.provenance["chip." + C.range].note)}` : "";
+  bendS.L = +$("d-L").value; bendS.ap = +$("d-ap").value; bendS.D = +$("d-D").value; const b = bendOf(bendS);
+  $("d-L-o").textContent = mm(bendS.L); $("d-ap-o").textContent = mm(bendS.ap); $("d-D-o").textContent = mm(bendS.D); $("d-num").textContent = (b < 10 ? b.toFixed(1) : Math.round(b)) + " ×";
+  wearS.er = +$("w-er").value; const k = cutting(wearS); $("w-o").textContent = wearS.er < 10 ? "fresh" : wearS.er < 20 ? "used" : "worn out";
+  $("w-say").textContent = k > .9 ? "The edge is much finer than the chip. It slices." : k > .35 ? "The edge gets as round as the chip is thick. More force, more heat, fuzzy fibres." : "The edge slides over the wood and squeezes it. Dust, smoke, burn marks."; touch(); }
+function setSpiral(k) { spiralS.spiral = k; $("s-say").textContent = SPIRAL[k][1]; pressed("s-type", "k", k); touch(); }
+function setSide(k) { sideS.side = k; $("r-say").textContent = SIDE[k][1]; pressed("r-type", "k", k); touch(); }
+function setMaterial(k) { const m = G.materials[k]; matS.tex = k; pressed("m-list", "k", k); $("m-text").textContent = m.text;
+  $("m-title").innerHTML = esc(m.title) + (m.in_stock.length ? ` <span class="chip ok">in stock: ${m.in_stock.join(", ")} mm</span>` : "");
+  $("m-traits").innerHTML = TRAITS.map(([t, name]) => `<dt>${name}</dt><dd class="lvl">${[1, 2, 3].map(i => `<i class="${i <= m[t] ? "on" : ""}"></i>`).join("")}</dd><dd>${LEVEL[m[t]]}</dd>`).join(""); touch(); }
+function showFault(k, after = false) { fault = k; fixed = after; const f = G.faults[k], q = after ? f.good : f.bad, s = {...REF}, KEY = {out: "L", depth: "ap", edge: "er", material: "tex"};
+  for (const n in q) s[KEY[n] || n] = q[n]; faultView.draw = DRAW[f.picture]; faultView.s = s; pressed("f-list", "k", k); $("f-bad").setAttribute("aria-pressed", !after); $("f-good").setAttribute("aria-pressed", after);
+  $("f-title").textContent = f.title; $("f-cause").textContent = f.cause; $("f-fixes").innerHTML = f.fixes.map(x => `<li>${esc(x)}</li>`).join(""); $("f-more").href = "#" + f.topic; $("f-more").textContent = "Why: " + document.querySelector(`#${f.topic} h2`).textContent; touch(); }
+
+async function start() {
+  const r = await fetch("/api/guide"); G = await r.json(); if (!r.ok || G.error) throw new Error(G.error || r.statusText);
+  readColours();
+  $("cutter").innerHTML = G.mills.map((m, i) => `<optgroup label="${esc(m.title)}">${m.cutters.map((c, k) => `<option value="${i},${k}">${mm(c.diameter)}, ${c.flutes} ${c.flutes === 1 ? "tooth" : "teeth"}, ${esc(c.preset)}${c.owned ? " (yours)" : ""}</option>`).join("")}</optgroup>`).join("");
+  const buttons = (box, list) => $(box).innerHTML = list.map(([k, t]) => `<button type="button" data-k="${k}">${esc(t)}</button>`).join("");
+  buttons("s-type", Object.entries(SPIRAL).map(([k, v]) => [k, v[0]])); buttons("r-type", Object.entries(SIDE).map(([k, v]) => [k, v[0]])); buttons("m-list", Object.entries(G.materials).map(([k, m]) => [k, m.title])); buttons("f-list", Object.entries(G.faults).map(([k, f]) => [k, f.title]));
+  view("p-cut", drawCut, chipS); view("p-chip", drawChip, chipS); view("p-bend", drawBend, bendS); view("p-spiral", drawSpiral, spiralS); view("p-shapes", drawShapes, {}); view("p-mat", drawChip, matS); view("p-path", drawPath, sideS); view("p-side", drawCut, sideS); view("p-wear", drawChip, wearS); faultView = view("f-view", drawChip, REF);
+  const kept = G.direction.kept_edge; $("r-own").innerHTML = `gcodile cuts the wall you keep <b>${esc(kept)}</b>${kept === "conventional" ? `, although <code>job.py</code> calls it <code>direction="climb"</code>` : ""}.`;
+  pick("s-type", "k", setSpiral); pick("r-type", "k", setSide); pick("m-list", "k", setMaterial); pick("f-list", "k", k => showFault(k)); $("f-bad").onclick = () => showFault(fault); $("f-good").onclick = () => showFault(fault, true);
+  $("cutter").onchange = e => setCutter(e.target.value); for (const i of ["c-rpm", "c-feed", "d-L", "d-ap", "d-D", "w-er"]) $(i).oninput = update;
+  setCutter($("cutter").value); setSide(kept); setMaterial(Object.keys(G.materials)[0]); showFault(Object.keys(G.faults)[0]); requestAnimationFrame(frame);
+  const to = location.hash && document.getElementById(location.hash.slice(1)); if (to) to.scrollIntoView();   // the page has its height only now
+}
+start().catch(e => { $("error").textContent = "The guide could not load its numbers: " + e.message; $("error").hidden = false; });
+}
+</script></body></html>

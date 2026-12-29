@@ -299,7 +299,7 @@ def _rel(p: Project, path: Path | None) -> str | None:
 
 def _jsonable(o):
     if isinstance(o, Finding):
-        return {"level": o.level, "text": o.text}
+        return {"level": o.level, "text": o.text, **({"code": o.code} if o.code else {})}
     if isinstance(o, dict):
         return {k: _jsonable(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):

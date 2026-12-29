@@ -98,6 +98,7 @@ svg .feature.sel{fill:color-mix(in srgb,var(--sel) 45%,transparent);stroke:var(-
 @media (max-width:520px){.param{grid-template-columns:1fr}.param small{grid-column:1}}
 a.button{display:inline-block;text-decoration:none;border:1px solid var(--acc);background:var(--acc);color:var(--acc-ink);
   border-radius:6px;padding:5px 12px}
+a.button.alt{background:transparent;color:var(--acc)}a.button.small{padding:1px 8px;font-size:13px}
 .motion{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:8px}
 ol.how{margin:0;padding-left:20px;font-size:14px}ol.how li{margin:2px 0}
 .motifs{display:flex;flex-wrap:wrap;gap:6px}
@@ -171,6 +172,7 @@ table.settings input[type=number]{width:7em}
   <select id="proj" aria-label="Project"></select>
   <button class="alt small" id="newbtn" type="button">New project</button>
   <button class="alt small" id="setbtn" type="button">Machine settings</button>
+  <a class="button alt small" href="/guide" target="_blank">Milling guide</a>
   <span class="grow"></span>
   <span id="status"></span>
 </header>
@@ -196,7 +198,7 @@ const PALETTE = ["#d4a373", "#6d9dc5", "#e07a5f", "#81b29a", "#9b8ac4", "#f2cc8f
 const ENGRAVED = "#4a2e1c";
 const S = {ref: null, v: null, step: "image", sel: new Set(), colorBy: "picture", rx: 16, ry: -26, spread: 0.5,
   pos: {}, xray: false, auto: true, redraw: null, settings: null, stab: null,
-  pview: "design", psel: null, pcol: null, libtab: "icons", fine: true, player: null, pocket: null};
+  pview: "design", psel: null, pcol: null, libtab: "icons", fine: true, player: null, pocket: null, why: {}};
 try { S.auto = localStorage.getItem("gcodile.auto") !== "0"; } catch (e) { /* no storage: keep the default */ }
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -306,7 +308,8 @@ function stepState(k) {
 }
 function findings(fs, openNotes) {
   if (!fs || !fs.length) return "";
-  const li = f => `<li class="${f.level.toLowerCase()}"><b>${f.level}</b>${esc(f.text)}</li>`;
+  const why = f => S.why[f.code] ? ` <a href="/guide#${S.why[f.code]}" target="_blank">why?</a>` : "";  // the topic of the milling guide
+  const li = f => `<li class="${f.level.toLowerCase()}"><b>${f.level}</b>${esc(f.text)}${why(f)}</li>`;
   const loud = fs.filter(f => f.level !== "INFO"), quiet = fs.filter(f => f.level === "INFO");
   return (loud.length ? `<ul class="findings">${loud.map(li).join("")}</ul>` : "")
     + (quiet.length ? `<details${openNotes ? " open" : ""}><summary>${quiet.length} note${quiet.length > 1 ? "s" : ""}</summary>
@@ -1510,6 +1513,12 @@ function settingRows(fields, scope, name) {
       <button type="button" class="alt small" data-sreset data-sscope="${scope}" data-sname="${esc(name)}" data-skey="${esc(f.key)}">reset</button>` : "as shipped"}</td>
     <td><small>${f.flag ? `<span class="chip warn">${f.flag}</span> ` : ""}${esc(f.flag && f.note.trim() === f.flag ? "" : f.note)}</small></td></tr>`).join("");
 }
+function chipLine(t) {  // chip thickness per tooth at each preset: feed / (rpm x teeth), explained in the milling guide
+  const v = Object.fromEntries(t.fields.map(f => [f.key, f.value]));
+  const chips = Object.keys(v).filter(k => /^presets\.[^.]+\.feed$/.test(k)).map(k => k.split(".")[1])
+    .map(m => `${esc(m)}: ${(v[`presets.${m}.feed`] / (v[`presets.${m}.rpm`] * v.flutes)).toFixed(3)} mm`);
+  return chips.length ? `<p class="mute" style="margin:0 0 6px">Chip per tooth, ${chips.join(", ")} (<a href="/guide#chip" target="_blank">why it matters</a>)</p>` : "";
+}
 const SET_HEAD = `<thead><tr><th>Setting</th><th>Value</th><th>Shipped</th><th>Note in the profile</th></tr></thead>`;
 async function stepSettings(main) {
   if (!S.settings) {
@@ -1526,7 +1535,7 @@ async function stepSettings(main) {
   } else if (S.stab.startsWith("tools:")) {
     const lib = S.stab.slice(6);
     body = st.tools[lib].map(t => `<div class="card"><h3>${esc(t.id)} ${t.fields.some(f => f.key === "owned" && f.value) ? `<span class="chip ok">owned</span>` : ""}
-      ${t.fields.some(f => f.local) ? `<span class="chip warn">changed locally</span>` : ""}</h3>
+      ${t.fields.some(f => f.local) ? `<span class="chip warn">changed locally</span>` : ""}</h3>${chipLine(t)}
       <div class="scroll"><table class="settings">${SET_HEAD}<tbody>${settingRows(t.fields, "tool", `${t.id}@${lib}`)}</tbody></table></div></div>`).join("");
   } else {
     const m = st.machines.find(x => x.id === S.stab);
@@ -1573,7 +1582,7 @@ $("#setbtn").onclick = () => { S.step = "settings"; syncUrl(); render(); scrollT
 (async () => {
   const u = new URL(location.href), ref = u.searchParams.get("project");
   if (Object.values(STEPS).flat().some(([k]) => k === location.hash.slice(1))) S.step = location.hash.slice(1);
-  await loadProjects();
+  await Promise.all([loadProjects(), call("/api/guide").then(g => { S.why = g.findings; }).catch(() => {})]);  // no guide: no "why?" links
   if (ref) await openProject(ref); else render();
 })();
 </script>

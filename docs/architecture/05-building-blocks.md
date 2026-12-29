@@ -5,7 +5,7 @@
 | Container | Runs in | Code |
 |---|---|---|
 | Engine: library and CLI | gcodile's own Python environment (3.11 or newer) | `gcodile/`: 59 modules, 18,601 lines (`wc -l`, 2026-12-06, f7f32a3) |
-| Web app | The engine's process, `gcodile app`: `http.server` on 127.0.0.1 and `app.html` | `gcodile/app.py`, `gcodile/app.html` |
+| Web app | The engine's process, `gcodile app`: `http.server` on 127.0.0.1, `app.html` and the milling guide `/guide` | `gcodile/app.py`, `gcodile/app.html`, `gcodile/guide.py`, `gcodile/guide.html` |
 | Inkscape extension | Inkscape's Python with inkex; shares no code with `gcodile/` | `inkscape/`: 10 modules and 4 `.inx` files |
 | Projects | Loaded by the engine: `job.py` runs in the engine's process | `projects/<name>/` |
 | Machine, dialect and tool data | Package data, read with `importlib.resources` by `gcodile/config.py` (profiles, tools) and `gcodile/dialect.py` (controller dialects, ADR 0013) | `gcodile/data/machines/`, `gcodile/data/dialects/`, `gcodile/data/tools/`, `gcodile/data/schemas/` |
@@ -40,7 +40,7 @@ flowchart TB
   las["laser: laser/{build, burn, check, cli, labels, layers, stack}"]
   ver["dialect and verifier: gcode, post, check, sweep, heightmap, sim, inlay_fit, milled"]
   io["io: formats/svg, drawing, motifs, raster, trace"]
-  model["model: model/*, problems, config, toolpath, params, dialect, settings, shapes, inlay_model, mpl, _native"]
+  model["model: model/*, problems, config, toolpath, params, dialect, settings, guide, shapes, inlay_model, mpl, _native"]
   entry --> v3 & apps & eng & las & ver
   v3 --> eng & build & gen & ver & model
   eng --> build & gen & ver & model
@@ -81,7 +81,7 @@ The red edge, with its imports (the two entries of the contract's ignore list):
 | Dialect and verifier | `post`, `gcode`; `check`, `sweep`, `heightmap`, `sim`, `inlay_fit`, `milled` | `post` writes and `gcode` parses the machine's dialect (`mill.dialect`, default `grbl`), read through `dialect`; `check` takes its line limit from it. `gcode.parse` runs the native `parse` kernel when the wheel is loaded, and pure Python otherwise. `heightmap` is the pure-numpy simulation kernel (zero matplotlib); `sim` holds the matplotlib preview renderer and re-exports the kernel functions; `milled` compares the simulated result with a `Design` and draws it. The verifier works on parsed output only ([ADR 0001](adr/0001-checker-independent-of-generators.md)); `inlay_fit` also reads the inlay spec from `inlay_model` (bottom layer, D13). |
 | Laser | `laser/{build, burn, check, cli, labels, layers, stack}` | Laser files for LightBurn. `laser/build` uses the sheet planning of `plan` (`laser/build.py:26`). One package in the generators layer. |
 | IO | `formats/svg`, `drawing`, `motifs`, `raster`, `trace` | `formats/svg` is the general SVG reader (and the laser hand-off writer), used by `laser`, `drawing`, `motifs`, `plate` and `settings`; in the bottom layer of the `layers` contract (D20, resolved by S4). |
-| Model | `model/*`, `problems`, `config`, `toolpath`, `params`, `dialect`, `settings`, `shapes`, `inlay_model`, `mpl`, `_native` | Stdlib-only `gcodile/model/` holds the plain-data types (`Machine`, `Tool`, `StockData`, `VProfile`, `Region`, `PathSet`, `OperationSpec`, `JobSpec`, `PostContext`, `LibraryData`, `Move`, `Toolpath`, `Finding`, `InputError`, `FINDING_CODES`, draft previews, JSON Schemas; [ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)). `problems`, `config` and `toolpath` re-export their existing types (`config.Stock` is `StockData`; the material's preset comes from `Job.preset`, which reads the materials `resolved(job)` loaded); `_native` holds the optional `_gcodile_native` dispatch/fallback hook (`GCODILE_NATIVE`, `GCODILE_NATIVE_DISABLE`). `dialect` loads and validates the controller dialects, `gcodile/data/dialects/<id>.toml` ([ADR 0013](adr/0013-posts-as-data.md)), and imports only `model`. `shapes` holds the text outlines and other geometry helpers that the generators, `motifs` and `laser/labels` share; `inlay_model` the inlay spec, the `pair.json` reader and the depth rules (it imports only `config`, `problems` and the model); `mpl` selects matplotlib's Agg backend once for every renderer. Internal modules import `Finding` from `problems` and `vbit_usable_depth` from `model.vprofile` (no longer re-exported from `check`). |
+| Model | `model/*`, `problems`, `config`, `toolpath`, `params`, `dialect`, `settings`, `guide`, `shapes`, `inlay_model`, `mpl`, `_native` | Stdlib-only `gcodile/model/` holds the plain-data types (`Machine`, `Tool`, `StockData`, `VProfile`, `Region`, `PathSet`, `OperationSpec`, `JobSpec`, `PostContext`, `LibraryData`, `Move`, `Toolpath`, `Finding`, `InputError`, `FINDING_CODES`, draft previews, JSON Schemas; [ADR 0010](adr/0010-plain-data-model-and-finding-codes.md)). `problems`, `config` and `toolpath` re-export their existing types (`config.Stock` is `StockData`; the material's preset comes from `Job.preset`, which reads the materials `resolved(job)` loaded); `_native` holds the optional `_gcodile_native` dispatch/fallback hook (`GCODILE_NATIVE`, `GCODILE_NATIVE_DISABLE`). `dialect` loads and validates the controller dialects, `gcodile/data/dialects/<id>.toml` ([ADR 0013](adr/0013-posts-as-data.md)), and imports only `model`. `shapes` holds the text outlines and other geometry helpers that the generators, `motifs` and `laser/labels` share; `inlay_model` the inlay spec, the `pair.json` reader and the depth rules (it imports only `config`, `problems` and the model); `mpl` selects matplotlib's Agg backend once for every renderer. Internal modules import `Finding` from `problems` and `vbit_usable_depth` from `model.vprofile` (no longer re-exported from `check`). |
 
 ### The knots that keep the core from being a separate package
 
@@ -122,7 +122,7 @@ These rules are `import-linter` contracts in `[tool.importlinter]` of `pyproject
    `stack`, `job`, `design`, `report`, `viewer`, `project_build`, `parallel`, `opkinds` >
    `ops`, `passes`, `vcarve`, `medial`, `inlay`, `inlay_outline`, `stack_model`, `pieces`, `nest`, `plan`, `laser` >
    `gcode`, `post`, `check`, `sweep`, `heightmap`, `sim`, `inlay_fit`, `milled` >
-   `model`, `formats`, `problems`, `config`, `params`, `settings`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`,
+   `model`, `formats`, `problems`, `config`, `params`, `settings`, `guide`, `shapes`, `drawing`, `motifs`, `toolpath`, `trace`,
    `raster`, `dialect`, `inlay_model`, `mpl`, `_native`.
 3. **No cycles** (`acyclic`) between the modules of a package.
 4. **Inkscape boundary** (`inkscape`): `inkscape/*` must not import `gcodile` (it runs in another Python).
