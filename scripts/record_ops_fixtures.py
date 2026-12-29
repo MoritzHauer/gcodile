@@ -99,7 +99,7 @@ def _poly(outer: list[tuple[float, float]], holes: list[list[tuple[float, float]
 def _profile(shape: dict[str, Any], **kw: Any) -> dict[str, Any]:
     op: dict[str, Any] = {
         "kind": "profile", "shape": shape, "tool": "flat-4mm-2f", "depth": 6.8, "side": "outside",
-        "direction": "climb", "stepdown": None, "feed": None, "plunge": None, "rpm": None,
+        "direction": "conventional", "stepdown": None, "feed": None, "plunge": None, "rpm": None,
         "tabs": {"count": 4, "width": 6.0, "height": 1.5}, "ramp_length": 10.0, "label": "profile",
     }
     op.update(kw)
@@ -134,11 +134,11 @@ def _cases() -> list[tuple[str, str, dict[str, Any], dict[str, Any] | None]]:
     rect = _poly(corners)
     rects = []
     for rot, winding, side, direction in [
-        (0, "cw", "outside", "climb"), (0, "cw", "outside", "conventional"),
-        (0, "cw", "inside", "climb"), (0, "cw", "inside", "conventional"),
-        (3, "ccw", "inside", "climb"), (3, "ccw", "inside", "conventional"),
-        (0, "ccw", "outside", "conventional"), (1, "ccw", "inside", "climb"), (1, "cw", "outside", "conventional"),
-        (2, "ccw", "outside", "climb"), (2, "cw", "inside", "conventional"), (3, "cw", "outside", "climb"),
+        (0, "cw", "outside", "conventional"), (0, "cw", "outside", "climb"),
+        (0, "cw", "inside", "conventional"), (0, "cw", "inside", "climb"),
+        (3, "ccw", "inside", "conventional"), (3, "ccw", "inside", "climb"),
+        (0, "ccw", "outside", "climb"), (1, "ccw", "inside", "conventional"), (1, "cw", "outside", "climb"),
+        (2, "ccw", "outside", "conventional"), (2, "cw", "inside", "climb"), (3, "cw", "outside", "conventional"),
     ]:
         pts = corners[rot:] + corners[:rot]
         name = f"rect-r{rot}-{winding}-{side}-{direction}"
@@ -146,22 +146,22 @@ def _cases() -> list[tuple[str, str, dict[str, Any], dict[str, Any] | None]]:
                       job(_profile(_poly(pts if winding == "ccw" else pts[::-1]), side=side, direction=direction,
                                    label=name)), None))
     return [
-        ("heart-profile", "golden: outside, climb, 4 tabs, 8.8 mm through 8 mm stock (0.8 mm overcut), stepdown 2.5",
+        ("heart-profile", "golden: outside, conventional, 4 tabs, 8.8 mm through 8 mm stock (0.8 mm overcut), stepdown 2.5",
          heart_job, heart_tp),
-        ("pocket-and-trace", "golden: outside, climb, 4 tabs, preset feeds, 6.8 mm through 6 mm stock",
+        ("pocket-and-trace", "golden: outside, conventional, 4 tabs, preset feeds, 6.8 mm through 6 mm stock",
          sail_job, sail_tp),
-        ("heart-inside-conventional", "inside, conventional, no tabs, stepdown 3",
-         job(_profile(heart, side="inside", direction="conventional", tabs=None, stepdown=3.0, depth=8.8,
+        ("heart-inside-climb", "inside, climb, no tabs, stepdown 3",
+         job(_profile(heart, side="inside", direction="climb", tabs=None, stepdown=3.0, depth=8.8,
                       label="heart inside"), heart_stock), None),
-        ("square-on-conventional", "on the line, conventional, 4 tabs, rpm and feeds set",
-         job(_profile(square, side="on", direction="conventional", feed=700.0, plunge=250.0, rpm=18000,
+        ("square-on-climb", "on the line, climb, 4 tabs, rpm and feeds set",
+         job(_profile(square, side="on", direction="climb", feed=700.0, plunge=250.0, rpm=18000,
                       label="square on")), None),
-        ("ell-outside-conventional", "outside, conventional, 5 tabs, a concave corner, stepdown 2.2",
-         job(_profile(ell, direction="conventional", stepdown=2.2, tabs={"count": 5, "width": 5.0, "height": 1.0},
+        ("ell-outside-climb", "outside, climb, 5 tabs, a concave corner, stepdown 2.2",
+         job(_profile(ell, direction="climb", stepdown=2.2, tabs={"count": 5, "width": 5.0, "height": 1.0},
                       label="ell outside")), None),
-        ("framed-inside-climb", "inside a shape with a hole (exterior only), climb, ramp longer than half a lap",
+        ("framed-inside-conventional", "inside a shape with a hole (exterior only), ramp longer than half a lap",
          job(_profile(framed, side="inside", ramp_length=200.0, label="framed inside")), None),
-        ("square-inside-2mm", "inside, climb, the 2 mm cutter, 2 tabs",
+        ("square-inside-2mm", "inside, conventional, the 2 mm cutter, 2 tabs",
          job(_profile(square, side="inside", tool="flat-2mm-2f", tabs={"count": 2, "width": 6.0, "height": 1.5},
                       label="square inside")), None),
         *rects,
@@ -246,8 +246,8 @@ def record() -> dict[str, Any]:
 def _pocket(shape: dict[str, Any], **kw: Any) -> dict[str, Any]:
     op: dict[str, Any] = {
         "kind": "pocket", "shape": shape, "tool": "flat-4mm-2f", "depth": 3.0, "stepover": 0.4, "stepdown": None,
-        "feed": None, "plunge": None, "rpm": None, "ramp_length": 10.0, "label": "pocket", "link_clearance": 0.2,
-        "open_edges": True, "clearance": None,
+        "feed": None, "plunge": None, "rpm": None, "ramp_length": 10.0, "label": "pocket", "direction": "conventional",
+        "link_clearance": 0.2, "open_edges": True, "clearance": None,
     }
     op.update(kw)
     return op
@@ -332,6 +332,9 @@ def _pocket_cases(rec: Any) -> list[tuple[str, str, dict[str, Any], dict[str, An
         _case("island", "a 40 x 40 square with an off-centre 10 x 10 island (the hole stays standing)",
          job(_pocket(_region(_poly(_box(10.0, 10.0, 50.0, 50.0), [_box(18.0, 30.0, 28.0, 40.0)])),
                      label="island"))),
+        _case("island-climb", "the same in climb: the wall counter-clockwise, the island clockwise",
+         job(_pocket(_region(_poly(_box(10.0, 10.0, 50.0, 50.0), [_box(18.0, 30.0, 28.0, 40.0)])),
+                     direction="climb", label="island climb"))),
         _case("two-regions", "two squares: two regions, nearest next, one retract between them",
          job(_pocket(_region(_poly(_box(10.0, 10.0, 30.0, 30.0)), _poly(_box(50.0, 40.0, 70.0, 60.0))),
                      label="two regions"))),

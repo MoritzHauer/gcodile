@@ -4,7 +4,8 @@ use core::cmp::Ordering;
 
 use gcodile_geom::{ArcSteps, BufferStyle, Join, area, buffer, union};
 use gcodile_model::{
-    LibraryData, Move, PocketSpec, Point2, Polygon2D, Region, Stock, Toolpath, format_g,
+    CutDirection, LibraryData, Move, PocketSpec, Point2, Polygon2D, Region, Stock, Toolpath,
+    format_g,
 };
 
 use crate::path::{
@@ -82,13 +83,18 @@ fn poly_area(p: &Polygon2D) -> f64 {
     })
 }
 
-/// shapely's `orient(p, sign=-1.0)`: the exterior clockwise, the holes counter-clockwise.
-fn orient_cw(mut p: Polygon2D) -> Polygon2D {
-    if signed_area(&p.outer.points) > 0.0 {
+/// shapely's `orient`: conventional = `sign=-1.0`, the exterior clockwise and the holes counter-clockwise; climb =
+/// `sign=1.0`, the reverse.
+fn orient(mut p: Polygon2D, direction: CutDirection) -> Polygon2D {
+    let sign = match direction {
+        CutDirection::Conventional => -1.0,
+        CutDirection::Climb => 1.0,
+    };
+    if sign * signed_area(&p.outer.points) < 0.0 {
         p.outer.points.reverse();
     }
     for h in &mut p.holes {
-        if signed_area(&h.points) < 0.0 {
+        if sign * signed_area(&h.points) > 0.0 {
             h.points.reverse();
         }
     }
@@ -366,7 +372,8 @@ fn lap(
 ///
 /// The tool centre follows offset rings of the cutting shape ([`cutting_shape`]): the first one tool radius inside
 /// the wall, each next one `stepover` x the tool diameter further in, cut innermost first and the wall last, walls
-/// clockwise and islands counter-clockwise (climb). One region of the area the tool reaches is cleared at a time,
+/// clockwise and islands counter-clockwise (conventional), or the reverse (climb). One region of the area the tool
+/// reaches is cleared at a time,
 /// every depth level of it, in passes of at most the stepdown spread evenly; the first ring of each level is
 /// entered with a ramp over `ramp_length` mm (at most half a lap). Between rings the tool moves on a feed link
 /// lifted `link_clearance` mm above the floor, or retracts to safe Z when the link would leave the region.
@@ -425,7 +432,7 @@ pub fn pocket(
         .polygons
         .into_iter()
         .filter(|p| poly_area(p) >= MIN_AREA)
-        .map(orient_cw)
+        .map(|p| orient(p, spec.direction))
         .collect();
     if regions.is_empty() {
         // Python fails here on `regions[0]`; nothing the tool fits is left
@@ -455,7 +462,7 @@ pub fn pocket(
             if poly.outer.points.is_empty() || poly_area(&poly) < MIN_AREA {
                 continue; // degenerate buffer leftovers
             }
-            let poly = orient_cw(poly); // walls clockwise, islands counter-clockwise
+            let poly = orient(poly, spec.direction);
             let home = home_of(&poly, &regions);
             for ring in core::iter::once(&poly.outer).chain(&poly.holes) {
                 let mut pts = densify(&ring.points, DENSIFY_STEP);

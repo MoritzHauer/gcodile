@@ -67,6 +67,20 @@ def test_plate_mills_each_colour_as_its_operation(tmp_path):
     assert labels[-1] == "outline"
 
 
+def test_direction_setting_reaches_the_walls_that_stay(tmp_path):
+    p = sample(tmp_path)
+    ways = lambda: {op.label.split(":")[-1].strip(): getattr(op, "direction", None) for op in plate.job(p).operations}
+    before = ways()
+    assert set(before.values()) == {"conventional"}
+    plate_service.set_plate(p, direction="climb")
+    after = ways()
+    grooves = {k for k in after if "groove" in k}
+    assert grooves and {k for k, v in after.items() if v == "conventional"} == grooves  # both walls of a groove stay
+    assert plate.load(p.folder).mill.direction == "climb"
+    with pytest.raises(wf.WorkflowError, match="direction"):
+        plate_service.set_plate(p, direction="up")
+
+
 def test_setup_sheet_names_machine_stock_and_tool(tmp_path):
     p = sample(tmp_path)
     plate_service.build(p)

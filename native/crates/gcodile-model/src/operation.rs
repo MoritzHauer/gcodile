@@ -54,8 +54,8 @@ impl Default for TabsSpec {
 const fn default_profile_side() -> ProfileSide {
     ProfileSide::Outside
 }
-const fn default_profile_direction() -> CutDirection {
-    CutDirection::Climb
+const fn default_direction() -> CutDirection {
+    CutDirection::Conventional
 }
 const fn default_ramp_length() -> f64 {
     10.0
@@ -73,7 +73,7 @@ pub struct ProfileSpec {
     pub depth: f64,
     #[serde(default = "default_profile_side")]
     pub side: ProfileSide,
-    #[serde(default = "default_profile_direction")]
+    #[serde(default = "default_direction")]
     pub direction: CutDirection,
     #[serde(default)]
     pub stepdown: Option<f64>,
@@ -125,6 +125,8 @@ pub struct PocketSpec {
     pub ramp_length: f64,
     #[serde(default = "default_pocket_label")]
     pub label: String,
+    #[serde(default = "default_direction")]
+    pub direction: CutDirection,
     #[serde(default = "default_link_clearance")]
     pub link_clearance: f64,
     #[serde(default = "default_true")]

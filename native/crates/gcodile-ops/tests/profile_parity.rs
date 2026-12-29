@@ -485,7 +485,7 @@ fn refusals() {
     let lib = library();
     let case = cases()
         .into_iter()
-        .find(|c| c.name == "square-on-conventional")
+        .find(|c| c.name == "square-on-climb")
         .expect("square");
     let mut laser = lib.clone();
     laser.machine.mill = None;

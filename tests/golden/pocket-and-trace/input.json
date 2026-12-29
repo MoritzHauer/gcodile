@@ -46,6 +46,7 @@
       "rpm": null,
       "ramp_length": 10.0,
       "label": "sail pocket with kerf relief",
+      "direction": "conventional",
       "link_clearance": 0.2,
       "open_edges": true,
       "clearance": null
@@ -78,7 +79,7 @@
       "tool": "flat-4mm-2f",
       "depth": 6.8,
       "side": "outside",
-      "direction": "climb",
+      "direction": "conventional",
       "stepdown": null,
       "feed": null,
       "plunge": null,
@@ -129,6 +130,7 @@
       "rpm": null,
       "ramp_length": 10.0,
       "label": "wide pocket",
+      "direction": "conventional",
       "link_clearance": 0.2,
       "open_edges": true,
       "clearance": null
@@ -3292,6 +3294,7 @@
       "rpm": null,
       "ramp_length": 10.0,
       "label": "holes pocket with islands",
+      "direction": "conventional",
       "link_clearance": 0.2,
       "open_edges": true,
       "clearance": null
@@ -3330,6 +3333,7 @@
       "rpm": null,
       "ramp_length": 10.0,
       "label": "right stock-edge relief pocket",
+      "direction": "conventional",
       "link_clearance": 0.2,
       "open_edges": true,
       "clearance": null

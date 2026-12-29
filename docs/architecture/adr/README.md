@@ -21,6 +21,7 @@ One decision per record, numbered `NNNN-short-title.md`, from [template.md](temp
 | [0015](0015-verifier-independence-across-two-languages.md) | `gcodile-verify` depends only on `gcodile-model` and `gcodile-dialect` (a `cargo metadata` check in `scripts/check_rust_layers.py`); the Python checker stays the oracle; parity on every finding code, severity and `Finding.value`, and on the refused lines of the parsed program; every new safety rule in both checkers; extends 0001 | Accepted |
 | [0016](0016-geometry-backend-and-tolerance-policy.md) | GEOS stays the native reference, geo / i_overlay and boostvoronoi behind `gcodile-geom` for Rust; the golden comparison rules of `tests/test_goldens.py` (`1e-6`, `CURVE_TOL` = `2e-4` mm, metrics `1e-4` / `1e-3` / `1e-2`, SHA-256 manifest) adopted as the frozen Python baseline; hard gates on the cut, the verdict, the G-code text and time; toolpath shape only a diagnostic; looser limits only by ADR | Accepted |
 | [0018](0018-licence-mit.md) | gcodile's own code is under the MIT License (`LICENSE`, `pyproject.toml`, `native/Cargo.toml`); the GEOS ports in `gcodile-geom` keep LGPL-2.1-only, so a published binary that links them meets LGPL first (D32); bundled assets keep their licences | Accepted |
+| [0021](0021-cut-direction-names.md) | `direction` says what the cutter does: `conventional` is the default and keeps today's G-code, `climb` reverses the walls that stay, for profiles and pockets | Accepted |
 
 ## Rules
 

@@ -294,6 +294,7 @@ def job_from_spec(spec: Any) -> Any:
                 rpm=op.rpm,
                 ramp_length=op.ramp_length,
                 label=op.label,
+                direction=op.direction,
                 link_clearance=op.link_clearance,
                 open_edges=op.open_edges,
                 clearance=clearance,

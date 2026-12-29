@@ -177,7 +177,7 @@ later slice), `gcodile-ops` (core, depends only on `gcodile-model` and `gcodile-
 `gcodile-geom` alone; a generator, which `gcodile-verify` never reaches, ADR 0015; phase 5a's first slice of it, the
 profile only: `profile(spec, stock, library)`, the twin of `gcodile/ops.py`'s `Profile.generate`, takes a
 `ProfileSpec`, the `Stock` and the `LibraryData` (machine, tools, materials) and returns a `Toolpath`: the offset
-ring at `quad_segs = 16`, climb or conventional, the left-most start point, the passes spread evenly under the
+ring at `quad_segs = 16`, conventional or climb, the left-most start point, the passes spread evenly under the
 stepdown, the ramp, and the tabs, with the depth as given (a through cut's overcut is in it); its
 `tests/profile_parity.rs` holds it to the Python engine on the profile of the golden cases `heart-profile` and
 `pocket-and-trace` and on synthetic cases recorded by `scripts/record_ops_fixtures.py`: the same moves within the golden

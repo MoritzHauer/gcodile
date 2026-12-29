@@ -13,8 +13,8 @@ use gcodile_geom::{
     Cap, area, buffer, buffer_paths, difference, interior_point, intersection, union,
 };
 use gcodile_model::{
-    Finding, LibraryData, Move, PathSet, PocketSpec, Point2, Polygon2D, Region, Stock, Toolpath,
-    VProfile, format_g,
+    CutDirection, Finding, LibraryData, Move, PathSet, PocketSpec, Point2, Polygon2D, Region,
+    Stock, Toolpath, VProfile, format_g,
 };
 
 use crate::carve::{SIMPLIFY, carve_lines};
@@ -224,6 +224,7 @@ fn mill_path(
         rpm: None,
         ramp_length: 10.0,
         label: format!("{}: floor clearing", c.label),
+        direction: CutDirection::Conventional,
         link_clearance: 0.2,
         open_edges: false,
         clearance: None,

@@ -356,7 +356,7 @@ def make(p: Plate) -> Made:
         stack = Stack(p.slug, machine, [tuple(layers[ly.id] for ly in pl) for pl in planes(p)],
                       material=p.stock.material, cut_tool=p.mill.cut_tool, overcut=p.mill.overcut,
                       stepdown=p.mill.stepdown, feed=p.mill.feed, plunge=p.mill.plunge, rpm=p.mill.rpm,
-                      tab_spacing=p.mill.tab_spacing, air_frame=p.mill.air_frame,
+                      direction=p.mill.direction, tab_spacing=p.mill.tab_spacing, air_frame=p.mill.air_frame,
                       notes=["Made on the plate workbench: change it in the app (`gcodile app`) or with "
                              "`gcodile plate`, then build again."])
         resolved, derived = stack.resolve()

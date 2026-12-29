@@ -22,7 +22,7 @@ class ProfileSpec:
     tool: str
     depth: float
     side: str = "outside"
-    direction: str = "climb"
+    direction: str = "conventional"   # "conventional" | "climb" (gcodile/ops.py, DIRECTIONS)
     stepdown: float | None = None
     feed: float | None = None
     plunge: float | None = None
@@ -45,6 +45,7 @@ class PocketSpec:
     rpm: int | None = None
     ramp_length: float = 10.0
     label: str = "pocket"
+    direction: str = "conventional"
     link_clearance: float = 0.2
     open_edges: bool = True
     clearance: Region | None = None

@@ -77,6 +77,7 @@ class Stack:
     feed: float | None = None
     plunge: float | None = None
     rpm: int | None = None
+    direction: str = "conventional"     # outlines, windows, holes, tracks: conventional | climb (ops.DIRECTIONS)
     margin: float = 15.0                # stock around each part (the board to clamp), not an offset of X0 Y0
     air_frame: bool = False             # every mill file traces its outer bound at Z3 first, then waits 3 s
     arcs: bool = False                  # runs of short cuts on an arc as G2/G3 (post.fit_arcs)
@@ -205,7 +206,7 @@ class Stack:
                 raise InputError(f"{m.name}: a {mo.depth:g} mm groove leaves less than 0.8 mm of {seat.name} "
                                  f"({seat.thickness:g} mm)")
             pocket = Pocket(track, self.cut_tool, mo.depth, stepdown=self.stepdown, feed=self.feed,
-                            plunge=self.plunge, rpm=self.rpm, label=f"track for {m.name}")
+                            plunge=self.plunge, rpm=self.rpm, direction=self.direction, label=f"track for {m.name}")
             extra[mo.seat][0 if behind else 1].append(pocket)
             what = f"groove {mo.depth:g} mm deep in its {'front' if behind else 'back'} face"
         stick = mo.stick_out(seat)
@@ -332,7 +333,7 @@ class Stack:
         try:
             key: bytes | None = hashlib.sha256(pickle.dumps(
                 (layer, stock, m, self.cut_tool, self.overcut, self.stepdown, self.feed, self.plunge, self.rpm,
-                 self.tab_spacing, tools))).digest()
+                 self.direction, self.tab_spacing, tools))).digest()
         except (pickle.PicklingError, TypeError, AttributeError):
             key = None  # something in it does not pickle: work it out every time
         if key is not None and key in self._corners:
@@ -364,7 +365,7 @@ class Stack:
         move = lambda g: affinity.affine_transform(g, m)
         r = tools[self.cut_tool].radius
         cut: dict[str, Any] = dict(tool=self.cut_tool, depth=layer.thickness + self.overcut,
-                   stepdown=self.stepdown, feed=self.feed, plunge=self.plunge, rpm=self.rpm)
+                   stepdown=self.stepdown, feed=self.feed, plunge=self.plunge, rpm=self.rpm, direction=self.direction)
         ops: list = [replace(p, shape=move(p.shape.intersection(layer.shape)), label=f"{layer.name}: {p.label}")
                      for p in (layer.back_pockets if flip else layer.pockets)]
         sheet = move(layer.shape)

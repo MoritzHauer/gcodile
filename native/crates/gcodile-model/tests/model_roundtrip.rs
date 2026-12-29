@@ -412,6 +412,7 @@ fn roundtrips_all_model_types_and_cancel_token() {
                 rpm: None,
                 ramp_length: 10.0,
                 label: "tray".to_owned(),
+                direction: CutDirection::Climb,
                 link_clearance: 0.2,
                 open_edges: true,
                 clearance: Some(region.clone()),

@@ -54,7 +54,7 @@ from .laser.burn import BurnSettings
 from .laser.check import Limits, check_svg
 from .laser.layers import PALETTE, TOOL_LAYERS, write_layers
 from .laser.layers import lines as line_parts
-from .ops import Pocket, Profile, Tabs, Trace
+from .ops import DIRECTIONS, Pocket, Profile, Tabs, Trace
 from .problems import Finding
 from .raster import polygons
 from .workflow import (
@@ -159,6 +159,7 @@ class PlateMill:
     feed: float | None = None
     plunge: float | None = None
     rpm: int | None = None
+    direction: str = "conventional"     # how the walls that stay are cut: conventional | climb (ops.DIRECTIONS)
     overcut: float = 0.8                # mm into the spoilboard on through cuts
     tab_spacing: float = 150.0          # mm of outline per holding tab (at least 2)
     air_frame: bool = False             # every mill file traces its outer bound at Z3 first, then waits 3 s
@@ -375,6 +376,10 @@ def _set_plate(p: Plate, changes: dict, layers: Layers | None = None) -> list[st
             setattr(p.mill, k, int(n) if k == "rpm" and n is not None else n)
         elif k in ("overcut", "tab_spacing"):
             setattr(p.mill, k, _num(k, v, 0.0 if k == "overcut" else 20.0))
+        elif k == "direction":
+            if v not in DIRECTIONS:
+                raise WorkflowError(f"direction: {' or '.join(DIRECTIONS)}, not {v!r}")
+            p.mill.direction = v
         elif k == "laser_machine":
             if v and (v not in machine_ids() or load_machine(v).kind != "laser"):
                 raise WorkflowError(f"not a laser profile: {v!r} (lasers: {', '.join(laser_ids())})")
@@ -399,10 +404,11 @@ def _set_plate(p: Plate, changes: dict, layers: Layers | None = None) -> list[st
 
 def set_plate(p: Plate, by: str = "python", **changes) -> dict:
     """Change the plate: name, machine, stock (width, length, material, thickness, measured), the mill settings
-    (cut_tool, stepdown, feed, plunge, overcut, tab_spacing; an empty value = the tool's preset; air_frame: every
-    mill file traces its outer bound 3 mm above the stock first, then waits 3 s) or the laser
-    settings (laser_machine, order: mill-first or laser-first, squared, marks), or the mode: plate or layers (a
-    layered piece, gcodile.plate_layers; through `plate_service.set_plate`)."""
+    (cut_tool, stepdown, feed, plunge, overcut, tab_spacing; an empty value = the tool's preset; direction:
+    conventional or climb, for outlines, holes and pockets, not grooves; air_frame: every mill file traces its
+    outer bound 3 mm above the stock first, then waits 3 s) or the laser settings (laser_machine, order: mill-first
+    or laser-first, squared, marks), or the mode: plate or layers (a layered piece, gcodile.plate_layers; through
+    `plate_service.set_plate`)."""
     return apply_plate(p, changes, by)
 
 
@@ -1058,7 +1064,8 @@ def job(p: Plate, res: Resolved | None = None) -> Job:
         parts = [q for q in polygons(g) if not q.buffer(-r).is_empty]
         if parts:
             add(c, c.op, Pocket(unary_union(parts), tid, c.depth, label=f"{c.name or c.id}: "
-                                + ("pocket" if c.op == "mill-pocket" else "around the top level"), **feeds), c.depth)
+                                + ("pocket" if c.op == "mill-pocket" else "around the top level"),
+                                direction=p.mill.direction, **feeds), c.depth)
     for c, g in res.grooves:
         tid = _tool_of(p, c)
         if tid not in tools or c.depth is None:
@@ -1072,7 +1079,7 @@ def job(p: Plate, res: Resolved | None = None) -> Job:
         lines = [ln for ln in getattr(g, "geoms", [g]) if is_lines(ln) and ln.length > 0]
         if tid in tools and c.depth is not None and lines:
             add(c, "mill-groove", Trace(lines, tid, c.depth, label=f"{c.name or c.id}: strokes", **feeds), c.depth)
-    through: dict[str, Any] = dict(depth=p.through, **feeds)
+    through: dict[str, Any] = dict(depth=p.through, direction=p.mill.direction, **feeds)
     holes: list[tuple[Colour | None, Polygon]] = [(c, q) for c, g in res.holes for q in polygons(g)]
     cut_holes = [(None, Polygon(ring)) for q in polygons(res.part) for ring in q.interiors] if res.cut else []
     seen: list = []

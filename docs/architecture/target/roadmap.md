@@ -509,6 +509,7 @@ numbers are proposals and may shift when they are written. Each is Proposed in i
 | 0018 | [Licence: MIT](../adr/0018-licence-mit.md); the GEOS ports in `gcodile-geom` keep LGPL-2.1-only | - | accepted 2026-12-20 |
 | 0019 | SolidCraft in-app component | 5b | new; SolidCraft (`tangency-labs/solidcraft`, OD3) in-app confirmed under OD1 |
 | 0020 | User data home (D15) | 1b-2 | new |
+| 0021 | [Cut direction: the names say what the cutter does](../adr/0021-cut-direction-names.md) | - | accepted 2026-12-29; built |
 
 ## Risks
 
